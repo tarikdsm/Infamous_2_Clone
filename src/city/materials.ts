@@ -303,16 +303,26 @@ export function cityMaterial(plan: Plan, time: { value: number }, weather: Weath
         .replace('#include <roughnessmap_fragment>', `
       bool pavement = tile == ${Tile.Asphalt}. || tile == ${Tile.Slab}. || tile == ${Tile.Terrace}. || tile == ${Tile.DarkRoof}.
         || tile == ${Tile.Cobble}. || tile == ${Tile.Plaza}.;
-      float wet = smoothstep(.47,.63, stain.r * .57 + texture2D(grain, uvCity * .011).b * .31 + fine.b * .12);
+      // After the shower, damp paving stays dark but only hollows hold a glossy film.
+      float basin = stain.r * .57 + texture2D(grain, uvCity * .011).b * .31 + fine.b * .12;
+      float damp = smoothstep(.47,.63,basin);
+      float pools = smoothstep(.565,.69,basin);
+      float wet = mix(.34*damp + .65*pools,damp,weather.x + weather.y);
       wet = mix(wet,1.,weather.x*.51 + weather.y*.19);
       bool glazing = (tile >= ${Tile.Sash}. && tile <= ${Tile.Arcade}. || tile == ${Tile.Windows}. || tile == ${Tile.Glass}.)
         && tint.b > tint.r * 1.2 && tint.r < .11;
       float roughnessFactor = glazing ? .25 : pavement ? mix(.71,.23,wet) : tile == ${Tile.Blueprint}. ? .31 : .79;
       if(tile == ${Tile.FlightDeck}.) roughnessFactor = .47-.19*cell.r;
-      diffuseColor.rgb *= (pavement ? 1. - wet * .23 : 1.);
+      diffuseColor.rgb *= (pavement ? 1. - mix(max(damp,wet),wet,.46) * .23 : 1.);
       if (glazing) totalEmissiveRadiance += vec3(.026,.05,.069) * (.4 + stain.g) * (1.-switchedOn*.86);
     `).replace('#include <normal_fragment_maps>', `
-      normal = normalize(normal + (fine - .5) * (pavement ? .13 : .058));
+      vec3 grainNormal = (fine - .5) * .058;
+      if (pavement) {
+        // Anchor the relief to the street as the camera turns. Water softens its fine grain.
+        float detail = 1. - smoothstep(6.,24.,length(vViewPosition));
+        grainNormal = mat3(viewMatrix) * (fine - .5) * detail * (.13 - wet*.06);
+      }
+      normal = normalize(normal + grainNormal);
       if(tile == ${Tile.FlightDeck}. || tile == ${Tile.Cobble}. || tile == ${Tile.Walk}. || tile == ${Tile.Slab}.) {
         vec2 relief = vec2(dFdx(cell.r),dFdy(cell.r));
         float strength = tile == ${Tile.FlightDeck}. ? .48 : .24;

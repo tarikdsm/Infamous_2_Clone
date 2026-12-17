@@ -22,7 +22,7 @@ const V = new Vector3(), B = new Vector3(), C = new Vector3()
 const rightHand = new Vector3(), leftHand = new Vector3()
 const MAX_SHADOWS = 22
 
-/** Soft local occlusion at ground contacts, including when the sun is blocked by tall buildings. */
+/** Local occlusion on the ground and on the face currently being climbed. */
 export class FootShadows {
   private plane = new PlaneGeometry(1,1).rotateX(-Math.PI / 2)
   private mat = new ShaderMaterial({
@@ -32,7 +32,14 @@ export class FootShadows {
       varying float alpha;
       void main(){
         st=uv-.5;
-        alpha=instanceMatrix[1][1];
+        // The unused normal axis carries opacity on both floors and walls.
+        vec3 axis=instanceMatrix[1].xyz;
+        alpha=length(axis);
+        // A wall contact becomes edge-on when the camera swings past a corner.
+        if (axis.y == 0.) {
+          vec3 eye=normalize(cameraPosition-instanceMatrix[3].xyz);
+          alpha*=smoothstep(.15,.65,dot(eye,axis)/alpha);
+        }
         gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
       }
     `,
@@ -48,6 +55,8 @@ export class FootShadows {
   })
   private inst = new InstancedMesh(this.plane, this.mat, MAX_SHADOWS)
   private transform = new Matrix4()
+  private origin = new Vector3()
+  private inward = new Vector3()
   constructor(group: Group) {
     this.inst.frustumCulled = false
     this.inst.count = 0
@@ -58,6 +67,29 @@ export class FootShadows {
   stamp(at: Vector3, y: number, size: number, opacity: number, stretch = 1) {
     if (this.inst.count >= MAX_SHADOWS || opacity <= .001) return
     this.transform.makeScale(size,opacity,size*stretch).setPosition(at.x,y+.063,at.z)
+    this.inst.setMatrixAt(this.inst.count++,this.transform)
+  }
+  wall(world: Queries, at: Vector3, support: Vector3, part: 'hand' | 'boot') {
+    if (this.inst.count >= MAX_SHADOWS) return
+    // Pull the ray out of the wall first. A palm can cross it during a reach.
+    this.origin.copy(at).addScaledVector(support,.2)
+    const hit = world.raycast(this.origin,this.inward.copy(support).negate(),.72)
+    if (!hit || !hit.distance || hit.normal.dot(support) < .99) return
+    // The boot socket is at the ankle, about 14 cm behind the toe.
+    const boot = part === 'boot'
+    const gap = Math.max(0, hit.distance - .2 - (boot ? .14 : .02))
+    const opacity = .54 * Math.max(0, 1 - gap / .36) ** 2
+    if (opacity <= .001) return
+    const { x, z } = hit.normal
+    const size = (boot ? .45 : .41) + gap * .36
+    // The render mesh includes trim up to 11.5 cm in front of the collision face.
+    const p = hit.point.addScaledVector(hit.normal,.12)
+    this.transform.set(
+      z*size, x*opacity, 0, p.x,
+      0, 0, -size*(boot ? 1.18 : 1), p.y,
+      -x*size, z*opacity, 0, p.z,
+      0, 0, 0, 1,
+    )
     this.inst.setMatrixAt(this.inst.count++,this.transform)
   }
   finish() { this.inst.instanceMatrix.needsUpdate = true }
@@ -228,6 +260,12 @@ export class Effects {
     if (burst) this.boostWait = .024
     this.first = false
 
+    if (mode === 'climb' && hero.root.visible) {
+      this.shadows.wall(this.world,leftHand,body.support,'hand')
+      this.shadows.wall(this.world,rightHand,body.support,'hand')
+      this.shadows.wall(this.world,hero.sockets.leftFoot.getWorldPosition(V),body.support,'boot')
+      this.shadows.wall(this.world,hero.sockets.rightFoot.getWorldPosition(V),body.support,'boot')
+    }
     const ground = this.world.groundAt(pos.x,pos.z,pos.y+.17)
     if (ground) {
       const d = Math.max(0,pos.y-ground.y)
