@@ -8,7 +8,7 @@ export function angleDelta(a: number, b: number) {
   return Math.atan2(Math.sin(b - a), Math.cos(b - a))
 }
 const initialPitch = -.156
-type Body = Pick<MotionState, 'mode' | 'pos' | 'vel'>
+type Body = Pick<MotionState, 'mode' | 'pos' | 'vel'> & Partial<Pick<MotionState, 'support'>>
 
 /** Clockwise yaw starting at north (-Z). Independent of the player's turn animation. */
 export class FollowCamera {
@@ -31,6 +31,9 @@ export class FollowCamera {
   private boost = 0
   private y = 0
   private idle = 0
+  private wallNormal = new Vector3()
+  private followingBend = false
+  private manualYaw = false
 
   constructor(private world: Queries) {}
 
@@ -41,6 +44,7 @@ export class FollowCamera {
     this.y = feet.y
     this.offset = this.shoulder * .49
     this.idle = this.zoom = this.trauma = this.boost = 0
+    this.manualYaw = false
     this.frame({ pos: feet, vel: this.temp.set(0,0,0), mode: 'ground' }, 0, false, null, 0)
   }
 
@@ -64,6 +68,7 @@ export class FollowCamera {
       y = controls.padLookY * speed * .76
     }
     controls.mouseX = controls.mouseY = 0
+    this.manualYaw = x !== 0
     this.yaw += x * zoomFactor
     this.pitch = clamp(this.pitch + (settings.invert ? y : -y) * zoomFactor, -1.36, 1.22)
     this.idle = (x || y || aiming) ? 0 : this.idle + dt
@@ -127,6 +132,26 @@ export class FollowCamera {
     this.placeEye(origin, direction, this.projectView(body, frameDt, aiming), frameDt)
   }
 
+  /** A convex corner turns the contact normal gradually. Follow that bend
+   * before the wall folds behind the camera, leaving straight climbs, inside
+   * corners, aiming and deliberate camera input in the player's hands. */
+  private orbitWall(normal: Vector3 | undefined, dt: number) {
+    if (!normal || this.manualYaw) {
+      this.wallNormal.set(0, 0, 0)
+      this.followingBend = false
+      return
+    }
+    const dot = this.wallNormal.dot(normal)
+    if (dot < .2) this.followingBend = false
+    else if (dot < 1 - 1e-6) this.followingBend = true
+    this.wallNormal.copy(normal)
+    if (!this.followingBend) return
+    const turn = angleDelta(this.yaw, Math.atan2(-normal.x, normal.z))
+    const limit = 5.5 * dt
+    this.yaw += clamp(turn * (1 - Math.exp(-9 * dt)), -limit, limit)
+    if (Math.abs(turn) < .003) this.followingBend = false
+  }
+
   frame(body: Body, dt: number, aiming: boolean, lock: Vector3 | null, shake: number) {
     const { vel, mode } = body
     const camera = this.camera
@@ -138,6 +163,7 @@ export class FollowCamera {
     this.y = view.y
     this.focus.copy(view.focus)
     this.offset = view.offset
+    this.orbitWall(climb && !aiming && !lock ? body.support : undefined, dt)
     if (lock) {
       const to = this.temp.subVectors(lock, this.focus)
       const d = Math.max(.1, Math.hypot(to.x, to.z))

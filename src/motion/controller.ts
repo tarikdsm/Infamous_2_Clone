@@ -55,6 +55,9 @@ export class MotionController implements MotionState {
   private readonly poleFrame = new Vector3()
   private readonly cornerFrame = new Vector3()
   private readonly cornerInput = new Vector3()
+  private readonly jumpNormal = new Vector3()
+  private inputYaw = 0
+  private frameYaw = 0
   private readonly dashHeading = new Vector3()
   private vaultSpeed = 0
   private joint: 0 | 1 | 2 = 0
@@ -63,6 +66,7 @@ export class MotionController implements MotionState {
   private trunk: Collider | null = null
   private trunkTime = 0
   private coyote = 0
+  private wallGrace = 0
   private buffered = 0
   private avoid = 0
   private dashCooldown = 0
@@ -77,6 +81,7 @@ export class MotionController implements MotionState {
   }
 
   get wireId() { return this.ride.id }
+  get grip() { return this.wall }
   get canDash() {
     return this.airDash && !this.dashCooldown && this.mode !== 'mantle' && this.mode !== 'slam'
   }
@@ -106,6 +111,7 @@ export class MotionController implements MotionState {
     this.ascending = false
     this.progress = 0
     this.wall = null
+    this.wallGrace = 0
     this.trunk = null
     this.cornerFrame.set(0, 0, 0)
     this.vaultSpeed = 0
@@ -120,6 +126,7 @@ export class MotionController implements MotionState {
     this.peakY = this.pos.y
     this.airDash = true
     this.coyote = COYOTE
+    this.wallGrace = 0
     this.vel.y = 0
   }
 
@@ -156,8 +163,13 @@ export class MotionController implements MotionState {
     // cannot queue itself on a future landing or use the ordinary coyote time.
     const launch = input.launchPressed && !this.launchPressed
     this.launchPressed = !!input.launchPressed
-    this.buffered = input.launchPressed ? 0 : input.jumpPressed ? BUFFER : Math.max(0, this.buffered - dt)
+    // A fresh tap while pulling up belongs to the next foothold. Holding
+    // jump from the previous takeoff never creates a second request.
+    if (input.launchPressed || (input.drop && this.mode === 'mantle')) this.buffered = 0
+    else if (input.jumpPressed) this.buffered = BUFFER
+    else if (this.mode !== 'mantle') this.buffered = Math.max(0, this.buffered - dt)
     this.coyote = Math.max(0, this.coyote - dt)
+    this.wallGrace = input.drop ? 0 : Math.max(0, this.wallGrace - dt)
     this.avoid = Math.max(0, this.avoid - dt)
     this.dashCooldown = Math.max(0, this.dashCooldown - dt)
 
@@ -196,7 +208,7 @@ export class MotionController implements MotionState {
       this.events.push('dash')
     } else if (launch && !input.drop) {
       this.launch()
-    } else if (this.buffered && (this.coyote > 0 || this.mode === 'ground' || this.mode === 'wire' ||
+    } else if (this.buffered && (this.coyote > 0 || this.wallGrace > 0 || this.mode === 'ground' || this.mode === 'wire' ||
       this.mode === 'climb' || this.mode === 'pole')) {
       this.jump()
     }
@@ -234,9 +246,10 @@ export class MotionController implements MotionState {
   }
 
   private jump() {
-    if (this.wall) {
-      this.vel.copy(this.support).multiplyScalar(7.6)
-      this.facing.copy(this.support)
+    if (this.wall || this.wallGrace > 0) {
+      const normal = this.wall ? this.support : this.jumpNormal
+      this.vel.copy(normal).multiplyScalar(7.6)
+      this.facing.copy(normal)
     }
     this.vel.y = JUMP
     this.buffered = this.coyote = 0
@@ -307,7 +320,10 @@ export class MotionController implements MotionState {
       if (this.vel.y <= 0 && this.catchWire(grounded)) return
       if (wall?.climbable && this.intendsClimb(wall, normal, input, dt) && wall.max.y - this.pos.y > 0.04) {
         this.wall = wall
-        if (column(wall)) this.poleFrame.copy(this.move).normalize().negate()
+        if (column(wall)) {
+          this.poleFrame.copy(this.move).normalize().negate()
+          this.frameYaw = Math.atan2(input.look.x, -input.look.z)
+        }
         this.vaultSpeed = grounded && !wall.radius && wall.max.y - this.pos.y < 1.7 ? approach : 0
         this.support.copy(normal)
         this.facing.copy(normal).negate()
@@ -426,6 +442,7 @@ export class MotionController implements MotionState {
   }
 
   private climb(input: MotionInput, dt: number) {
+    this.inputYaw = Math.atan2(input.look.x, -input.look.z)
     if (this.joint) {
       this.crossJoint(dt)
       return
@@ -433,16 +450,31 @@ export class MotionController implements MotionState {
     const wall = this.wall!
     const narrow = column(wall)
     const strength = this.move.length()
-    // A held lateral command should keep its meaning as the contact normal
-    // turns through 90 degrees. A new command uses the new face immediately.
-    if (strength < .07 || this.cornerInput.dot(this.move) < .88 * strength) this.cornerFrame.set(0, 0, 0)
+    // Compare commands in the camera frame where the turn began. Rotating
+    // the view changes worldMove even while the player's stick stays still.
+    let x = this.move.x, z = this.move.z
+    if (narrow || this.cornerFrame.lengthSq()) {
+      const yaw = this.inputYaw - this.frameYaw
+      const c = Math.cos(yaw), s = Math.sin(yaw)
+      x = this.move.x * c + this.move.z * s
+      z = this.move.z * c - this.move.x * s
+      if (!narrow && (strength < .07 || this.cornerInput.x * x + this.cornerInput.z * z < .88 * strength)) {
+        this.cornerFrame.set(0, 0, 0)
+        x = this.move.x
+        z = this.move.z
+      }
+    }
     // A curved contact rotates around a pole. Use the approach direction as
     // the control frame so that holding forward never spirals off the shaft.
     const frame = narrow ? this.poleFrame : this.cornerFrame.lengthSq() ? this.cornerFrame : this.support
-    const inward = -this.move.dot(frame)
+    const inward = -x * frame.x - z * frame.z
     if (inward <= 0.05) this.vaultSpeed = 0
     if (inward < -0.32) {
+      // The stick often crosses the release threshold one frame before
+      // the jump button arrives. Keep the last wall normal for that push.
+      this.jumpNormal.copy(this.support)
       this.detach(0.2)
+      this.wallGrace = COYOTE
       this.vel.copy(this.move).multiplyScalar(4)
       return
     }
@@ -453,7 +485,7 @@ export class MotionController implements MotionState {
       if (this.joint) this.jointSpeed = wall.kind === 'facade' ? Math.max(6, 2 * speed * inward) : 6
       return
     }
-    const side = this.move.x * frame.z - this.move.z * frame.x
+    const side = x * frame.z - z * frame.x
     const lateral = side * (narrow ? 2.4 : speed * 0.78)
     const up = Math.min(speed * Math.max(0, inward), Math.max(0, remaining - 0.08) / dt)
     this.start.copy(this.pos)
@@ -488,6 +520,7 @@ export class MotionController implements MotionState {
         this.support.dot(this.contacts.normal) < 1 - 1e-8) {
       this.cornerFrame.copy(this.support)
       this.cornerInput.copy(this.move).normalize()
+      this.frameYaw = this.inputYaw
     }
     this.mode = next.radius ? 'pole' : 'climb'
     this.support.copy(this.contacts.normal)
@@ -500,7 +533,10 @@ export class MotionController implements MotionState {
     this.cornerFrame.set(0, 0, 0)
     this.support.copy(this.contacts.normal)
     this.facing.copy(this.support).negate()
-    if (column(next)) this.poleFrame.copy(this.support)
+    if (column(next)) {
+      this.poleFrame.copy(this.support)
+      this.frameYaw = this.inputYaw
+    }
     this.mode = next.radius ? 'pole' : 'climb'
   }
 
