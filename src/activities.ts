@@ -1,4 +1,5 @@
 import { Vector3 } from 'three'
+import type { Landing } from './free.ts'
 import type { CityLayout, Landmark, Queries } from './contracts.ts'
 import { type Save, syncProgress, writeSave } from './save.ts'
 
@@ -44,7 +45,7 @@ export class Activities {
   elapsed = 0
   current = 0
   started = false
-  waypoint: Landmark | Cell | null = null
+  waypoint: Landing | Cell | null = null
   constructor(map: CityLayout, world: Queries, readonly save: Save) {
     const start = map.landmarks.find(p => p.kind === 'start')!
     const lookout = map.landmarks.find(p => p.id === 'mirante')!

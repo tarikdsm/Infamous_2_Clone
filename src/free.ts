@@ -138,6 +138,14 @@ export function landingYaw(city:CityLayout,point:Landing,yaw:number) {
   return Math.cos(angle-yaw)<0 ? angle+Math.PI : angle
 }
 
+/** Neighbouring levels often sit within the ordinary destination radius. */
+export function reached(point:Landing,feet:Vector3,wireId:number|null) {
+  if(feet.distanceToSquared(point.pos)>=3.8**2)return false
+  if(point.id!=='livre')return true
+  if(point.wireId!==undefined) return point.wireId===wireId
+  return Math.abs(feet.y-point.pos.y)<1.45
+}
+
 export interface ReturnPoint {
   wireId?: number
   pos: Vector3

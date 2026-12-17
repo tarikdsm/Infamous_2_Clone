@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createCityLayout } from '../src/city/layout.ts'
 import { CollisionWorld, MotionController } from '../src/motion/index.ts'
 import { sample } from '../src/motion/wires.ts'
-import { destination, levels, landingYaw, canPlaceReturn } from '../src/free.ts'
+import { destination, levels, landingYaw, canPlaceReturn, reached } from '../src/free.ts'
 import { Controls } from '../src/input.ts'
 import type { Game } from '../src/game.ts'
 import { scoutEye } from '../src/ui/scout.ts'
@@ -46,6 +46,18 @@ test('a prévia enxerga a superfície escolhida mesmo sob a passarela',()=>{
     }
   }
   assert.ok(count>27000)
+})
+
+test('o marcador não confunde a cobertura ou a rua com o fio escolhido',()=>{
+  const wire=levels(city,world,-8,54).find(p=>p.wireId!==undefined)!
+  const mark=wire.pos.clone()
+  assert.ok(!reached(wire,mark,null))
+  assert.ok(!reached(wire,mark,wire.wireId!+1))
+  assert.ok(reached(wire,mark,wire.wireId!))
+  const roof=destination(city,world,-8,54)!
+  assert.ok(reached(roof,roof.pos.clone().add(v(1)),null))
+  assert.ok(!reached(roof,roof.pos.clone().add(v(0,-2.4)),null))
+  assert.ok(!reached(roof,roof.pos.clone().add(v(0,4)),null))
 })
 
 test('todo ponto médio pode ser selecionado, e chega em equilíbrio com direção para avançar',()=>{

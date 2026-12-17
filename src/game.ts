@@ -6,7 +6,7 @@ import type { City, Hero, Landmark, MotionEvent, MotionInput } from './contracts
 import { AudioEngine } from './audio/index.ts'
 import { Activities, timeString, splitString, type Route } from './activities.ts'
 import { bayRadius, skimHeight } from './city/port.ts'
-import { arrival, canPlaceReturn, landingYaw, overBridge, type Landing, type ReturnPoint } from './free.ts'
+import { arrival, canPlaceReturn, landingYaw, overBridge, reached, type Landing, type ReturnPoint } from './free.ts'
 import { createCity } from './city/index.ts'
 import { createHero } from './hero/index.ts'
 import { approach } from './hero/approach.ts'
@@ -492,7 +492,7 @@ export class Game {
         this.message(e.elapsed <= e.route.gold ? 'Tempo de ouro' : 'Prova concluída',result,'gold',5)
       }
     }
-    if(a.waypoint && a.waypoint.kind!=='cell' && p.pos.distanceToSquared(a.waypoint.pos) < 3.8**2) {
+    if(a.waypoint && a.waypoint.kind!=='cell' && reached(a.waypoint,p.pos,p.wireId)) {
       this.message(a.waypoint.name,'Destino alcançado.','blue')
       a.waypoint = null
     }

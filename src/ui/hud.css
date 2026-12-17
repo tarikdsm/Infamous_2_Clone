@@ -95,7 +95,8 @@ body:is([data-screen=loading],[data-screen=home]) #hud[hidden][aria-hidden=true]
 #marker { display:grid; gap:.44em; justify-items:center; z-index:1 }
 #marker i { width:1.05em; height:1.05em; border:.19em solid var(--gold); background:#11222ec7; transform:rotate(45deg); box-shadow:0 1px 4px #071926 }
 #marker.outside i { transform:rotate(var(--point)); width:1.82em; height:1.5em; background:var(--gold); clip-path:polygon(50% 0%,100% 100%,50% 73%,0% 100%) }
-#marker b { font:700 1.05em/1 var(--display); padding:.22em .47em; background:#081920bf }
+#marker b,#altitude { font:700 1.05em/1 var(--display); padding:.22em .47em; background:#081920d9; white-space:nowrap }
+#altitude { margin-top:-.54em; color:var(--gold); font-size:.94em; min-width:100%; text-align:center }
 .unit { color:#fff; font:700 .94em/1 var(--display); letter-spacing:.055em; text-transform:uppercase; text-align:center; text-shadow:0 1px 3px black,0 1px 5px black }
 .unit i { display:block; margin-top:.22em; height:.45em; width:6em; background:linear-gradient(90deg,#ff5944 var(--hp),#091716c9 var(--hp)); border:1px solid #0a1a23; box-shadow:0 0 3px #0006 }
 .unit.attack { color:#ffcf55 }

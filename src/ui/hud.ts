@@ -63,7 +63,7 @@ export class Hud {
       <div id="hint"></div>
       <div id="powers"><div id="drain"></div><div id="wave"></div><div id="strike"></div></div>
       <div id="prompt" role="status"><b id="notice"></b><span id="detail"></span></div>
-      <div id="marker"><i></i><b id="distance"></b></div>
+      <div id="marker"><i></i><b id="distance"></b><span id="altitude"></span></div>
       <div id="conductor" hidden><i></i><span id="grapple"></span></div>
       <div id="reticle"><i></i><i></i><i></i><i></i><b></b></div>
       <div id="loss"><b>Descarga total</b><span>Voltando à cidade…</span></div>
@@ -151,9 +151,16 @@ export class Hud {
     const dest=a.next?.pos ?? a.waypoint?.pos
     if(dest) {
       const metres=g.player.pos.distanceTo(dest)
-      show(p.marker,metres>5 && !(g.notice.expires>g.realTime && metres<14))
+      const rise=dest.y-g.player.pos.y
+      const split=!a.running && Math.abs(rise)>=1.5
+      const nearWire=a.waypoint?.kind==='district' && a.waypoint.wireId!==undefined
+      show(p.marker,(metres>5 || split || nearWire) && !(g.notice.expires>g.realTime && metres<14))
+      show(p.altitude,split)
+      if(split)label(p.altitude,(rise>0?'↑ ':'↓ ')+Math.round(Math.abs(rise))+' m')
       projected.copy(dest)
-      projected.y+=a.running?4.5:6.5
+      // Close to a bridge or balcony, keep the pin on the selected floor.
+      const offset=Math.min(6.5,.65+metres*.097)
+      projected.y+=a.running?4.5:rise< -1.5 ? Math.min(offset,-rise*.38) : offset
       projected.project(g.camera.camera)
       if(projected.z>1) { projected.x=-Math.sign(projected.x||-1)*2; projected.y=-.24 }
       const x=clamp(projected.x,.88),y=clamp(projected.y,.67)
