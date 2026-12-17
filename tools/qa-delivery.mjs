@@ -65,6 +65,7 @@ try {
   await check(/\/assets\/index-[\w-]+\.css$/)
   await check(/\/assets\/app-[\w-]+\.css$/)
   await check(/\/assets\/iris-[\w-]+\.js$/)
+  await check(/\/assets\/frota-[\w-]+\.js$/)
   await check(/\/assets\/porto-ambar-[\w-]+\.js$/,true)
   await check(/\/assets\/index-[\w-]+\.js$/,true,true)
 }finally{
