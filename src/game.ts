@@ -15,7 +15,7 @@ import { linkCost } from './motion/link.ts'
 import { CollisionWorld, MotionController } from './motion/index.ts'
 import { createLife } from './life/index.ts'
 import { createTraffic } from './traffic/index.ts'
-import { Combat, type BattleEvent, type BattleInput } from './combat/index.ts'
+import { Combat, launchCost, type BattleEvent, type BattleInput } from './combat/index.ts'
 import { Effects } from './render/effects.ts'
 import { Current } from './render/current.ts'
 import { Markers } from './render/markers.ts'
@@ -74,6 +74,7 @@ export class Game {
   private lastMode = this.player.mode
   private lastLand = 0
   private launchedAt = -Infinity
+  private launchChord = false
   private readonly stopWatching: () => void
   private unlocked=new Set<Pattern>()
   private earned=''
@@ -195,6 +196,7 @@ export class Game {
     this.aiming = false
     this.lastLand = this.turn = 0
     this.launchedAt = -Infinity
+    this.launchChord = false
     this.lastMode = this.player.mode
     this.grounded = 0
     this.input.clear()
@@ -373,15 +375,28 @@ export class Game {
     m.jumpPressed=c.press('jump')
     m.jumpHeld=c.held('jump')
     // L1/LB avoids having to reach the two opposite face buttons with one thumb.
-    const shortcut=c.device!=='keys' && c.press('drop')
-    m.launchPressed=(m.jumpPressed||shortcut) && c.held('drain') && b.requestLaunch(p)
+    if(c.device==='keys' || !c.held('drop')) this.launchChord=false
+    const shortcut=c.device!=='keys' && c.press('drop') && c.held('drain')
+    m.launchPressed=(shortcut || m.jumpPressed && c.held('drain')) && b.requestLaunch(p)
+    // Once L1 belongs to this chord, releasing Triangle first must never detach
+    // the player, including after a refused or obstructed launch.
+    if(shortcut){
+      this.launchChord=true
+      if(!m.launchPressed) {
+        const reason=b.disabled || !b.training ? 'Volte à exploração livre para usar a Ascensão.' :
+          !b.canDrain ? 'Aproxime-se de um fio, poste ou transformador.' :
+          b.energy<launchCost ? 'A Ascensão precisa de '+launchCost+' de carga.' :
+          b.action && b.action!=='drain' ? 'Aguarde o fim do golpe ou disparo.' : 'Use um fio, poste ou o chão como apoio.'
+        this.message('Ascensão indisponível',reason,'danger',1.8)
+      }
+    }
     m.dashPressed=c.press('dash')
     m.linkPressed=false
     if(m.dashPressed && this.canLink && !melee && !m.launchPressed) {
-      if(!p.link.target){
-        camera.aimRay(this.view.sample(1),frameDt,true,actions.origin,actions.direction)
-        p.link.find(p.pos,actions.origin,actions.direction,c.device!=='keys')
-      }
+      // The reticle belongs to the previous draw. Resolve a fresh ray after
+      // input so a last-moment turn cannot send Íris to the previous cable.
+      camera.aimRay(this.view.sample(1),frameDt,true,actions.origin,actions.direction)
+      p.link.find(p.pos,actions.origin,actions.direction,c.device!=='keys')
       if(p.link.target){
         if(b.energy>=linkCost)m.linkPressed=true
         else {
@@ -392,7 +407,7 @@ export class Game {
     }
     m.slamPressed=melee && !ground
     m.sprint=c.held('sprint')
-    m.drop=c.held('drop') && !m.launchPressed
+    m.drop=c.held('drop') && !this.launchChord && !m.launchPressed
     if (this.aiming && ground) m.move.multiplyScalar(.7)
     if ((b.action==='punch' || b.action==='kick') && ground) m.move.multiplyScalar(.38)
     this.view.beforeTick()

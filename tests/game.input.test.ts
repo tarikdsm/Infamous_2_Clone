@@ -1,0 +1,89 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Game } from '../src/game.ts'
+import { CollisionWorld, MotionController } from '../src/motion/index.ts'
+import { Combat } from '../src/combat/index.ts'
+import { FollowCamera } from '../src/camera.ts'
+import { Controls } from '../src/input.ts'
+import { Presentation } from '../src/render/pose.ts'
+import { createCityLayout } from '../src/city/layout.ts'
+import { idle, v, north } from './motion.fixtures.ts'
+
+const city=createCityLayout(),world=new CollisionWorld(city),dt=1/120
+
+// Exercise the game's actual input sampling order without a renderer or audio device.
+function fixture():Game {
+  const player=new MotionController(world),battle=new Combat(world,city),camera=new FollowCamera(world)
+  camera.snap(player.pos)
+  battle.selectArena(null)
+  return Object.assign(Object.create(Game.prototype),{
+    input:new Controls(),camera,battle,player,view:new Presentation(player),
+    activities:{events:[],step(){}},city,world,active:true,
+    save:{settings:{assist:true,camera:1,padCamera:1,shake:0,hints:true}},
+    moveInput:{move:v(),look:v()},battleInput:{origin:v(),direction:v()},
+    traffic:{step(){},colliders:[]},graphics:{atmosphere:{storm:0}},
+    checkpoint:player.pos.clone(),checkpointLook:north.clone(),current:{emit(){}},
+    effects:{motion(){},combat(){}},audio:{motion(){},combat(){},warning(){}},
+    down:0,time:0,realTime:0,grounded:0,ghost:{step(){}},lastLand:0,launchedAt:-Infinity,
+    draw(){},freeze:0,accumulator:0,notice:{expires:0},hitNumbers:[],
+  })
+}
+
+for(const hz of [30,60,120,144])test('Tração usa a rotação do próprio quadro a '+hz+' Hz',()=>{
+  const g=fixture(),{player:p,input:c,camera}=g
+  const step=1/hz,yaw=.12
+  c.key('Mouse2',true)
+  for(let i=0;i<hz;i++)g.frame(step)
+  const ray=v(),eye=v(),alt=new MotionController(world)
+  camera.yaw+=yaw
+  camera.aimRay(g.view.sample(1),step,true,eye,ray)
+  camera.yaw-=yaw
+  const next=alt.link.find(p.pos,eye,ray,false)!
+  assert.ok(next && p.link.target && next.distanceTo(p.link.target)>4)
+  c.mouseX=yaw/(.65*.00235)
+  c.key('KeyQ',true)
+  g.frame(step)
+  if(!p.link.anchor)g.frame(step)
+  assert.ok(p.link.anchor && p.link.anchor.distanceTo(next)<.04)
+})
+
+function wire() {
+  const g=fixture()
+  for(let i=0;i<172;i++) g.player.step({...idle,sprint:true,move:north},dt)
+  assert.equal(g.player.mode,'wire')
+  g.view.reset()
+  return g
+}
+
+function buttons(g:Game,hz:number,...down:number[]) {
+  const pad={id:'DualSense',index:0,connected:true,axes:[0,0,0,0],
+    buttons:Array.from({length:18},(_,i)=>({pressed:down.includes(i),touched:down.includes(i),value:+down.includes(i)}))}
+  g.input.poll([pad as unknown as Gamepad])
+  g.frame(1/hz)
+}
+
+for(const hz of [30,60,120,144])for(const cause of ['carga','disparo'])
+test('Ascensão negada por '+cause+' mantém o apoio até soltar e reapertar L1 a '+hz+' Hz',()=>{
+  const g=wire()
+  if(cause==='carga')g.battle.energy=15
+  else g.battle.action='shoot'
+  buttons(g,hz,3,4)
+  buttons(g,hz,3,4)
+  assert.equal(g.notice.tone,'danger')
+  for(let i=0;i<hz/2;i++)buttons(g,hz,4)
+  assert.equal(g.player.mode,'wire')
+  buttons(g,hz)
+  buttons(g,hz,4)
+  buttons(g,hz,4)
+  assert.equal(g.player.mode,'air')
+  assert.ok(g.player.vel.y<0)
+})
+
+test('Ascensão confirmada gasta 25 e não lê L1 como queda no quadro seguinte',()=>{
+  const g=wire()
+  buttons(g,120,3,4)
+  assert.ok(g.player.events.includes('launch'))
+  assert.equal(g.battle.energy,75)
+  buttons(g,120,4)
+  assert.ok(g.player.vel.y>26)
+})
