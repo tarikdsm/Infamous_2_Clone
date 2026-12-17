@@ -3,7 +3,7 @@ import {
   Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, OctahedronGeometry, RingGeometry, ShaderMaterial, Vector3,
 } from 'three'
 import type { Activities, Gate } from '../activities.ts'
-import { GOLD } from './particles.ts'
+import { CYAN, ICE, GOLD } from './particles.ts'
 import type { Effects } from './effects.ts'
 
 const mat4 = new Matrix4()
@@ -74,8 +74,28 @@ export class Markers {
     this.cells.frustumCulled = this.lattice.frustumCulled = false
     this.root.add(this.cells,this.lattice,this.main.group,this.next.group)
   }
-  update(activities: Activities, effects: Effects, pos: Vector3, t: number) {
+  // Share the particle batches. A rising pair of lights hints at the vertical
+  // motion without obscuring jump landings, even from the lower channel.
+  private induction(coils: Vector3[], effects: Effects, pos: Vector3, t: number, reduced: boolean){
+    for(const p of coils){
+      const distance=p.distanceToSquared(pos)
+      if(distance>56**2)continue
+      const phase=reduced?0:t*2.1
+      const power=(1-distance/56**2)*(distance<2.56?1.15:.78)
+      effects.lines.ring(p,.985,.05,power,CYAN,phase*2,.012)
+      effects.lines.ring(p,1.49,.031,power*.64,CYAN,-phase,.004)
+      temp.copy(p).setY(p.y+.15)
+      effects.motes.light(temp,2.5,CYAN,power*.44)
+      for(let i=0;i<12;i++){
+        const u=(i*.25+phase*.32)%1,a=i*2.618+phase*.5
+        temp.set(p.x+Math.cos(a),p.y+.14+u*1.26,p.z+Math.sin(a))
+        effects.motes.light(temp,.089,ICE,power*(1-u)*2)
+      }
+    }
+  }
+  update(activities: Activities, effects: Effects, pos: Vector3, t: number, coils?:Vector3[],reduced=false) {
     const { running, cells, current } = activities
+    if(coils) this.induction(coils,effects,pos,t,reduced)
     let visible = 0
     if (!running) for (let i=0; i<cells.length; i++) {
       const cell = cells[i]

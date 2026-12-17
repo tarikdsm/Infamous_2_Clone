@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Vector3 } from 'three'
 import type { MotionInput } from '../src/contracts.ts'
+import { Combat, launchCost } from '../src/combat/index.ts'
 import { FollowCamera } from '../src/camera.ts'
 import { createCityLayout } from '../src/city/layout.ts'
 import { arrival, bell, gallery, hall, high, jumps, lines, low, pieces, roof, sea } from '../src/city/estacao-plan.ts'
@@ -131,7 +132,14 @@ test('station | launch into the oculus, water to gallery, landing to walkable ro
     [v(71,sea,204),north,0,gallery],[v(92,hall,196),east,104,roof],[v(80,hall,196),south,0,hall],
   ] as const) {
     const {p,step,until}=run(start)
-    step(delay?v():direction,{launchPressed:true})
+    const combat=new Combat(world,city)
+    combat.selectArena(null)
+    assert.ok(combat.requestLaunch(p),'Cannot charge at '+where(p))
+    assert.equal(combat.onInductor,true)
+    assert.ok(combat.drainSource.distanceToSquared(start)<.1)
+    step(delay?v():direction,{launchPressed:combat.requestLaunch(p)})
+    if(p.events.includes('launch')) combat.launched()
+    assert.equal(combat.energy,100-launchCost)
     assert.ok(p.events.includes('launch'))
     let peak=start.y
     for(let i=0;i<delay;i++)step(v())
@@ -143,6 +151,35 @@ test('station | launch into the oculus, water to gallery, landing to walkable ro
     assert.ok(peak>start.y+15.95)
     assert.ok(Math.abs(p.pos.y-target)<.001,where(p))
   }
+})
+
+test('station | induction only works on a pad, at its own level and in free play',()=>{
+  const sources=city.inductors!
+  assert.equal(sources.length,3)
+  const combat=new Combat(world,city)
+  const {p}=run(sources[0])
+  combat.selectArena(null)
+  for (const at of sources) {
+    p.teleport(at.clone().add(v(-.6,0,.23)))
+    assert.ok(combat.requestLaunch(p),where(p))
+    assert.equal(combat.onInductor,true)
+    combat.energy=launchCost-1
+    assert.equal(combat.requestLaunch(p),false)
+    assert.equal(combat.canDrain,true)
+    combat.energy=100
+    p.teleport(at.clone().add(v(0,1)))
+    assert.equal(combat.requestLaunch(p),false)
+    assert.equal(combat.onInductor,false)
+    p.teleport(at.clone().add(v(-2)))
+    assert.equal(combat.requestLaunch(p),false)
+    assert.equal(combat.onInductor,false)
+    p.teleport(at)
+    combat.disabled=true
+    assert.equal(combat.requestLaunch(p),false)
+    combat.disabled=false
+  }
+  combat.reset(p)
+  assert.equal(combat.onInductor,false)
 })
 
 test('station | two continuous conductors in both directions, all four shore connections',()=>{

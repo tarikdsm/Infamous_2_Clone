@@ -1,4 +1,5 @@
 import type { Game } from '../game.ts'
+import { launchCost } from '../combat/index.ts'
 import type { Arena } from '../combat/arena.ts'
 import type { Device } from '../input.ts'
 import { icon } from './art.ts'
@@ -127,6 +128,10 @@ export class Hints {
     const { activities: a, battle: b, player: p, input: c } = g
     const d = c.device, mode = p.mode, left = this.left
     if (mode === 'slam' || mode === 'mantle' || mode === 'dash') return ''
+    if (b.onInductor && !b.locked && !c.held('aim')) {
+      if (b.canLaunch(mode)) return copy[d].ascent
+      if (b.energy<launchCost) return copy[d].drain
+    }
     if (b.action === 'drain' && b.canLaunch(mode)) return copy[d].ascent
     if (g.traffic.riding) {
       left.ride = 0

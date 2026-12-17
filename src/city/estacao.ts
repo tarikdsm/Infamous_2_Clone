@@ -2,7 +2,7 @@ import { TAU, Tile, type Layers, type Point } from './geometry.ts'
 import { surface } from './bridge-steel.ts'
 import { booth, brass, clock, copper, dial, ink, jade, lamp, lit, pearl, red, rescue, seaGlass,
   tealLight, white } from './estacao-craft.ts'
-import { gallery, hall, low, pieces, roof, sea, type Piece } from './estacao-plan.ts'
+import { coils, gallery, hall, low, pieces, roof, sea, type Piece } from './estacao-plan.ts'
 import { cladding, shell, support } from './estacao-shell.ts'
 
 function centre({min,max}:Piece) {
@@ -283,6 +283,29 @@ function feeder({solid,nearby,detail}:Layers) {
   }
 }
 
+// The sea coil sits below water. Only its field breaks the surface.
+// A flush enamel disk and copper windings make the hall coils readable
+// independently of transient bloom and particle settings.
+function induction({solid,nearby,detail}:Layers) {
+  for (const {x,y,z} of coils) if(y!==sea){
+    const p=(a:number,r:number,h:number):Point=>[x+Math.sin(a)*r,y+h,z+Math.cos(a)*r]
+    for(let i=0;i<40;i++){
+      const a=i*TAU/40,b=a+TAU/40
+      solid.quad(p(a,.01,.033),p(a,.941,.033),p(b,.941,.033),p(b,.01,.033),ink)
+      nearby.quad(p(a,.84,.04),p(a,.95,.04),p(b,.95,.04),p(b,.84,.04),brass)
+      if(i%5)nearby.quad(p(a,.69,.042),p(a,.783,.042),p(b,.783,.042),p(b,.69,.042),tealLight,lit)
+      for (const r of [.55,.604])detail.quad(p(a,r,.039),p(a,r+.035,.039),p(b,r+.035,.039),p(b,r,.039),copper)
+    }
+    // Paired chevrons point towards the skylight.
+    for(const dz of [-.22,.02])for(const s of [-1,1]){
+      const sign=(u:number,v:number):Point=>[x+u*s,y+.045,z+dz+v]
+      const a=sign(0,.1),b=sign(.339,-.07),c=sign(.339,.074),d=sign(0,.26)
+      if(s===1)nearby.quad(d,c,b,a,tealLight,lit)
+      else nearby.quad(a,b,c,d,tealLight,lit)
+    }
+  }
+}
+
 export function drawStation(layers:Layers) {
   for(const p of pieces){
     switch(p.role) {
@@ -330,5 +353,6 @@ export function drawStation(layers:Layers) {
   wharf(layers)
   dial(layers)
   feeder(layers)
+  induction(layers)
   roofInlay(layers)
 }

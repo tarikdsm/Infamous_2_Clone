@@ -16,6 +16,7 @@ export interface Piece {
 }
 export const pieces: Piece[] = []
 const v = (x:number,y:number,z:number) => new Vector3(x,y,z)
+export const coils=[v(71,sea,204),v(92,hall,196),v(80,hall,196)]
 const block = (role:Part,a:number,b:number,c:number,d:number,lo:number,hi:number) =>
   pieces.push({role,min:v(a,lo,c),max:v(b,hi,d)})
 type Rect = [left:number,right:number,north:number,south:number]
@@ -172,5 +173,6 @@ export function extendStation(city:CityLayout,next:()=>number) {
   }
   for (const {a,b,sag} of lines)
     city.wires.push({id:city.wires.length+1,a:a.clone(),b:b.clone(),sag})
+  city.inductors=coils.map(p=>p.clone())
   city.landmarks.push({id:'estacao',kind:'port',name:'Estação das Marés',pos:arrival.clone(),radius:6})
 }

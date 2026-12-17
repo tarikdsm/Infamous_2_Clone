@@ -44,6 +44,8 @@ export interface CityLayout {
   /** Street grid and its quay. Port structures extend into the navigable bay. */
   bounds: { minX: number; minZ: number; maxX: number; maxZ: number }
   landmarks: Landmark[]
+  /** Flush induction coils. They charge the player only on this exact floor. */
+  inductors?: Vector3[]
 }
 export interface City extends CityLayout {
   root: Group

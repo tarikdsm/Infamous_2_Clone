@@ -594,7 +594,7 @@ export class Game {
     effects.update(dt,this.time,g.height,cam.position,shown,hero,b,launch,p.link.active)
     if(p.link.anchor) effects.link(p.link.anchor,p.link.progress,this.time)
     this.current.draw(this.time,effects)
-    this.markers.update(a,effects,shown.pos,this.time)
+    this.markers.update(a,effects,shown.pos,this.time,b.training ? this.city.inductors : undefined,reduced)
     this.ghost.draw(a,shown.pos,cam.position,this.save.settings.ghost)
     if(!reduced) this.storm.draw(effects.lines)
     effects.finish(dt)

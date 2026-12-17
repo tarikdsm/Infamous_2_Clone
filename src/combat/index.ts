@@ -78,6 +78,7 @@ export class Combat {
   lastHit = 0
   cooldown = 0
   canDrain = false
+  onInductor = false
   disabled = false
   private age = 0
   private combo = 0
@@ -195,6 +196,7 @@ export class Combat {
     this.invulnerable = 1.15
     this.locked = this.target = null
     this.canDrain = false
+    this.onInductor = false
     this.grid.reset()
   }
   private start(action: HeroAction) {
@@ -482,11 +484,21 @@ export class Combat {
 
   private findSource() {
     this.canDrain = false
+    this.onInductor = false
     // The power line below the feet always wins over a more distant substation.
     if (this.body.mode === 'wire' || this.body.mode === 'pole') {
       this.drainSource.copy(this.body.pos)
       this.canDrain = true
       return
+    }
+    if (this.training && this.body.mode==='ground' && this.map.inductors) {
+      const feet=this.body.pos
+      for (const coil of this.map.inductors) {
+        if (Math.abs(feet.y-coil.y)>.08 || feet.distanceToSquared(coil)>1.6**2) continue
+        this.drainSource.copy(coil)
+        this.canDrain = this.onInductor = true
+        return
+      }
     }
     let best = 9.2 ** 2
     for (const p of this.map.poles) {

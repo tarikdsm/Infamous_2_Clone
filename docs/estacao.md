@@ -24,6 +24,8 @@ O marco `estacao`, de tipo `port`, fica em `(94, 4.68, 219)`. A chegada usa rota
 
 A linha alta liga os postes X = 34,5 e 154,5 de Z = 165,5. Ela passa pelo relógio e por dois mastros no teto, com quatro vãos. A linha interna liga os postes X = 74,5 e 114,5 da mesma orla, contorna o canal pelo mezanino e cruza a água duas vezes em cinco vãos. Dá para sair a pé do mezanino norte diretamente para os condutores em X = 74,5 ou 102, na altura de Z = 192. Os nove vãos admitem travessia nos dois sentidos.
 
+Os três círculos azuis são bobinas de indução. Um está no canal e os outros dois ficam na margem interna do salão em X = 80 e 92, Z = 196. A até 1,6 m do centro, no mesmo piso, use **R** para absorver carga ou **R + Espaço** para subir. No controle, segure **△** e toque **L1** ou segure **Y** e toque **LB**. A Ascensão custa 25 de carga. O custo só é aplicado depois de verificar a folga para decolar.
+
 A Ascensão utiliza a folga física disponível. Na linha interna há lajes sobre partes do percurso. O eixo de X = 80, Z = 204, no meio do canal, fica totalmente aberto. O vão de luz em volta da torre permite escalar os quatro lados sem bater nas lajes superiores.
 
 `src/city/estacao-plan.ts` monta os 393 sólidos da estação, três mastros e nove fios depois da rede alta. Os identificadores anteriores permanecem estáveis. As plataformas têm tirantes físicos nos cantos expostos. As jardineiras, bancos, bilheterias, escadas e guarda-corpos também têm colisão. Filetes de acabamento, cabos auxiliares, plantas e sinalização são decorativos.
@@ -34,15 +36,15 @@ A Ascensão utiliza a folga física disponível. Na linha interna há lajes sobr
 
 | Componente | Triângulos | Vértices | Bytes de atributos e índices |
 | --- | ---: | ---: | ---: |
-| Estrutura permanente | 11.668 | 23.040 | 669.048 |
-| Acabamento próximo | 18.744 | 36.292 | 1.056.056 |
-| Detalhes finos | 13.814 | 24.892 | 730.076 |
+| Estrutura permanente | 11.828 | 23.360 | 678.328 |
+| Acabamento próximo | 19.048 | 36.900 | 1.073.688 |
+| Detalhes finos | 14.134 | 25.532 | 748.636 |
 | Postes e fios nos setores existentes | 9.330 | 9.210 | 295.440 |
-| **Total** | **53.556** | **93.434** | **2.750.620** |
+| **Total** | **54.340** | **95.002** | **2.796.092** |
 
-`node --import tsx tools/estacao-cost.ts` mede a montagem da malha e a conversão em buffers. Em Node 26.12.1, com 30 amostras após cinco de aquecimento, a mediana foi de 27,9 ms e o percentil 95 foi de 50,8 ms. A montagem ocorre no carregamento do mundo.
+`node --import tsx tools/estacao-cost.ts` mede a montagem da malha e a conversão em buffers. Em Node 26.12.1, com 30 amostras após cinco de aquecimento, a mediana foi de 27,9 ms e o percentil 95 foi de 50,8 ms. A montagem ocorre no carregamento do mundo. A medição de tempo precede a inclusão dos discos de indução. A tabela já inclui os discos.
 
-`node tools/estacao-views.mjs --sample` registrou 29 imagens e os dados brutos em `output/estacao/views.json`. O Chrome headless com perfil temporário usou uma GeForce RTX 3070 Laptop via ANGLE/D3D11, Ultra a 1600 × 900 com resolução fixa, sem áudio e sem erros de navegador. As vistas `externa`, `perfil` e `perfil-noite` usam câmera livre. As demais usam a câmera do jogo. A vista `ascensao` mostra o arco a partir do fio. O ensaio da Ascensão é feito separadamente na simulação. Após as capturas, a jardineira a sul da passarela oeste recuou 5,2 m para o lado, deixando a passagem central livre. Essa alteração passou na verificação de CPU.
+`node tools/estacao-views.mjs --sample` registrou 29 imagens e os dados brutos em `output/estacao/views.json`. O Chrome headless com perfil temporário usou uma GeForce RTX 3070 Laptop via ANGLE/D3D11, Ultra a 1600 × 900 com resolução fixa, sem áudio e sem erros de navegador. As vistas `externa`, `perfil` e `perfil-noite` usam câmera livre. As demais usam a câmera do jogo. A vista `ascensao` mostra o arco a partir do fio. O teste `node tools/qa-station.mjs` usa teclado e controles simulados no Chrome. Ele verifica quatro níveis sobrepostos, a chegada pelo condutor, o gasto real de carga, a passagem pela claraboia e o pouso no mezanino após sair do canal. Após as capturas, a jardineira a sul da passarela oeste recuou 5,2 m para o lado, deixando a passagem central livre. Essa alteração passou na verificação de CPU.
 
 | Cena | Média com a estação | Média com lotes ocultos | Chamadas com a estação | Chamadas com lotes ocultos |
 | --- | ---: | ---: | ---: | ---: |
@@ -54,7 +56,7 @@ O script alterna os três lotes na ordem visível, oculto, oculto, visível. Pre
 ## Verificações de CPU
 
 - `npm run check` verifica os tipos.
-- `node_modules/.bin/tsx.cmd --test tests/city.estacao.test.ts` cobre dez casos de travessia, luz, câmera, escalada, salto, impulso, fios, apoio e geometria.
-- `node_modules/.bin/tsx.cmd --test tests/city*.test.ts tests/motion*.test.ts` passou em 120 casos no conjunto de cidade e movimento avaliado.
+- `node_modules/.bin/tsx.cmd --test tests/city.estacao.test.ts` cobre onze casos de travessia, luz, câmera, escalada, salto, impulso, fios, apoio e geometria.
+- `node_modules/.bin/tsx.cmd --test tests/city*.test.ts tests/motion*.test.ts` verifica o conjunto de cidade e movimento.
 - `node --import tsx tools/motion/climb.ts` completou a auditoria sem falhas, incluindo 6.383 varreduras frontais válidas.
 - `node --import tsx tools/motion/links.ts` completou 3.101 transferências em 3.154 sondagens. Todos os 202 fios da cidade tiveram alvo alcançável e nenhuma transferência válida falhou.

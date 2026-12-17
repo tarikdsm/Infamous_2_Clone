@@ -35,6 +35,9 @@ test('chuva | todo toldo e marquise da planta interrompe a trajetória no alto',
   assert.deepEqual(read(map,0,0,0),{height:0,wet:true})
   assert.deepEqual(read(map,-8,10,54),{height:10,wet:true})
   assert.deepEqual(read(map,0,-2.5,213),{height:layout.waterY,wet:false})
+  assert.deepEqual(read(map,80,-2.5,204),{height:layout.waterY,wet:false})
+  // Rain enters through the oculus but not through the east gallery.
+  assert.ok(read(map,104,-2.5,205).height>10)
   assert.deepEqual(read(map,-210,-2.5,-47),{height:layout.waterY,wet:false})
   for(const y of [-2.5,7.8]){
     const deck=read(map,-220,y,-47)
