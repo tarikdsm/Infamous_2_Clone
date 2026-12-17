@@ -8,7 +8,62 @@
   <link rel="icon" type="image/svg+xml" href="./marca.svg">
   <link rel="preload" href="./art/porto.webp" as="image">
   <title>Linha Viva • Porto Âmbar</title>
-  <style>html,body{margin:0;background:#07191f;color:#fff;height:100%;overflow:hidden}#view{display:block;width:100%;height:100%}</style>
+  <style>
+    html,body{margin:0;background:#07191f;color:#fff;height:100%;overflow:hidden}
+    #view{display:block;width:100%;height:100%}
+    #download:not([hidden]){position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1.5rem;background:#07191f;padding:6vw;text-align:center;font:500 1.06rem/1.55 system-ui,sans-serif}
+    #download strong{color:#ffbd27;letter-spacing:.14em;font-weight:800}
+    #download button{background:#ffbd27;color:#07191f;font:bold 1rem system-ui;padding:.84em 1.7em;border:0;cursor:pointer}
+  </style>
+  <script>
+    // Also handle a missing entry script, before any game code can run.
+    ;(() => {
+      if (location.protocol === 'file:') return
+      const key = 'linha-viva:recarregou'
+      let failed = false
+      function recover() {
+        if (failed) return
+        failed = true
+        let retry = false
+        try {
+          if (!sessionStorage.getItem(key)) {
+            sessionStorage.setItem(key, '1')
+            retry = sessionStorage.getItem(key) === '1'
+          }
+        } catch {}
+        const show = () => {
+          const panel = document.getElementById('download')
+          panel.hidden = false
+          const button = panel.querySelector('button')
+          if (retry) {
+            panel.querySelector('span').textContent = 'A conexão falhou. Tentando de novo…'
+            button.hidden = true
+            setTimeout(() => location.reload(), 720)
+          } else {
+            button.onclick = () => location.reload()
+            button.focus()
+          }
+        }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show, { once: true })
+        else show()
+      }
+      function asset(event) {
+        const el = event.target
+        if (el instanceof HTMLScriptElement && el.type === 'module' && el.src ||
+            el instanceof HTMLLinkElement && el.rel === 'stylesheet') recover()
+      }
+      addEventListener('error', asset, true)
+      window.cityBoot = {
+        get failed() { return failed },
+        recover,
+        ready() {
+          removeEventListener('error', asset, true)
+          try { sessionStorage.removeItem(key) } catch {}
+          delete window.cityBoot
+        }
+      }
+    })()
+  </script>
 </head>
 <body>
   <canvas id="view" aria-label="Linha Viva • Mundo 3D"></canvas>
@@ -28,6 +83,11 @@
     <div id="in-game" hidden></div>
     <button id="unlock" hidden>Pressione <kbd>U</kbd> para ativar o som</button>
   </div>
+  <section id="download" role="alert" hidden>
+    <strong>LINHA VIVA</strong>
+    <span>Um arquivo do jogo não chegou. Confira a conexão e tente de novo.</span>
+    <button type="button">Tentar novamente</button>
+  </section>
   <noscript>Ative o JavaScript e a aceleração gráfica para jogar Linha Viva.</noscript>
   <script type="module" src="/src/main.ts"></script>
 </body>

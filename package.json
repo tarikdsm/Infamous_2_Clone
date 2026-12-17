@@ -14,6 +14,7 @@
     "play": "node tools/serve.mjs --open",
     "check:dist": "node tools/check-dist.mjs",
     "portable": "npm run check && node tools/portable.mjs",
+    "test:delivery": "node tools/qa-delivery.mjs",
     "test:preview": "node tools/qa-preview.mjs",
     "test:ferry": "node tools/qa-ferry.mjs",
     "test:wall": "node tools/qa-wall.mjs",

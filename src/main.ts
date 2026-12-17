@@ -8,6 +8,12 @@ import './ui/menu.css'
 import './ui/hud.css'
 import { titleMark } from './ui/art.ts'
 
+declare global {
+  interface Window {
+    cityBoot?: { readonly failed:boolean; recover():void; ready():void }
+  }
+}
+
 const loader=document.querySelector<HTMLElement>('#loader')!
 const poster=document.querySelector<HTMLElement>('#poster')!
 const canvas=document.querySelector<HTMLCanvasElement>('#view')!
@@ -33,8 +39,16 @@ canvas.addEventListener('webglcontextlost',e=>{
 })
 
 async function boot() {
-  const {init}=await import('./app.ts')
-  if (failure) return
+  if (window.cityBoot?.failed) return
+  const {init}=await import('./app.ts').catch(err=>{
+    // The browser caches a failed module import for this document. A
+    // single fresh document also picks up the current hashed filenames.
+    if(window.cityBoot && /fetch|load|network|importing.*module/i.test(String(err)))
+      window.cityBoot.recover()
+    throw err
+  })
+  if (failure || window.cityBoot?.failed) return
+  window.cityBoot?.ready()
   await init(canvas)
   if(!failure) {
     loader.hidden=true
@@ -42,6 +56,7 @@ async function boot() {
   }
 }
 void boot().catch(err=>{
+  if(window.cityBoot?.failed)return
   console.error(err)
   if(failure) return
   unable(/webgl|context/i.test(String(err))
