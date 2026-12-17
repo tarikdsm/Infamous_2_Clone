@@ -9,6 +9,7 @@ A personagem, a indumentária e as texturas são autorais. As superfícies são 
 - `eyes.ts` esculpe a órbita, o arco das sobrancelhas, a bochecha, a ponte do nariz e o pavilhão auricular. A abertura das pálpebras é uma superfície curva. A íris e a pupila acompanham o olhar dentro dela. A borda da pálpebra acompanha o piscar, com influência progressivamente menor até chegar à sobrancelha.
 - `portrait.ts` e `headStyles.ts` formam a máscara, o capuz, o lenço e as tranças. Cada mecha principal começa dentro da linha do cabelo. Os fios se orientam pela curva da mecha e acompanham a rotação da cabeça. A aba do capuz fica presa em torno do rosto e a parte de trás tem folga.
 - `outfit.ts` usa a mesma função de superfície para o tecido, os acabamentos e o emblema. O relevo começa nas axilas e se concentra junto às alças e à barra. As alças se estendem sobre os vales do tecido.
+- `limbs.ts` distribui a deformação da copa da manga entre o braço e uma clavícula visual. A parte interna acompanha mais o ombro. A faixa preta, a ferramenta e o punho da manga enrolada acompanham o braço. O tecido do tronco e as alças recebem a mesma influência perto da cava.
 - `gauntlet.ts` envolve cada antebraço com um condutor helicoidal de cobre entre dois contatos. As falanges distais fecham em ângulos diferentes. Primeiro a base do polegar contorna o indicador. Perto do fim do aperto, a ponta cruza a lateral do punho. A malha da luva distribui a torção ao longo da dobra entre os dois dedos.
 - `pants.ts` concentra as pregas atrás do joelho, acima das botas e junto às cintas. O tecido se prende ao quadril na parte superior. A perna assume a deformação abaixo da faixa da coxa.
 - `boots.ts` mantém os ressaltos da sola a nove centímetros abaixo da articulação da bota. A biqueira e o arco interno sobem a partir desse plano. O peito do pé, os ilhoses e os cadarços usam a mesma superfície e os mesmos pesos no tornozelo.
@@ -29,6 +30,10 @@ A cada quadro o jogo define a pose corporal e depois atualiza tranças, tecido e
 
 `drape.ts` estima a aceleração pelo desvio entre as velocidades instantânea e suavizada, incluindo a condução em veículo ou barca. Essa diferença é transformada no espaço local da personagem. A velocidade angular é lida no grupo da personagem. Girar a plataforma do provador mantém a roupa em repouso relativo.
 
+Cada clavícula acompanha a direção do cotovelo no espaço do tórax. A manga sobe ao levantar o braço e avança ou recua junto com o golpe ou a passada. Girar o braço em torno do seu comprimento preserva a posição da clavícula. As duas articulações ficam fora da cadeia que resolve o contato das mãos. A pose correspondente do fantasma usa a mesma função.
+
+Em `headBraid.ts`, as três mechas da trança se cruzam com variações graduais de espessura e espaçamento. Os núcleos se sobrepõem nas curvas. A ponta se alinha progressivamente com a corrente de ar em velocidade. A trança alta tem quatro trechos articulados. As mechas da têmpora e da nuca convergem no fecho de cobre.
+
 A barra, a presilha do cabo, a gola e o capuz usam molas amortecidas com solução analítica por quadro. A barra estima sua aproximação do cinto projetando a elipse da bainha no plano da pelve. Ao dobrar o tronco, o tecido gira em torno da borda inferior, alarga e sobe até liberar a fivela. Os pesos das costuras e do zíper distribuem essa flexão pela cintura. O cabo preso à fivela balança para fora do bolso.
 
 A frente da gola cede sob o queixo e as pontas das tranças. A borda superior desliza para a frente, enquanto a prega inferior conserva o volume. A gola volta devagar quando a cabeça se ergue. O capuz recolhido tem uma articulação separada na nuca. Com o capuz levantado, uma flexão profunda comprime o forro e vira a primeira dobra da faixa para passar pela costura traseira.
@@ -47,16 +52,16 @@ A personagem usa quatro lotes com um esqueleto compartilhado. Tecido, ferragens 
 
 A troca de cabeça e rosto reutiliza os mesmos buffers, materiais e esqueleto. Duas regiões reservadas em cada lote acomodam os acessórios. Os índices da combinação ativa ficam lado a lado em um único intervalo de desenho. As cores, a máscara de estampa e a iluminação do rosto permanecem independentes. O fantasma compartilha a geometria e monta o mesmo esqueleto por `buildCharacter()`, com pose e material holográfico próprios.
 
-O esqueleto tem 52 articulações. Os índices e atributos dos quatro lotes ocupam cerca de 5,43 MiB. Esse número inclui a reserva para as trocas e exclui mapas, variantes na memória da CPU e recursos temporários da montagem. Os índices reservam espaço para 83.984 triângulos. A tabela mostra a contagem de triângulos em uso por combinação.
+O esqueleto tem 54 articulações. Os índices e atributos dos quatro lotes ocupam cerca de 5,43 MiB. Esse número inclui a reserva para as trocas e exclui mapas, variantes na memória da CPU e recursos temporários da montagem. Os índices reservam espaço para 83.990 triângulos. A tabela mostra a contagem de triângulos em uso por combinação.
 
 | Cabeça | Máscara | Sem máscara | Respirador |
 | --- | ---: | ---: | ---: |
-| Capuz | 80.022 | 80.390 | 80.406 |
-| Tranças | 79.136 | 79.504 | 79.520 |
-| Lenço | 78.060 | 78.428 | 78.444 |
-| Visor | 79.516 | 79.884 | 79.900 |
+| Capuz | 80.028 | 80.396 | 80.412 |
+| Tranças | 80.218 | 80.586 | 80.602 |
+| Lenço | 78.066 | 78.434 | 78.450 |
+| Visor | 79.522 | 79.890 | 79.906 |
 
-Em uma vista com sombra direcional, o capuz com máscara de tecido leva a 158.986 triângulos submetidos pela personagem, distribuídos em quatro chamadas de desenho e três de sombra.
+Em uma vista com sombra direcional, o capuz com máscara de tecido leva a 158.998 triângulos submetidos pela personagem, distribuídos em quatro chamadas de desenho e três de sombra.
 
 ## Verificação
 
@@ -70,6 +75,8 @@ Os testes cobrem os quatro estilos, paletas e estampas, altura, índices, pesos,
 `hero.face.test.ts` mede a distância entre os vértices internos dos lábios de 30 a 165 Hz. O teste também verifica as doze combinações, os índices de cada acessório, a troca de paleta e a remoção das superfícies móveis sob as coberturas.
 
 `hero.drape.test.ts` também compara a altura da ponta da faixa na subida e na descida, o percurso em chuva e tempo seco e o movimento do capuz recolhido. Nos gestos de avanço, planeio, mergulho, decolagem, aterrissagem e impacto, o teste transforma vértices da gola e da barra para os espaços locais da cabeça e da pelve.
+
+`hero.shoulder.test.ts` percorre 49 ângulos por braço. Verifica o deslocamento contínuo da clavícula, o contato da mão e os pesos da manga, do tronco e da braçadeira. `hero.head.test.ts` projeta oito raios a partir do centro de cada uma de 40 seções da trança durante o equilíbrio no fio. Em cada direção deve haver cabelo além de 4,5 mm. Das 320 medições, nove falhavam em `750e512`. Todas passaram após a revisão da trama.
 
 Em estúdio, 19 sequências a 60 Hz foram comparadas com a versão `14a1a08`, com leituras da malha a 12 ou 30 Hz conforme a duração. O levantamento cobriu parada, corrida, curva, fio, surfe, impulso, salto, queda, planeio, mergulho, avanço, corrida nos dois lados da parede, escalada, impacto, aterrissagem, tiro, soco e frenagem. Em tempo seco, o maior avanço vertical medido da ponta do queixo para dentro da gola passou de 48 mm para menos de 1 mm. A projeção usa vértices da face descoberta e o corte vertical dos triângulos da gola. A parte de trás da cabeça pode encostar nas pregas da nuca. Essas medidas valem para os instantes amostrados.
 
@@ -91,3 +98,7 @@ No estúdio isolado, as medianas da atualização da pose foram 16,4 µs em corr
 O controlador de expressão da versão seguinte foi medido separadamente no Node.js em vinte lotes de 120 mil atualizações por estilo, com velocidade de 6,5 m/s. A mediana ficou em 0,33 µs com o rosto descoberto e 0,013 µs com a máscara. Esse ensaio isolado exclui o desenho e a atualização dos outros ossos.
 
 Em um ensaio separado de CPU no Node.js, a dinâmica da roupa em corrida a 10,8 m/s, com mudança de direção e passo de 1/60 s, levou 4,9 µs em tempo seco e 4,7 µs com chuva. Na versão `14a1a08` foram 3,0 e 2,9 µs. As medianas usam doze lotes de 12 mil atualizações por condição após três lotes de aquecimento. A preparação da pose foi medida à parte e descontada. O ensaio exclui renderização, animação primária e física da personagem.
+
+Na revisão das clavículas e tranças, o estúdio comparou o desenho da personagem em equilíbrio no fio com `750e512`. O Chrome usou WebGL 2 em 1.600 × 900, com sombras, tranças e rosto descoberto. Em 120 leituras válidas por versão, a mediana de GPU foi de 0,252 ms antes e 0,253 ms depois. O percentil 90 passou de 0,422 para 0,449 ms.
+
+No jogo, um percurso curto foi gravado em memória e reproduzido com o fantasma. O tempo de CPU da pose de Íris no fio passou de 23,57 para 23,21 µs. O da leitura e animação do fantasma passou de 20,75 para 21,32 µs. As medianas usam dez lotes de 1.400 atualizações por condição após dois lotes de aquecimento. As diferenças são pequenas diante da variação entre execuções e não estimam o desempenho de uma partida inteira.

@@ -188,6 +188,23 @@ export class Drape {
     this.ribbon=new Ribbon(rig)
   }
 
+  // Follow the upper arm's direction, ignoring twist about its own axis.
+  // The shoulder girdle protracts on a reach, retracts on the backswing,
+  // and elevates the top of the armhole when the elbow rises.
+  private shoulders() {
+    for(let i=0;i<2;i++){
+      const {s,sleeve,clavicle}=this.rig.limbs[i]
+      const elbow=this.probe.set(0,-1,0).applyQuaternion(sleeve.quaternion)
+      const high=.5*(1+elbow.y),front=-elbow.z
+      const spread=elbow.x*s
+      const lift=.034*high+.0044*front+.0042*spread
+      clavicle.position.set(s*(.20+.009*spread-.014*high-.013*front*front),
+        .35+lift,-.022*front)
+      clavicle.rotation.set(.24*front,.154*s*front,s*(.37*high+.13*spread))
+      clavicle.scale.set(1+.066*high,1+.081*high,1+.069*high+.046*front*front)
+    }
+  }
+
   // Project the sewn band onto the plane of the belt in pelvis space.
   // At a deep bend the band rolls around its lower seam first. Only the
   // residual overlap needs to lift the fabric away from the buckle.
@@ -252,6 +269,7 @@ export class Drape {
 
   update(dt:number,pose:HeroPose) {
     const {rig,hem,lead,velocity,current,lag}=this
+    this.shoulders()
     const root=rig.root
     const reset=!this.initialized || !!pose.cut || (Number.isFinite(dt) && dt>.2)
       || this.last.distanceToSquared(root.position)>9

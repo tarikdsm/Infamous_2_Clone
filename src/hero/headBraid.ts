@@ -40,17 +40,19 @@ export class HeadBraid {
       m.on(this.links[i],next,y=>next ? -y/link : 0).mat('cloth')
       const sections=13
       for(let j=0;j<3;j++) {
-        m.rings(strands[j],6,sections+1,(k,angle)=>{
-          const t=i+k/sections, a=t*1.34*pi+j*2*pi/3
-          const taper=1-.063*t-.16*Math.max(0,t-3)
-          const r=1.61+.067*Math.cos(2*a)
-          return [(Math.cos(a)*1.93+r*Math.cos(angle))*taper,-link*k/sections,
-            (Math.sin(2*a)*1.19+r*Math.sin(angle))*taper]
-        },true,(k,angle)=>.96+.23*Math.cos(angle+(i*sections+k)*.44))
+        m.rings(strands[j],8,sections+1,(k,angle)=>{
+          // All three plaits flatten as they cross. Stagger their ridges
+          // and overlap the cores so the sky never shows through a turn.
+          const t=i+k/sections, a=t*(1.08+.039*t)*pi+j*2*pi/3
+          const taper=1-.052*t-.212*Math.max(0,t-3)
+          const r=1.946+.122*Math.cos(2*a)+.082*Math.sin(5.71*t+j)
+          return [(Math.cos(a)*1.59+r*Math.cos(angle))*taper,-link*k/sections,
+            (Math.sin(2*a)*.91+.89*r*Math.sin(angle))*taper]
+        },true,(k,angle)=>.96+.17*Math.cos(angle+(i*sections+k)*.28))
       }
     }
-    m.mat('cloth').loft(0x251821,[[-10.97,.067,.19,.27,1.52],[-9.7,1.14,.91,.61,.64],
-      [-7.6,1.67,1.1,.4],[-6.67,1.44,1.31],[-5.72,1.88,1.56]],10)
+    m.mat('cloth').loft(0x251821,[[-11.69,.067,.19,.73,.37],[-10.31,.77,.45,.51,.24],
+      [-9.04,1.17,.87,.46,.09],[-7.6,1.28,1.06,.29],[-6.67,1.44,1.31],[-5.72,1.88,1.56]],10)
     m.mat('hard').loft(copper,[[-8.07,1.43,1.14,.48],[-7.57,2.18,1.76,.25],[-6.47,2.17,1.67],
       [-6.31,1.97,1.39]],12,undefined,[.31,1.17,.96,.42])
   }
@@ -85,7 +87,7 @@ export class HeadBraid {
     for(let i=0;i<this.links.length;i++) {
       const a=this.phase-.86*i
       const whip=(.035+.045*w)*Math.sin(a)
-      const pitch=i===0 ? -1.34-.095*w : i===1 ? .58-.195*w : i===2 ? .54-.251*w : .222-.268*w
+      const pitch=i===0 ? -1.34-.095*w : i===1 ? .58-.268*w : i===2 ? .54-.295*w : .222-.351*w
       this.links[i].rotation.set(pitch+whip,(i===0 ? -.24*this.turn : -.071*this.turn)+.063*Math.cos(a),
         (i===0 ? .358 : -.038)-.105*this.turn+(.053+.039*w)*Math.sin(a+.74))
     }

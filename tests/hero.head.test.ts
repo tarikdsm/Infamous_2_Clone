@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {Box3,SkinnedMesh,Vector3,type BufferAttribute} from 'three'
+import {Box3,Ray,SkinnedMesh,Vector3,type BufferAttribute} from 'three'
 import type {Hero,HeroPose,Socket} from '../src/contracts.ts'
 import {createHero} from '../src/hero/index.ts'
 import {headStyles,patterns} from '../src/wardrobe.ts'
@@ -121,6 +121,39 @@ test('the high braid responds to speed, settles independently, and leaves all ga
     for(const dt of [0,.1,NaN,Infinity])h.update(dt,run)
     assert.ok(tip(h).toArray().every(Number.isFinite))
   } finally {h.dispose();reference.dispose()}
+})
+
+test('the braid on the wire keeps hair on each side of the centre line along every bend',()=>{
+  const h=createHero()
+  try {
+    h.setHeadStyle('trancas')
+    pose(h,{...idle,mode:'wire',velocity:v(0,0,-17.5),support:v(0,1,0)},63)
+    const mesh=meshes(h).find(m=>m.name.endsWith('cloth'))!
+    const {index,attributes:a}=mesh.geometry
+    const {bones}=mesh.skeleton
+    const links=bones.filter(b=>b.name.startsWith('trança.nuca.'))
+    const ray=new Ray(),hit=v()
+    assert.equal(links.length,4)
+    for(const [j,bone] of links.entries()){
+      const next=links[j+1]
+      const faces:Vector3[][]=[]
+      for(let i=0;i<count(mesh);i+=3){
+        if(bones[a.skinIndex.getX(index!.getX(i))]!==bone)continue
+        faces.push([0,1,2].map(k=>mesh.getVertexPosition(index!.getX(i+k),v())))
+      }
+      for(let section=0;section<10;section++){
+        const t=(section+.41)/10
+        ray.origin.copy(bone.localToWorld(v(0,-.071*t)))
+        if(next)ray.origin.lerp(next.localToWorld(v(0,.071*(1-t))),t)
+        for(let i=0;i<8;i++){
+          const a=i*Math.PI/4
+          ray.direction.set(Math.cos(a),0,Math.sin(a)).transformDirection(bone.matrixWorld)
+          assert.ok(faces.some(([a,b,c])=>ray.intersectTriangle(a,b,c,false,hit)
+            && hit.distanceTo(ray.origin)>.0045),'gap in braid '+j+' at '+section)
+        }
+      }
+    }
+  } finally {h.dispose()}
 })
 
 test('the forehead, hair and visor clear a flat wall during free climbing and wall runs in both directions',()=>{

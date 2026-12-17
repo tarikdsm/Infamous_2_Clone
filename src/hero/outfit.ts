@@ -11,8 +11,8 @@ const jacket: Row[] = [
   [4.9,13.86,9.68],[6.3,15.1,10.6],[8.2,15.47,10.94],[9.37,15.11,10.65],[9.9,15.46,10.78],
   [10.47,16.81,11.28],[11.57,16.98,11.72],[12.72,16.08,11.22],[14.6,15.52,11.08,-.24],
   [17.6,15.83,11.79,-.62],[20.2,16.39,12.35,-1.18],[24.6,17.6,13.46,-1.96],
-  [27.6,17.91,13.5,-1.91],[30.4,18.39,13.04,-1.41],[33,19.44,12.07,-.68],[36,20.6,10.34,-.2],
-  [39, 18.55, 9.26], [41.8, 11, 7.13], [43, 6.87, 6.2],
+  [27.6,18.21,13.5,-1.91],[30.4,19.16,13.04,-1.41],[33,20.85,12.07,-.68],[36,21.4,10.34,-.2],
+  [39, 18.88, 9.26], [41.8, 12.74, 7.13], [43, 6.87, 6.2],
 ]
 
 // A shared height field keeps the seams, closure, badge and harness on the folds.
@@ -177,7 +177,15 @@ function torso(m: Sculpt, rig: Rig, cloth:Drape) {
     const bias=.32*Math.cos(5*a)*sat((y-8)*.23)
     return [x+bias*Math.sin(a),y,z-bias*Math.cos(a)]
   },[.58,.72,.94,1,.87,.79,.64,.52,.1])
-  m.on(rig.back,cloth.hem,y=>{
+  // Lower panels gather at the hem. Above the armhole the same weights
+  // carry the shoulder panel, the strap and its stitching together.
+  const [left,right]=rig.limbs
+  m.on(rig.back,(y,x)=>y<24?cloth.hem:x>0?right.clavicle:left.clavicle,(y,x,z)=>{
+    if(y>=24) {
+      const shoulder=sat((Math.abs(x)-6.2)/10.2)
+      const height=sat((y-25.41+.086*z)/12.3)
+      return (.71+.052*sat((z+7)/11))*height*shoulder
+    }
     const t=sat((23.8-y)/18.9)
     return t*(.6+.4*t*(3-2*t))
   }).mat('cloth')

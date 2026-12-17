@@ -7,7 +7,7 @@ import { pants } from './pants.ts'
 const skin=0x995034, rubber=0x202533
 const steel=0x656f7c, aqua=0x3bf5ff
 
-function arms(m: Sculpt, {s,sleeve,cuff}: Limb) {
+function arms(m: Sculpt, {s,sleeve,clavicle,cuff}: Limb) {
   const sq=(x:number)=>x*x
   const arm=[
     [-43.1,4.24,4.68,.1],[-40.4,4.68,4.83,.06],[-38.41,4.81,4.94,.03],
@@ -36,20 +36,28 @@ function arms(m: Sculpt, {s,sleeve,cuff}: Limb) {
     [-23.08,5.19,5.3],[-21.91,6.21,6.66],[-19.42,6.43,6.86],[-18.6,6.61,7.04],
     [-17.98,6.54,6.92],[-17.21,7.56,7.89],[-16.6,7.91,8.08],[-15.83,7.78,7.68],
     [-15.29,7.01,7.21],[-14.72,6.67,7.13],[-13.53,6.54,6.91],[-11.32,6.69,7.27],
-    [-8.2,6.86,7.72],[-5.57,7.51,7.98],[-3.21,7.73,8.09],[-.81,7.94,8.29],
-    [1.16,7.76,8.09,-.17],[2.85,7.05,7.53,-.81],[4.68,6.04,6.76,-1.57],
-    [5.86,5.07,5.67,-1.91],[6.87,3.8,4.23,-2.56],[7.56,1.84,2.27,-3.41],[7.73,0,0,-3.93],
+    [-8.2,6.69,7.34],[-5.57,7.34,7.97],[-3.21,7.91,8.4,-.14],[-.81,8.15,8.69,-.28],
+    [1.16,7.88,8.48,-.49],[2.85,7.26,7.98,-.94],[4.68,6.24,6.99,-1.73],
+    [5.86,5.13,5.88,-2.56],[6.67,3.92,4.51,-3.52],[7.04,2.04,2.42,-4.18],[7.18,0,0,-4.79],
   ]
   let tone=1
-  m.on(sleeve).mat('cloth')
+  const cap=(y:number,x:number,z:number)=>{
+    const t=Math.min(1,Math.max(0,(y+4.78)/11.36))
+    const medial=Math.min(1,Math.max(0,(-s*x+4.61)/11.11))
+    return t*t*(3-2*t)*(.25+.58*medial)
+  }
+  m.on(sleeve,clavicle,cap).mat('cloth')
   const cloth=(i:number,a:number,lift=0):Pt=>{
     const [y,w,d,x=0]=sleeveRows[i],u=Math.sin(a),v=Math.cos(a)
     const f=Math.min(1,(22-i)*.37)
     const lower=Math.min(1,Math.max(0,(-y-6)*.11))
     const drag=(y+4.68*v-.68*u)*.58
     const pleat=.73*Math.exp(-sq(drag))-.52*Math.exp(-1.24*sq(drag-1.21))
-    const crease=f*((.21+.19*lower)*Math.sin(5*a+s*i*.66)+.24*Math.cos(7*a-i*.48)+pleat)
-    const bias=(.72+.52*lower)*Math.sin(2*a*s+i*.38)+.36*Math.cos(4*a+i*.58)
+    const seam=Math.max(0,1-sq((y+1.8)/7.8))
+    const gather=Math.exp(-sq((y+2.4+3.13*s*u-.57*v)*.84))-.74*Math.exp(-sq((y+3.64+3.13*s*u-.57*v)*.87))
+    const crease=f*((.14+.27*lower)*Math.sin(5*a+s*i*.66)+.15*Math.cos(7*a-i*.48)
+      +.69*pleat+.29*seam*gather)
+    const bias=(.47+.77*lower)*Math.sin(2*a*s+i*.38)+.28*Math.cos(4*a+i*.58)
     const base=[.31,.67,.94,.67,.46,.84,1.08,.92,.56,.64,.82,.69,.66,.88,.91,.96,1,.95,.94,.89,.87,.77,.64][i]
     tone=base*(.91+.092*s*u+.26*crease-.25*Math.max(0,-s*u))
     return [x*s+(w+crease+lift)*u,y+f*bias,-(d+crease+lift)*v]
@@ -69,7 +77,7 @@ function arms(m: Sculpt, {s,sleeve,cuff}: Limb) {
   m.tube('fold',cuffEdge,.127,5)
   m.stitch('trim',cuffEdge.map(([x,y,z])=>[x,y+.42,z]),1.17,.079)
   if (s === -1) {
-    m.loft(rubber,[[-13.51,6.69,7.54],[-13.04,7.44,8.11],[-7.2,7.8,8.26],[-6.86,6.91,7.3]],22,
+    m.loft(rubber,[[-13.51,6.69,7.54],[-13.04,7.44,8.11],[-7.2,7.94,8.46],[-6.86,6.91,7.3]],22,
       ([x,y,z],a)=>[x,y+.46*Math.cos(a),z],[.56,.79,1,.58])
     m.mat('hard').strap(steel,[[7.69*s,-11.92,.21],[7.79*s,-8.19,.21]],[s,0,0],3.31,.92)
     m.strap(rubber,[[8.14*s,-11.48,.21],[8.24*s,-8.61,.21]],[s,0,0],2.48,.48)

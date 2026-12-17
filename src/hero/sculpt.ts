@@ -194,10 +194,11 @@ export class Sculpt {
   private readonly batches = { cloth: new Batch(), hard: new Batch(), skin: new Batch(), lit: new Batch() }
   private batch = this.batches.cloth
   private main!: Joint
-  private other!: Joint
+  private other!: Joint | ((y:number,x:number,z:number)=>Joint)
   private mix?: (y: number, x: number, z: number) => number
 
-  on(main: Joint, other = main, mix?: (y: number, x: number, z: number) => number) {
+  on(main: Joint, other: Joint | ((y:number,x:number,z:number)=>Joint) = main,
+    mix?: (y: number, x: number, z: number) => number) {
     this.main = main
     this.other = other
     this.mix = mix
@@ -213,7 +214,8 @@ export class Sculpt {
 
   private point(pos: Pt, color: Pigment, shade = 1) {
     const weight = this.mix ? Math.max(0, Math.min(1, this.mix(pos[1], pos[0], pos[2]))) : 0
-    this.batch.vertex(pos, this.main, this.other, weight, color, shade)
+    const other=typeof this.other==='function'?this.other(pos[1],pos[0],pos[2]):this.other
+    this.batch.vertex(pos, this.main, other, weight, color, shade)
   }
 
   rings(color: Pigment|((row:number,angle:number)=>Pigment), sides: number, levels: number,
