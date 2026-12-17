@@ -4,7 +4,7 @@
 
 ![Íris sobre os fios de Porto Âmbar](public/art/porto.webp)
 
-Jogo de ação em terceira pessoa para navegador. Vista a jaqueta de Íris, atravesse os fios de Porto Âmbar, escale fachadas e use descargas elétricas contra máquinas de treinamento.
+**Jogar** coloca Íris na cobertura da Gráfica Estrela, em exploração livre. Atravesse Porto Âmbar pelos fios, escale os prédios e os guindastes, pegue carona no trânsito ou surfe na água até o convés dos navios. Você escolhe o que fazer e onde lutar.
 
 Este primeiro distrito é uma área livre para testar a movimentação, a câmera e o combate. O cenário, a protagonista e a identidade visual são originais. A campanha fica para uma fase posterior.
 
@@ -12,8 +12,12 @@ Este primeiro distrito é uma área livre para testar a movimentação, a câmer
 
 - Na cobertura da Gráfica Estrela, siga a faixa amarela para entrar no primeiro cabo. Acelere e aponte para a rua que deseja seguir antes do cruzamento. Solte a direção para parar. Use o impulso na direção do cabo para ganhar velocidade ou aponte para o lado para sair.
 - Corra em direção a um prédio ou poste para subir. Mantenha o salto pressionado durante a descida para planar. Para descer sem se prender a novos apoios, segure **C** ou **L1**.
-- Abra o mapa, selecione o Largo do Mercado e experimente o combate. Um ataque do alto tem mais alcance e força. A onda elétrica afasta máquinas próximas. Recupere carga nos fios, nos postes ou em uma das 32 caixas elétricas sinalizadas.
-- Encontre 20 células, complete três provas cronometradas e vença três arenas. As preferências, células, arenas concluídas e melhores tempos ficam no armazenamento local deste navegador.
+- No fio, no poste ou ao lado de uma das 32 caixas elétricas, segure **R** e toque **Espaço**. A Ascensão elétrica gasta 25 de carga. Continue segurando o salto para planar depois da subida.
+- Use **M** para visitar os 14 destinos. Todos mantêm o jogo livre. Com o mapa aberto, clique em outro ponto ou use **G** e mova o cursor. **Enter** viaja para a superfície indicada e **F** cria uma marca para chegar por conta própria.
+- Em **Pausa → Exploração livre**, guarde sua posição e câmera para repetir uma manobra com **V**, até em cima de um fio. Se quiser experimentar os poderes sem limites de energia ou vida, ative as opções da sessão nesse menu.
+- Pressione **B** ou escolha **Pausa → Chamar máquinas**. Os adversários aparecem onde você estiver. Repita para dispensá-los. A onda elétrica afasta as máquinas. Um ataque do alto ganha força e alcance.
+- Se quiser um desafio, abra **Mapa → Arenas** para enfrentar ondas ou **Mapa → Provas** para correr. Nessas atividades a carga e a vida seguem as regras normais.
+- Personalize a jaqueta de Íris em **Personagem**. Há quatro cores e cinco estampas, com desenhos extras por completar a coleção de 20 células, ganhar ouro nas três provas e vencer as três arenas. Para levar seus recordes, conquistas e fantasmas entre o jogo online e o portátil, use **Opções → Progresso**.
 - Volte à prova para correr com o fantasma de sua melhor volta. Cada arco mostra a diferença de tempo. Em **Opções → Controles** você pode ocultá-lo. Só ficam gravadas as trajetórias de até três minutos.
 
 ## Como jogar localmente
@@ -45,6 +49,7 @@ Conecte um controle compatível com o mapeamento padrão de Gamepad e pressione 
 | Câmera | Mouse ou setas | Analógico direito | Analógico direito |
 | Correr e acelerar | Segurar Shift | L3 alterna | LS alterna |
 | Saltar e planar | Espaço | ✕ | A |
+| Ascensão na rede | R + Espaço | △ + L1 | Y + LB |
 | Soltar ou ignorar apoio | C ou Ctrl | L1 | LB |
 | Impulso e esquiva | Q | ○ | B |
 | Golpe ou mergulho aéreo | F ou botão central | □ | X |
@@ -54,13 +59,17 @@ Conecte um controle compatível com o mapeamento padrão de Gamepad e pressione 
 | Fixar ou liberar alvo | X | R3 | RS |
 | Trocar alvo fixado | Roda do mouse ou ← → | Toque lateral no analógico direito | Toque lateral no analógico direito |
 | Trocar ombro | G | Direcional → | Direcional → |
-| Mapa e provas | M ou Tab | Create ou clique no painel tátil | View |
+| Chamar ou dispensar máquinas | B | Pausa | Pausa |
+| Mapa da cidade | M ou Tab | Create ou clique no painel tátil | View |
+| Ponto livre no mapa | G | R3 | RS |
+| Marcar no mapa | F | □ | X |
 | Iniciar ou encerrar prova | T | Direcional ↑ | Direcional ↑ |
-| Recuperar posição | V | Direcional ↓ | Direcional ↓ |
+| Voltar à marca ou ao último apoio | V | Direcional ↓ | Direcional ↓ |
+| Modo foto | F2 | Pausa | Pausa |
 | Ver controles | K | Direcional ← | Direcional ← |
 | Pausar | Esc ou P | Options | Menu |
 
-**H** oculta a interface e **F3** mostra estatísticas. Nos menus, use as setas e Enter ou o analógico e o botão de salto. Para alternar abas no mapa e nas opções, use Q e E ou os botões superiores do controle.
+Use **Opções → Controles** para calibrar os analógicos e testar a vibração. O modo foto permite ajustar o enquadramento e salvar uma captura de até 4K. **H** oculta a interface e **F3** mostra estatísticas. Nos menus, use as setas e Enter ou o analógico e o botão de salto. Para alternar abas no mapa e nas opções, use Q e E ou os botões superiores do controle.
 
 ## Desenvolvimento
 
@@ -68,7 +77,11 @@ Conecte um controle compatível com o mapeamento padrão de Gamepad e pressione 
 npm run dev
 npm run check
 npm test
+node tools/qa-free.mjs
+node tools/qa-controls.mjs
 ```
+
+Os dois últimos comandos abrem o Chrome em segundo plano e simulam entradas de controle pela Gamepad API. Também aceitam uma URL como argumento para verificar uma versão publicada.
 
 O jogo usa TypeScript, Three.js, WebGL 2 e Web Audio. A simulação avança com passos de 1/120 s. O modo automático escolhe a qualidade de partida e a resolução dinâmica reage ao custo dos quadros. Em **Opções** é possível ajustar o clima, a qualidade, as sensibilidades, a quantidade de tremor e o som.
 
