@@ -186,7 +186,8 @@ test('traffic uses bounded instanced batches, finite transforms and disposable g
       triangles+=m.geometry.index!.count*m.count/3
     }
     assert.ok(calls<=10)
-    assert.ok(triangles>=previous && triangles<60000)
+    // The parked camera sees one close van and three mid-distance cars on Ultra.
+    assert.ok(triangles>=previous && triangles<85000)
     previous=triangles
   }
   traffic.dispose()

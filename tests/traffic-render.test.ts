@@ -9,7 +9,7 @@ import { vehicleScene } from '../src/traffic/render.ts'
 import { sample } from '../src/traffic/roads.ts'
 
 test('baked profiles fit the model, carry four rolling tyre pivots and have unit normals',()=>{
-  for(const [kind,model] of models.entries()) for(const detail of [false,true]) {
+  for(const [kind,model] of models.entries()) for(const detail of [false,'street',true] as const) {
     const mesh=vehicle(kind,detail)
     const features=mesh.getAttribute('feature')
     const normals=mesh.getAttribute('normal')
@@ -27,15 +27,15 @@ test('baked profiles fit the model, carry four rolling tyre pivots and have unit
       pivots.add(Math.sign(x)+','+Math.sign(z))
     }
     assert.equal(pivots.size,4)
-    assert.deepEqual(joints,detail ? new Set([0,1,2,3,4]) : new Set([0,1]))
+    assert.deepEqual(joints,detail===true ? new Set([0,1,2,3,4,5]) : new Set([0,1]))
     mesh.computeBoundingBox()
     const box=mesh.boundingBox!
     assert.ok(box.min.y>=-.001 && box.min.y<.04)
-    // The exterior mirrors project 14.1 cm beyond the sheet metal.
+    // The exterior mirrors stay within the original 14.2 cm envelope.
     assert.ok(Math.max(-box.min.x,box.max.x)<=model.width*.5+.142)
     assert.ok(Math.max(-box.min.z,box.max.z)<=model.length*.5+.09)
     assert.ok(box.max.y<=model.roof+(kind===1 ? .187 : .05))
-    assert.ok(mesh.index!.count/3 < (detail ? 10000 : 600))
+    assert.ok(mesh.index!.count/3 < (detail===true ? 44500 : detail==='street' ? 6200 : 600))
     mesh.dispose()
   }
 })
@@ -77,6 +77,8 @@ test('steering follows road curvature, glazing follows the suspension and stoppe
   assert.equal(stance.getX(0),pane.getX(0))
   assert.equal(stance.getY(0),pane.getY(0))
   assert.equal(stance.getZ(0),pane.getZ(0))
+  // The water on the glass and the physical blade share a sweep phase.
+  assert.equal(pane.getW(0),4*body.geometry.getAttribute('enamel').getZ(0))
   assert.equal(pavement.geometry.getAttribute('footprint').getY(0),1)
   car.speed=0
   for(let i=4;i<=20;i++) approach(6,i*.1)
@@ -110,7 +112,8 @@ test('all batches share and release one body material and one shadow material',(
   for(const material of materials) material.addEventListener('dispose',()=>materialCount++)
   scene.dispose()
   assert.equal(materialCount,4)
-  assert.equal(geometryCount,10)
-  assert.equal(instanceCount,10)
+  // Four profiles in each of three LOD bands plus glazing and road.
+  assert.equal(geometryCount,14)
+  assert.equal(instanceCount,14)
   assert.equal(scene.root.children.length,0)
 })

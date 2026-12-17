@@ -2,8 +2,10 @@ import { BufferGeometry, Color, Float32BufferAttribute, Vector3 } from 'three'
 
 export type Point3 = [number,number,number]
 export const paint=1, headlamp=2, tail=3, signal=4, cabin=5, glass=6, silver=7, rubber=8, daytime=9, wiper=10
+export const plate=11, lens=12, piano=13, gunmetal=14, amber=15
 export const carbon=0x161c25, trim=0x28323c, ivory=0xf0e8d7
-const tints=[0xffffff,0xffffff,0xffffff,0xffffff,0xffffff,0xffffff,0x29445a,0xb8c4c7,0x30313a,0xe9f9ff,0x181e26]
+const tints=[0xffffff,0xffffff,0xffffff,0xffffff,0xffffff,0xffffff,0x29445a,0xb8c4c7,0x30313a,0xe9f9ff,0x181e26,
+  0xf3f1e4,0x35526c,0x15202d,0x72828d,0xffc260]
 
 /** Small rigid vehicle parts are baked into a shared model. Wheel offsets mark articulated vertices. */
 export class Shell {
@@ -12,13 +14,17 @@ export class Shell {
   private channels:number[]=[]
   private indices:number[]=[]
   private tint=new Color()
+  private lastColor=-1
   pivot:Point3 = [0,0,0]
-  joint:0|1|2|3|4 = 0 // fixed, wheel, head, steering, wiper
+  joint:0|1|2|3|4|5 = 0 // fixed, wheel, head, steering, wiper, brake caliper
 
   private point(p:Point3, c:number) {
-    this.xyz.push(...p)
-    this.channels.push(this.joint*16+(c<tints.length?c:0),...this.pivot)
-    this.tint.set(tints[c]??c)
+    this.xyz.push(p[0],p[1],p[2])
+    this.channels.push(this.joint*16+(c<tints.length?c:0),this.pivot[0],this.pivot[1],this.pivot[2])
+    if(this.lastColor!==c){
+      this.tint.set(tints[c]??c)
+      this.lastColor=c
+    }
     this.pigment.push(this.tint.r,this.tint.g,this.tint.b)
   }
 
@@ -28,10 +34,10 @@ export class Shell {
   }
 
   // Shared edges let reflections run continuously across a panel. Split grids at hard creases.
-  surface(c:number,cols:number,rows:number,fn:(i:number,j:number)=>Point3,wrap=false,flip=false) {
+  surface(c:number|((i:number,j:number)=>number),cols:number,rows:number,fn:(i:number,j:number)=>Point3,wrap=false,flip=false) {
     const first=this.xyz.length/3, stride=wrap ? cols : cols+1
     for(let j=0;j<=rows;j++) for(let i=0;i<stride;i++) {
-      this.point(fn(i,j),c)
+      this.point(fn(i,j),typeof c==='number'?c:c(i,j))
       if(j===0 || (!wrap && i===cols)) continue
       const a=first+j*stride+i, b=first+j*stride+(i+1)%stride
       if(flip) this.indices.push(a,b-stride,a-stride,b,b-stride,a)

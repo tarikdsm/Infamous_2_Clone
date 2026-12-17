@@ -1,151 +1,206 @@
-import { carbon, glass, ivory, paint, Shell, silver, tail, trim, wiper, type Point3 } from './shapes.ts'
+import { amber, carbon, glass, gunmetal, paint, piano, Shell, signal, silver, tail, trim, wiper, type Point3 } from './shapes.ts'
 import type { Model } from './drivers.ts'
+import { profiles, type Profile } from './profile.ts'
+import { bead, lerp, mix, patch } from './surface.ts'
+import { cargoBody, cargoBed } from './cargo.ts'
 
 export function windshield(m:Model) {
-  const van=m.roof>1.9, pickup=m.cabinRear>-.6
-  const z0=-m.cabinFront-(van ? .381 : .506), z1=-m.cabinFront+.072
-  return {
-    low:m.bonnet+.056,high:m.roof-.095,z0,z1,
-    bottom:m.width*.5-.069, top:m.width*.5-(van ? .123 : pickup ? .166 : .193),
-    pillar:van ? -.37 : pickup ? .356 : .219,
-  }
+  const p=profiles.find(p=>p.m===m)!,g=p.glass
+  const [bottom,low,z0]=p.screen(-1,1,0)
+  const [top,high,z1]=p.screen(-1,1,1)
+  return {low,high,z0,z1,bottom,top,pillar:g.post}
 }
 
-function vanBody(s:Shell,m:Model) {
-  const {pillar,low,high,bottom,top}=windshield(m)
-  const rear=m.length/2-.113, w=m.width/2,b=m.bonnet,h=m.roof
-  s.rounded(paint,[[b-.021,w-.042,pillar-.031,rear+.021,.094],
-    [b+.236,w-.043,pillar-.031,rear+.018,.086],[high,w-.089,pillar-.026,rear-.012,.099],
-    [h-.046,w-.119,pillar-.02,rear-.052,.138]])
-  for(const a of [-1,1]) {
-    const x=(y:number)=>a*(w-.039-.064*Math.max(0,y-b-.22))
-    const label=(c:number,f:number,k:number,y:number,dy:number,d:number,swirl=0)=>{
-      s.surface(c,9,1,(i,j)=>{
-        const t=i/9
-        const z=f+(k-f)*t
-        const v=y+dy*j+swirl*Math.sin(Math.PI*(2*t+.5))
-        return [x(v)+a*d,v,z]
-      })
+function pillars(s:Shell,p:Profile,a:number,detail:boolean) {
+  const {hatch,taxi,van,pickup,glass:g}=p
+  const n=detail?14:6, steps=detail?7:3
+  for(const end of [-1,1]) {
+    const front=end<0
+    const start=front?0:1
+    const post=front?p.hatch?piano:paint:hatch?piano:paint
+    const width=front?.064:van?.088:pickup?.135:hatch?.147:.113
+    const spread=front?.061:van?.075:pickup?.092:hatch?.142:.128
+    // A rounded extrusion bridging both glass planes. The wider C posts
+    // taper towards the lower edge of the quarter light.
+    const strut=(u:number,v:number,d:number):Point3=>{
+      const low=p.screen(end,a*(1-width),v)
+      const high=p.sideGlass(a,start-end*spread*(front?1:.75+.25*v),v)
+      const elbow=p.sideGlass(a,start,v)
+      const h=lerp(lerp(low,elbow,u),lerp(elbow,high,u),u)
+      const radius=(front?.047:.068)*(1-(2*u-1)**2)
+      const bend=front?.113*v*(1-v):0
+      h[0]+=a*(d+.004+radius*.83)
+      h[1]+=v*.006-.008*(1-v)
+      h[2]+=end*(d+.005+radius*.65+bend*.18)
+      return h
     }
-    const f=pillar+.12,k=rear-.164
-    label(0x105463,f,k,b+.125,.548,.012,.032)
-    label(0x1e8188,f,k,b+.206,.293,.013,.076)
-    label(0xf2a442,f,k,b+.138,.049,.016,.032)
-    // A pair of angular seabirds above the turquoise wave of the delivery livery.
-    for(const [z,y,r] of [[.62,b+.397,.341],[1.26,b+.494,.191]]) {
-      const path=[[1,.465],[.42,.33],[0,-.047],[-.39,.219],[-1,.232],[-.58,.069],[0,-.353],[.479,.128]]
-      const p=([i,j]:number[]):Point3=>[x(y+j*r)+a*.02,y+j*r,z+i*r]
-      s.face(ivory,[p(path[0]),p(path[1]),p(path[7])])
-      for(let j=1;j<3;j++) s.face(ivory,[p(path[j]),p(path[j+1]),p(path[7-j]),p(path[8-j])])
-      s.face(ivory,[p(path[3]),p(path[4]),p(path[5])])
+    s.surface(post,steps,n,(i,j)=>strut(i/steps,j/n,.004),false,a===end)
+    if(detail){
+      bead(s,carbon,n,t=>strut(.025,t,.001),.009,[a,0,0],5)
+      bead(s,piano,n,t=>strut(.978,t,.003),.012,[a,0,0],5)
     }
-    label(silver,f,k,b+.771,.017,.013)
-    for(const z of [f-.012,k+.02]) s.rod(trim,[x(low+.018),low+.018,z],[x(high-.083),high-.083,z],.011,4)
-    // Twin rear doors with privacy glass, reflectors and stop strips.
-    s.box(trim,a*.337,b+.584,rear+.012,.606,.626,.061)
-    s.box(glass,a*.337,b+.592,rear+.045,.571,.553,.019)
-    s.box(carbon,a*(w-.15),b+.379,rear+.029,.114,.606,.059)
-    s.box(tail,a*(w-.15),b+.454,rear+.061,.087,.408,.009)
-    s.box(ivory,a*(w-.15),b+.197,rear+.061,.087,.078,.009)
-    s.box(trim,a*.129,b+.145,rear+.04,.143,.037,.032)
-    s.rod(paint,[a*bottom,low,pillar],[a*top,high,pillar],.079,7)
   }
-  s.box(trim,0,b+.472,rear+.015,.017,.89,.029)
-  s.box(tail,0,h-.109,rear+.011,.35,.044,.022)
-  for(let i=-2;i<=2;i++) s.rod(ivory,[i*.216,h-.007,pillar+.18],[i*.216,h-.007,rear-.237],.013,5)
-}
-
-function bed(s:Shell,m:Model) {
-  const l=m.length/2,w=m.width/2,b=m.bonnet,k=-m.cabinRear
-  s.box(0x232e35,0,b+.057,(l+k)*.5,2*w-.207,.073,l-k-.173)
-  for(const a of [-1,1]) {
-    s.rounded(paint,[[b-.022,.078,k+.02,l-.114,.048],[b+.142,.076,k+.02,l-.114,.047],
-      [b+.171,.053,k+.031,l-.13,.037]],2,a*(w-.108))
-    s.box(trim,a*(w-.112),b+.176,(l+k-.1)*.5,.094,.012,l-k-.168)
-  }
-  s.box(paint,0,b+.055,l-.157,2*w-.211,.214,.113)
-  s.box(trim,0,b+.106,l-.095,.248,.057,.026)
-  for(let j=-3;j<=3;j++) s.box(trim,j*.184,b+.096,l-.488,.037,.023,.492)
-  for(let j=0;j<3;j++){
-    const x=-.411+j*.407
-    s.box(j%2 ? 0xbd864a : 0x956340,x,b+.233,k+.484,.386,.294,.53)
-    s.box(0x583c2d,x,b+.233,k+.484,.044,.298,.539)
-    s.box(0xe8d5b1,x+.1,b+.272,k+.751,.117,.084,.006)
-    s.box(0x654735,x,b+.195,k+.751,.384,.012,.006)
-  }
-}
-
-export function cabin(s:Shell,m:Model,kind:number) {
-  const {low,high,z0,z1,top,bottom,pillar}=windshield(m)
-  const van=kind===2,pickup=kind===3,hatch=kind===0
-  const h=m.roof,w=m.width/2,k=-m.cabinRear
-  const rear=pickup ? k+.112 : hatch ? k+.299 : k+.521
-  const floorEnd=van ? pillar : rear
-  s.box(trim,0,low+.007,(z0+floorEnd)*.5,2*bottom,.034,floorEnd-z0+.051)
-  // Roll the panel over the cant rails, cap with a shallow crown and recess the drip rails.
-  s.rounded(paint,[[high-.024,top+.05,z1-.092,k,.087],
-    [h-.059,top+.027,z1-.08,k-.012,.11],[h-.024,top-.017,z1-.049,k-.047,.128],
-    [h-.004,top-.129,z1+.032,k-.126,.146]],4)
-  s.rounded(carbon,[[high-.038,top+.009,z1-.056,k-.023,.109],[high-.023,top+.023,z1-.061,k-.013,.109]],2)
-  for(const a of [-1,1]) {
-    const p=(x:number,y:number,z:number):Point3=>[a*x,y,z]
-    const from=p(bottom+.015,low-.012,z0-.009),to=p(top+.012,high+.006,z1+.016)
-    s.rod(trim,p(bottom-.031,low,z0),p(top-.031,high,z1),.044,7)
-    s.rod(paint,from,to,.054,11)
-    s.rod(carbon,p(bottom,low,pillar),p(top,high-.019,pillar),.055,8)
-    s.rod(trim,p(bottom,low,z0+.014),p(bottom,low,van ? pillar : rear),.024,6)
-    s.rod(silver,p(bottom+.021,low+.004,z0+.052),p(bottom+.021,low+.004,van ? pillar : rear-.037),.008,4)
-    if(!van) {
-      s.surface(glass,4,3,(i,j)=>{
-        const v=j/3
-        return p(bottom+(top-bottom)*v+.043*v*(1-v),low+(high-low)*v,
-          pillar+(rear+(k-rear)*v-pillar)*i/4)
+  if(!van && !pickup){
+    const b=(u:number,v:number,d:number):Point3=>{
+      const pos=mix(g.post,g.post+(hatch?.104:.19),v)
+      const left=p.glassEnd(-1,v),right=p.glassEnd(1,v)
+      const t=(pos-left+(u-.5)*.114)/(right-left)
+      return p.sideGlass(a,t,v,d+.01*Math.sin(Math.PI*u))
+    }
+    s.surface(piano,4,n,(i,j)=>b(i*.25,j/n,.005),false,a>0)
+    if(detail)s.surface(carbon,1,n,(i,j)=>b(.49+i*.041,j/n,.011),false,a>0)
+    if(hatch) {
+      // Floating rear rail and rising quarter-window kick.
+      s.surface(piano,n,2,(i,j)=>{
+        const t=.666+.328*i/n
+        const height=.29*(i/n)**2
+        return p.sideGlass(a,t,.018+(height+.073)*j*.5,.009)
       },false,a>0)
-      s.rod(paint,p(bottom-.018,low-.032,rear),p(top-.014,high,k-.062),.092,9)
-      s.surface(paint,1,2,(i,j)=>{
-        const v=j*.5
-        return p(bottom+(top-bottom)*v+.062*v*(1-v)+.007,low+(high-low)*v,rear+(k-rear)*v-i*(hatch ? .253 : .146))
-      })
-    }
-    // Adjustable body-coloured mirrors with a narrow amber repeater on the shell.
-    const x=a*(w+.027),y=low+.108,z=z0+.231
-    s.rod(trim,p(bottom-.011,low+.034,z),[x,y,z],.031,6)
-    s.rounded(trim,[[y-.047,.076,z-.02,z+.038,.023],[y+.028,.108,z-.058,z+.07,.042],
-      [y+.074,.094,z-.039,z+.062,.041]],2,x)
-    s.rounded(paint,[[y+.016,.114,z-.072,z+.033,.043],[y+.069,.109,z-.059,z+.038,.039],
-      [y+.09,.079,z-.026,z+.019,.021]],2,x)
-    s.box(silver,x,y+.023,z+.072,.156,.062,.009)
-    s.box(0xd69850,x,y+.025,z-.072,.113,.011,.009)
-    if(pickup || hatch){
-      s.rod(trim,p(top-.035,h+.027,z1+.137),p(top-.035,h+.027,k-.189),.022,6)
-      for(const z of [z1+.206,k-.251]) s.box(carbon,a*(top-.035),h+.003,z,.054,.049,.147)
-    }
-    if(pickup) {
-      const x=a*(w+.021)
-      s.rod(trim,[x,.214,-.967],[x,.214,.519],.047,7)
-      s.box(silver,x,.243,-.221,.057,.023,1.233)
+      if(detail)s.surface(gunmetal,n,1,(i,j)=>p.sideGlass(a,.679+.291*i/n,.082+.226*(i/n)**2+.017*j,.011),false,a>0)
     }
   }
-  if(van) vanBody(s,m)
-  else {
-    s.surface(glass,7,3,(i,j)=>{
-      const u=i/3.5-1,v=j/3
-      return [(bottom+(top-bottom)*v)*u,low+(high-low)*v,rear+(k-rear)*v+.061*(1-u*u)]
-    })
-    s.rod(trim,[-bottom,low,rear-.012],[bottom,low,rear-.012],.032,6)
-    s.box(tail,0,high-.046,k+.063,.285,.021,.033)
-    if(pickup) bed(s,m)
+  // Rolled roof edge, black seals and bright lower waist moulding.
+  const count=detail?24:8
+  s.surface(hatch?piano:paint,count,3,(i,j)=>{
+    const t=i/count
+    const h=p.sideGlass(a,t,1-j*.019,[.001,.021,.023,.01][j])
+    h[1]+=[.002,.009,.004,0][j]
+    return h
+  },false,a<0)
+  s.surface(carbon,count,1,(i,j)=>p.sideGlass(a,i/count,j*.048,.004),false,a>0)
+  if(detail){
+    bead(s,van||pickup?trim:silver,count,t=>p.sideGlass(a,t,.014,.009),.009,[a,0,0],6)
+    bead(s,taxi?silver:trim,count,t=>p.sideGlass(a,t,.928,.009),.007,[a,0,0],5)
+    if(!van&&!pickup)bead(s,carbon,8,v=>p.sideGlass(a,.756+.045*v,v,.003),.012,[a,0,0],5)
   }
-  // Linked wiper axes lie in the windscreen plane. Pivot data goes to the vertex shader.
-  const slope=Math.atan2(z1-z0,high-low)
-  for(const x of [-bottom*.346,bottom*.646]) {
+}
+
+function mirrors(s:Shell,p:Profile,a:number,detail:boolean) {
+  const {w,van,pickup}=p
+  const base=p.sideGlass(a,.171,.184)
+  const x=a*(w+.018),y=base[1]+(van?.031:.008),z=base[2]-.055
+  const outer=van||pickup?trim:paint
+  const r=van?.103:.082
+  s.rod(carbon,[base[0]-a*.027,base[1]-.045,base[2]],[x-a*.016,y-.033,z],.031,detail?9:5)
+  s.rounded(outer,[[y-r*.71,.067,z-.014,z+.051,.023],[y-r*.43,.103,z-.049,z+.072,.035],
+    [y+r*.27,.119,z-.087,z+.074,.049],[y+r,.098,z-.063,z+.062,.051],
+    [y+r*1.12,.062,z-.018,z+.046,.025]],detail?4:1,x)
+  if(!detail)return
+  const h=r*.98
+  patch(s,carbon,(u,v)=>[x+.203*(u-.5),y+h*(v-.227),z+.076],8,.173)
+  patch(s,glass,(u,v)=>[x+.179*(u-.5),y+h*.78*(v-.13),z+.079+.002*Math.sin(u*Math.PI)],8,.145)
+  patch(s,signal,(u,v)=>[x+a*(u-.397)*.167,y+v*.012,z-.083+.029*(u-.24)**2],8,.058,a>0)
+  if(van)patch(s,gunmetal,(u,v)=>[x+.162*(u-.5),y+h*(v*.183-.505),z+.071],6,.1)
+}
+
+function top(s:Shell,p:Profile,detail:boolean) {
+  const {m,hatch,taxi,pickup,van,glass:g}=p
+  const color=hatch?piano:paint
+  const n=detail?16:6,r=detail?22:7
+  s.surface(color,n,r,(i,j)=>p.roof(2*i/n-1,j/r),false,true)
+  s.surface(carbon,n,2,(i,j)=>{
+    const a=p.roof(2*i/n-1,j*.5)
+    a[1]-=.047
+    return a
+  })
+  for(const end of [-1,1]){
+    const front=end<0
+    s.surface(color,n,3,(i,j)=>{
+      const point=p.screen(end,2*i/n-1,1-j*.021,[.001,.014,.015,.006][j])
+      point[1]+=[.001,.007,.003,.001][j]
+      return point
+    },false,end>0)
+    if(detail) {
+      bead(s,carbon,n,u=>p.screen(end,u*2-1,.932,.008),.008,[0,0,end],5)
+      bead(s,trim,n,u=>p.screen(end,u*2-1,.022,.012),.017,[0,0,end],7)
+    }
+    if(!front&&!van) {
+      s.surface(tail,6,1,(i,j)=>p.screen(end,.274*(i/3-1),.857+j*.048,.005))
+    }
+  }
+  if(!detail)return
+  for(const a of [-1,1]){
+    if(hatch) {
+      bead(s,silver,24,t=>p.roof(a*.867,.04+.92*t),.008,[0,1,0],5)
+    } else if(taxi) {
+      bead(s,trim,14,t=>p.roof(a*.811,.087+.811*t),.007,[0,1,0],4)
+    } else if(pickup){
+      const edge=(t:number)=>{
+        const point=p.roof(a*.844,.12+.74*t)
+        point[1]+=.062
+        return point
+      }
+      bead(s,trim,12,edge,.025,[0,1,0],8)
+      for(const t of [0,1]){
+        const [x,y,z]=edge(t)
+        s.rounded(carbon,[[y-.075,.043,z-.099,z+.099,.033],[y+.015,.032,z-.051,z+.051,.031]],2,x)
+      }
+    }
+  }
+  if(hatch) {
+    // Compact's short overhang, black contrast roof and roof-edge stop lamp.
+    const spoiler=(u:number,v:number,d:number):Point3=>{
+      const [x,y,z]=p.roof(u,1)
+      return [1.087*x,y+.057+.015*Math.sin(v*Math.PI)+d,z-.103+.283*v]
+    }
+    s.surface(piano,18,4,(i,j)=>spoiler(i/9-1,j*.25,0),false,true)
+    s.surface(trim,18,1,(i,j)=>spoiler(i/9-1,1,-.036*j))
+    s.surface(tail,10,1,(i,j)=>spoiler(i/16-.3125,1.015,-.029+.016*j))
+    for(const a of [-1,1]){
+      s.box(trim,a*.41,m.roof-.099,g.rail-.02,.051,.081,.123)
+    }
+  } else if(pickup) {
+    for(const x of [-.44,-.22,0,.22,.44]) {
+      const point=p.roof(x,.088)
+      s.box(trim,point[0],point[1]+.007,point[2],.087,.036,.076)
+      s.box(amber,point[0],point[1]+.013,point[2]-.039,.056,.016,.023)
+    }
+  }
+  if(!van) {
+    const z=g.rail-.472
+    s.loft(hatch?trim:paint,0,z,[[m.roof-.071,.039,.114,0],[m.roof-.014,.033,.084,.024],
+      [m.roof+.035,.016,.028,.072],[m.roof+.043,.009,.01,.08]],10)
+  }
+}
+
+function wipers(s:Shell,p:Profile) {
+  const m=p.m
+  const {low,z0}=windshield(m)
+  const {left,right,tilt:slope,reach}=p.wash(-1)
+  for(const x of [left,right]) {
     const point=(dx:number,dy:number,depth:number):Point3=>[
-      x+dx,low+dy*Math.cos(slope),z0+dy*Math.sin(slope)-.064-depth,
+      x+dx,low+dy*Math.cos(slope)-.013,z0+dy*Math.sin(slope)-.098-depth,
     ]
     s.joint=4
     s.pivot=point(0,.021,0)
-    s.rod(wiper,s.pivot,point(-.241,.072,.004),.011,5)
-    s.rod(wiper,point(-.497,.104,.006),point(.014,.041,.006),.013,5)
+    s.rod(wiper,s.pivot,point(-.49*reach,.072,.013),.009,6)
+    bead(s,wiper,8,t=>point(mix(-reach,.017,t),mix(.104,.041,t),.007),
+      .009,[0,Math.sin(slope),-Math.cos(slope)],6,.74)
+    s.rod(wiper,point(-.54*reach,.074,.008),point(-.48*reach,.069,.009),.016,6)
   }
   s.fixed()
+  if(p.hatch){
+    const [x,y,z]=p.screen(1,0,.087)
+    const {tilt}=p.wash(1)
+    const point=(u:number,v:number,d:number):Point3=>[x+u,y+v*Math.cos(tilt),z+v*Math.sin(tilt)+d]
+    s.joint=4
+    s.pivot=[x,y,z]
+    s.rod(wiper,point(0,0,-.003),point(0,0,.048),.025,10)
+    s.rod(wiper,point(0,0,.033),point(.244,.069,.024),.011,6)
+    bead(s,wiper,10,t=>point(.067+t*.341,.031+.048*t,.007),.009,
+      [0,-Math.sin(tilt),Math.cos(tilt)],6)
+    s.fixed()
+  }
+}
+
+export function cabin(s:Shell,kind:number,detail:boolean) {
+  const p=profiles[kind]
+  top(s,p,detail)
+  for(const a of [-1,1]){
+    pillars(s,p,a,detail)
+    mirrors(s,p,a,detail)
+  }
+  if(detail)wipers(s,p)
+  if(p.van)cargoBody(s,p,detail)
+  if(p.pickup)cargoBed(s,p,detail)
 }

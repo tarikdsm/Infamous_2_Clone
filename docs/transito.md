@@ -41,36 +41,27 @@ As provas continuam com condução defensiva e sem carona. A viagem rápida, o r
 3. Cada veículo conserva quatro ou cinco colisores de IDs negativos exclusivos para capô, teto, traseira e, quando presente, carga ou letreiro. A lista compartilhada inclui carros a até 26 m do jogador. O `CollisionWorld` transforma raios, deslocamentos e contatos para o espaço local de cada seção. As laterais permanecem sem escalada automática.
 4. `traffic.riding` indica o apoio móvel. `traffic.rideVelocity` fornece a velocidade do ponto de contato em coordenadas de mundo, em m/s, ou `undefined` fora da carona. O vetor é reutilizado. A velocidade do controlador continua relativa ao apoio até a saída, para que a personagem parada no teto mantenha os pés firmes.
 5. Chame `traffic.present(time, camera.position, quality, storm, night, fraction)` no desenho com a mesma fração de interpolação dos pés de Íris. A apresentação lê as duas poses adjacentes e preserva as posições de colisão.
-6. Exclua IDs negativos e o estado de carona dos pontos de retorno. Após um teleporte, `traffic.update(0, time, destino, player, quality, storm, night)` desfaz o apoio e atualiza a vizinhança sem avançar a frota. As prévias independentes que usam `update` sem passos do controlador mantêm a condução defensiva.
+6. Exclua os IDs dos carros em circulação e o estado de carona rodoviária dos pontos de retorno. Após um teleporte, `traffic.update(0, time, destino, player, quality, storm, night)` desfaz o apoio e atualiza a vizinhança sem avançar a frota. As prévias independentes que usam `update` sem passos do controlador mantêm a condução defensiva.
 7. `traffic.dispose()` libera materiais, malhas, geometrias, instâncias e esvazia a lista compartilhada.
 
 ## Arte e custo
 
-Compactos, táxis, furgões e picapes são modelos originais de Porto Âmbar. A versão próxima usa superfícies curvas indexadas, caixas de roda abertas, arcos com revestimento interno, rodas com pneus de perfil arredondado, discos, raios e parafusos. A frente muda conforme o serviço do veículo. O táxi tem grade cromada e uma faixa xadrez, o furgão traz duas aves sobre a onda da empresa de entregas e a picape tem um protetor sob a grade e carga amarrada.
+A [revisão visual da frota](frota.md) documenta a construção de cada modelo, os três níveis de detalhe, as medições na GPU e os comandos de inspeção. Os quatro tipos em circulação têm perfis próprios de carroceria, rodas, cabine, faróis e lanternas. O compacto tem teto contrastante, o táxi tem faixa xadrez e letreiro, o furgão traz aves sobre uma onda turquesa e a picape transporta volumes com cintas.
 
-O material da carroceria separa verniz, vidro, liga metálica, borracha e elementos luminosos. O mapa de ambiente da cena e uma projeção aproximada do horizonte do porto fornecem os reflexos. A projeção varia com a posição do veículo, o ângulo da câmera, a chuva e a noite. Não há captura de fachadas em tempo real nem traçado de raios. As janelas dianteiras curvas compartilham um único lote transparente. Os vidros de trás são opacos e refletem o ambiente. A projeção no asfalto mistura a sombra do chassi, o contato de cada pneu e a iluminação dos faróis e freios, sem criar fontes de luz por carro.
-
-O giro das rodas depende da distância percorrida. A direção usa amostras de curvatura à frente e atrás do veículo. A carroceria inclina nas curvas e nas frenagens e se acomoda quando o motorista para. O volante, as mãos e a cabeça do motorista acompanham a curva. Na chuva os limpadores oscilam no plano inclinado do para-brisa. A deformação da carroceria também entra no passe de sombras. Os movimentos secundários são puramente visuais e preservam os colisores, as velocidades, os circuitos e as alturas de pouso.
-
-| Perfil | Detalhe próximo até | Detalhe distante até |
-| --- | ---: | ---: |
-| Baixo | 25 m | 73 m |
-| Médio | 34 m | 100 m |
-| Alto | 43 m | 134 m |
-| Ultra | 52 m | 161 m |
-
-Os quatro modelos usam dois níveis de detalhe, com 9.124 a 9.738 triângulos por malha próxima e 464 a 546 por malha distante. Há oito lotes de carrocerias, um para vidro transparente e um para a projeção no asfalto. Somente as malhas próximas participam da geração do mapa de sombras. A simulação continua depois de o carro sair do alcance de desenho.
+A velocidade controla o giro das rodas. Para orientar as dianteiras e as pinças de freio, a direção leva em conta a curvatura da rua diante e atrás do veículo. As mãos e o volante acompanham a curva. A carroceria inclina nas mudanças de direção e nas frenagens. Na chuva, as palhetas percorrem a curvatura do para-brisa. As mesmas articulações participam do passe de sombras.
 
 ## Verificação
 
-- `node --import tsx --test tests/traffic*.test.ts` executa 20 testes de trânsito. A cobertura inclui folga entre veículos, prédios e pedestres, paradas, filas, retomada, investida a 125 ms, pousos, caronas, colisões em curva, salto para o poste, proteção sob uma viga, viagem rápida, dimensões das malhas, articulações, sincronização dos vidros, acomodação da suspensão e liberação dos recursos.
+- `node --import tsx --test tests/traffic*.test.ts` executa os testes de trânsito. A cobertura inclui folga entre veículos, prédios e pedestres, paradas, filas, retomada, investida a 125 ms, pousos, caronas, colisões em curva, salto para o poste, proteção sob uma viga, viagem rápida, dimensões das malhas, articulações, sincronização dos vidros, acomodação da suspensão e liberação dos recursos.
 - `node tools/traffic/ride.mjs` abre o laboratório em um Vite isolado na porta 5251 com Chrome. Íris começa na rua a 2,2 m do eixo do furgão. O roteiro usa A e Espaço para embarcar, acompanha a curva e salta para o passeio. Verifica a posição de retorno durante a viagem e salva cinco imagens em `output/traffic/ride-*.png`.
-- Na revisão funcional, os 49 veículos completaram o respectivo circuito com apoio no teto. Outro ensaio incluiu 825 aproximações válidas com saltos, corridas, impulsos e mergulhos junto à frota, sem sobreposição do corpo com veículos ou obstáculos. O roteiro de Chrome percorreu mais de 64 m até a saída da curva, com os pés a 2,14 m do piso. As medições de desempenho abaixo pertencem à revisão visual anterior.
+- Na revisão funcional, os 49 veículos completaram o respectivo circuito com apoio no teto. Outro ensaio incluiu 825 aproximações válidas com saltos, corridas, impulsos e mergulhos junto à frota, sem sobreposição do corpo com veículos ou obstáculos. O roteiro de Chrome percorreu mais de 64 m até a saída da curva, com os pés a 2,14 m do piso.
 - `npm run check` confere a tipagem do projeto.
 - `node tools/traffic/preview.mjs after measure` abre um servidor Vite isolado na porta 5192 e usa Chrome local com `--force-high-performance-gpu`. O comando gera 14 capturas em `output/traffic/after/`, incluindo chuva, noite, pouso e close de uma roda. O argumento `measure` habilita o ensaio em lote. Sem `after`, as capturas ficam em `output/traffic/`. Reserve `before` para registrar uma referência anterior a uma alteração.
 - [Comparador local de capturas](../tools/traffic/compare.html) usa as pastas `before` e `after` de `output/traffic/` e abre diretamente no navegador. A [prévia do compacto](../output/traffic/comparacao.png) mostra a comparação inicial. As capturas usam a mesma câmera e a mesma sequência de movimentos. Há diferenças no cenário da cidade, que também estava em revisão.
 
-### Ensaio de 17 de dezembro de 2026
+### Registro da primeira revisão visual, em 17 de dezembro de 2026
+
+Os valores a seguir pertencem ao primeiro conjunto de modelos com duas faixas de detalhe. A [medição da frota atual](frota.md) usa o tempo da GPU em cada cena.
 
 Chrome, WebGL 2 via ANGLE e Direct3D 11, GeForce RTX 3070 Laptop, 1440 × 810, resolução fixa. Os tempos por quadro são medianas de sete lotes de 24 quadros depois de aquecimento. Cada quadro inclui atualização da frota, renderização e sombras. O ensaio sincroniza o fim de cada lote lendo um pixel com WebGL. A cena de medição mantém a luz e o ambiente, oculta o resto da cidade e exclui o pós-processamento. Os valores da coluna CPU isolam a atualização e são medianas de cinco lotes de 1.200 passos por perfil.
 

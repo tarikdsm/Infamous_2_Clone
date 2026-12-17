@@ -10,6 +10,8 @@ import { createLife } from '/src/life/index.ts'
 import { Graphics } from '/src/render/index.ts'
 import { defaults } from '/src/save.ts'
 import { createTraffic } from '/src/traffic/index.ts'
+import { trafficState } from '/src/traffic/drivers.ts'
+import { vehicleScene } from '/src/traffic/render.ts'
 import { createHero } from '/src/hero/index.ts'
 const city=createCity()
 const world=new CollisionWorld(city)
@@ -26,7 +28,41 @@ world.dynamic=traffic.colliders
 gfx.scene.add(city.root,life.root,traffic.root,hero.root)
 await gfx.atmosphere.ready
 let time=0
-window.draw=({eye,look,at=[-8,10,54],weather='sunset',frames=1,fov=46,show=false,land=false})=>{
+let studio, displayCars
+// Keep all cars on the same street and under the same light. This previews
+// the actual instanced meshes without disturbing the traffic simulation.
+function display({model,eye,look,fov,weather,brakes=false,lod}) {
+  const x=-1.14,z=18
+  if(!studio) {
+    displayCars=[0,1,2,3].map(kind=>({
+      ...traffic.cars.find(car=>car.kind===kind),dx:0,dz:1,speed:0,turn:0,
+      paint:[9,8,3,0][kind],indicator:false,
+    }))
+    studio=vehicleScene(displayCars)
+    traffic.root.visible=life.root.visible=hero.root.visible=false
+    gfx.scene.add(studio.root)
+  }
+  for(const car of displayCars){
+    car.x=car.kind===model ? x : 500
+    car.z=z
+    car.brakes=brakes
+  }
+  camera.position.set(x-eye[0],eye[1],z-eye[2])
+  camera.fov=fov
+  camera.updateProjectionMatrix()
+  camera.lookAt(x-look[0],look[1],z-look[2])
+  gfx.atmosphere.weather(weather,6,1)
+  const {storm,night}=gfx.atmosphere
+  city.setWeather(storm,night)
+  city.update(1,camera.position,'ultra')
+  const probe=lod?new Vector3(x,lod==='street'?37:103,z):camera.position
+  studio.present(1,probe,'ultra',storm,night)
+  gfx.state.time=1
+  gfx.render(camera,new Vector3(x,0,z),world,1/60)
+  return studio.root.children.filter(c=>c.visible).map(m=>m.geometry.index.count/3*m.count)
+}
+window.draw=({eye,look,at=[-8,10,54],weather='sunset',frames=1,fov=46,show=false,land=false,model,brakes,lod})=>{
+  if(model!==undefined)return display({eye,look,model,fov,weather,brakes,lod})
   camera.position.set(...eye)
   camera.fov=fov
   camera.updateProjectionMatrix()
@@ -93,5 +129,84 @@ window.measure=()=>{
     fleet.dispose()
   }
   return {adapter:gfx.adapter,rows}
+}
+// Isolate the vehicle pass and its real shadow draw. Alternating renderers
+// may be supplied by a local comparison harness. Neither updates the world.
+window.profile=async(factories={frota:vehicleScene},passes=8)=>{
+  const r=gfx.renderer, gl=r.getContext(), ext=gl.getExtension('EXT_disjoint_timer_query_webgl2')
+  if(!ext)throw Error('Cronômetro de GPU indisponível.')
+  const frame=()=>new Promise(requestAnimationFrame)
+  gfx.settings.quality='ultra'
+  gfx.configure()
+  for(const m of gfx.scene.children) if(!m.isLight)m.visible=false
+  const sim=trafficState(city,world)
+  const variants=Object.entries(factories).map(([name,create])=>({name,...create(sim.cars)}))
+  for(const v of variants)gfx.scene.add(v.root)
+  const result={adapter:gfx.gpu,width:gfx.width,height:gfx.height,quality:gfx.quality,passes}
+  const stats=values=>{
+    values.sort((a,b)=>a-b)
+    const p=t=>Number(values[Math.floor((values.length-1)*t)]?.toFixed(3))
+    return {n:values.length,p10:p(.1),median:p(.5),p95:p(.95)}
+  }
+  async function scene(eye,look,fov,weather) {
+    camera.position.set(...eye)
+    camera.fov=fov
+    camera.updateProjectionMatrix()
+    camera.lookAt(...look)
+    const center=new Vector3(...look)
+    gfx.atmosphere.weather(weather,16,0)
+    gfx.atmosphere.update(camera.position,center)
+    const {storm,night}=gfx.atmosphere
+    r.setRenderTarget(null)
+    const pending=[],samples={}
+    for(const v of variants){
+      v.present(0,camera.position,'ultra',storm,night)
+      const parts=v.root.children.filter(m=>m.visible)
+      samples[v.name]={times:[],triangles:parts.reduce((n,m)=>n+m.geometry.index.count/3*m.count,0),
+        calls:parts.length}
+    }
+    function collect(){
+      const discard=gl.getParameter(ext.GPU_DISJOINT_EXT)
+      while(pending.length&&(discard||gl.getQueryParameter(pending[0].q,gl.QUERY_RESULT_AVAILABLE))){
+        const {q,name}=pending.shift()
+        if(!discard)samples[name].times.push(gl.getQueryParameter(q,gl.QUERY_RESULT)/(passes*1e6))
+        gl.deleteQuery(q)
+      }
+    }
+    for(let i=-88;i<144;i++) {
+      await frame()
+      collect()
+      for(let k=0;k<variants.length;k++){
+        const selected=variants[(k+Math.abs(i))%variants.length]
+        for(const v of variants)v.root.visible=v===selected
+        r.info.reset()
+        const q=i<0?null:gl.createQuery()
+        if(q)gl.beginQuery(ext.TIME_ELAPSED_EXT,q)
+        // Measure a short burst per query. Single render times can be
+        // dominated by wakeups when a discrete GPU idles between frames.
+        for(let j=0;j<passes;j++)r.render(gfx.scene,camera)
+        if(q){
+          gl.endQuery(ext.TIME_ELAPSED_EXT)
+          pending.push({q,name:selected.name})
+        }
+      }
+    }
+    for(let i=0;i<90&&pending.length;i++){await frame();collect()}
+    for(const {q} of pending)gl.deleteQuery(q)
+    for(const sample of Object.values(samples)){
+      sample.gpuMs=stats(sample.times)
+      if(sample.gpuMs.n<108||!(sample.gpuMs.median>0))throw Error('Amostras válidas insuficientes.')
+      delete sample.times
+    }
+    return samples
+  }
+  try{
+    result.avenida=await scene([-5.49,11.52,44],[-3.5,3.71,13.66],46,'sunset')
+    result.compacto=await scene([2.33,1.37,47.88],[-1.12,.91,43.7],32,'sunset')
+    result.chuva=await scene([-5.67,1.38,19.1],[-1.12,.93,14],34,'storm')
+  } finally {
+    for(const v of variants) {gfx.scene.remove(v.root);v.dispose()}
+  }
+  return result
 }
 </script></html>

@@ -1,25 +1,84 @@
 import { DoubleSide, MeshDepthMaterial, MeshStandardMaterial, RGBADepthPacking, type Vector3 } from 'three'
 
+import { profiles } from './profile.ts'
+
+function glassCurve(kind:number,end:number) {
+  const p=profiles[kind]
+  const [width,low,z0]=p.screen(end,1,0)
+  const [top,high,z1]=p.screen(end,1,1)
+  const data=[Math.atan2(z1-z0,high-low),high-low,width,top]
+  return 'vec4('+data.map(v=>v.toFixed(8)).join(',')+')'
+}
+
+const glassCurves=profiles.map(p=>glassCurve(p.kind,-1)).join(', ')
+const [,rearLow,rearZ]=profiles[0].screen(1,1,0)
+
 export const skyReflection=`
   uniform vec3 weather; // storm, night, elapsed time
   // Low-frequency reflection of the waterfront. World-space projection lets
   // highlights slide along the flanks when a car or the observer moves.
-  vec3 port(vec3 p,vec3 r) {
+  vec3 waterfront(vec3 p,vec3 r,float blur) {
     float wet=weather.x,night=weather.y;
     vec2 q=p.xz+r.xz*(11./max(.36,max(abs(r.x),abs(r.z))));
     float a=q.x*.741+q.y*.671;
     float t=p.y*.143+r.y*2.;
-    float h=.59+.17*sin(.389*a)+.12*sin(.79*a)+.07*sin(.042*a);
+    float h=.59+.17*sin(.389*a)+.12*(1.-blur*.64)*sin(.79*a)+.07*sin(.042*a);
     float warm=clamp(.5-.39*r.x-.35*r.z,0.,1.);
     vec3 horizon=mix(vec3(.39,.68,.90),vec3(1.58,1.01,.52),warm);
     horizon=mix(horizon,vec3(.25,.366,.43),wet);
     horizon=mix(horizon,vec3(.045,.116,.218),night);
     vec3 sky=mix(horizon,horizon*vec3(.19,.43,.69),smoothstep(.04,1.,r.y));
     float panes=smoothstep(.44,.91,sin(2.67*a))*smoothstep(.18,.5,sin(t*26.));
-    vec3 block=vec3(.12,.15,.18)*(.56+.41*cos(1.14*a));
-    block+=vec3(.35,.192,.074)*panes*(.13+night);
+    vec3 block=vec3(.12,.15,.18)*(.56+.41*(1.-.58*blur)*cos(1.14*a));
+    block+=vec3(.35,.192,.074)*mix(panes,.11,blur)*(.13+night);
     vec3 road=vec3(.055,.067,.084)*(.91+wet*.33);
-    return mix(road,mix(block,sky,smoothstep(h-.169,h+.17,t)),smoothstep(-.42,.07,t));
+    float width=.169+blur*.26;
+    return mix(road,mix(block,sky,smoothstep(h-width,h+width,t)),smoothstep(-.42,.07,t));
+  }
+  vec3 port(vec3 p,vec3 r) {
+    return waterfront(p,r,0.);
+  }
+`
+
+// Millimetre-scale strip lettering in the plate's own frame. Each
+// instance supplies its route-stable number, also on the rear plate.
+const registration=`
+  uniform float lighting;
+  float stamp(vec2 p,vec2 a,vec2 b) {
+    vec2 q=b-a;
+    return length(p-a-q*clamp(dot(p-a,q)/dot(q,q),0.,1.));
+  }
+  vec3 registration(vec3 point) {
+    vec2 p=point.xy;
+    if(p.y>.031) {
+      float star=1.-smoothstep(.004,.006,length(vec2(abs(p.x)-.183,p.y-.047)));
+      return mix(vec3(.012,.104,.227),vec3(.94,.77,.19),star);
+    }
+    float tag=p.x/.048+3.5;
+    int i=int(floor(tag));
+    vec3 base=vec3(.86,.843,.746);
+    if(i<0 || i>6)return base;
+    int segments=0;
+    if(i==0)segments=115;
+    else if(i==1)segments=119;
+    else if(i==2)segments=64;
+    else{
+      int digit=int(mod(floor(floor(point.z+.5)/pow(10.,float(6-i))+.0001),10.));
+      segments=digit==0?63:digit==1?6:digit==2?91:digit==3?79:digit==4?102:
+        digit==5?109:digit==6?125:digit==7?7:digit==8?127:111;
+    }
+    vec2 uv=vec2(fract(tag)-.5,(p.y+.016)/.069);
+    vec2 a=vec2(-.27,.431),b=vec2(.27,.431);
+    vec2 c=vec2(-.27,0.),d=vec2(.27,0.);
+    float z=1.;
+    if((segments&1)!=0)z=min(z,stamp(uv,a,b));
+    if((segments&2)!=0)z=min(z,stamp(uv,b,d));
+    if((segments&4)!=0)z=min(z,stamp(uv,d,-a));
+    if((segments&8)!=0)z=min(z,stamp(uv,-b,-a));
+    if((segments&16)!=0)z=min(z,stamp(uv,c,-b));
+    if((segments&32)!=0)z=min(z,stamp(uv,a,c));
+    if((segments&64)!=0)z=min(z,stamp(uv,c,d));
+    return mix(vec3(.011,.019,.026),base,smoothstep(.055,.102,z));
   }
 `
 
@@ -41,24 +100,38 @@ export const suspension=`
 
 export type Climate={value:Vector3}
 
+export const sweepAngle=`
+  float bladeAngle(bool rear,float phase) {
+    return (rear?1.298:.661)*weather.x*(1.-cos(weather.z*(rear?3.81:7.14)+phase));
+  }
+`
+
 // Keep projected shadows on the moving tyres and pitching body.
 const articulated=suspension+`
+  // The four profiles are constant for all instances. Follow the bow of
+  // the curved windscreen at every blade station, including a full sweep.
+  const mat4 windshield=mat4(${glassCurves});
+  const vec4 hatchGlass=${glassCurve(0,1)};
   attribute vec4 feature;
-  attribute vec3 enamel;
+  attribute vec4 enamel;
   attribute vec4 motion;
   uniform vec3 weather;
+  ${sweepAngle}
   vec3 drive(inout vec3 objectNormal) {
     vec3 point=position;
     float joint=floor(feature.x/16.);
-    if(joint==1.) {
+    if(joint==1. || joint==5.) {
       point-=feature.yzw;
-      point.yz=spin(-motion.x)*point.yz;
-      objectNormal.yz=spin(-motion.x)*objectNormal.yz;
+      if(joint==1.) {
+        point.yz=spin(-motion.x)*point.yz;
+        objectNormal.yz=spin(-motion.x)*objectNormal.yz;
+      }
       if(feature.w < 0.) {
         point.xz=spin(.317*motion.y)*point.xz;
         objectNormal.xz=spin(.317*motion.y)*objectNormal.xz;
       }
       point+=feature.yzw;
+      point.y-=.018;
     } else {
       if(joint>1.) {
         point-=feature.yzw;
@@ -67,8 +140,9 @@ const articulated=suspension+`
           point.xz=spin(glance)*point.xz;
           objectNormal.xz=spin(glance)*objectNormal.xz;
         } else {
-          float tilt=joint==4. ? stance.w : -.415;
-          float sweep=joint==4. ? .661*weather.x*(1.-cos(weather.z*7.14+enamel.b*4.)) : .59*motion.y;
+          bool rear=joint==4. && feature.w>0.;
+          float tilt=rear ? hatchGlass.x : joint==4. ? windshield[int(stance.w)].x : -.415;
+          float sweep=joint==4. ? (rear?-1.:1.)*bladeAngle(rear,enamel.b*4.) : .59*motion.y;
           if(joint==3.) sweep*=1.-smoothstep(.11,.23,abs(point.z));
           point.yz=spin(-tilt)*point.yz;
           point.xy=spin(-sweep)*point.xy;
@@ -78,6 +152,23 @@ const articulated=suspension+`
           objectNormal.yz=spin(tilt)*objectNormal.yz;
         }
         point+=feature.yzw;
+        if(joint==4.) {
+          bool rear=feature.w>0.;
+          vec4 profile=rear ? hatchGlass : windshield[int(stance.w)];
+          float slope=tan(profile.x);
+          float localY=rear ? point.y-${rearLow.toFixed(8)} : point.y-feature.z+.021*cos(profile.x)-.013;
+          float z0=rear ? ${rearZ.toFixed(8)} : feature.w-.021*sin(profile.x)+.098;
+          float offset=point.z-feature.w-(point.y-feature.z)*slope;
+          float v=localY/profile.y;
+          float curve=0.;
+          for(int j=0;j<2;j++) {
+            float u=point.x/(mix(profile.z,profile.w,v)+.084*v*(1.-v));
+            curve=1.-u*u;
+            v=(localY+(rear?.008:.031)*curve)/(profile.y+(rear?.055:.078)*curve);
+          }
+          float bow=rear ? .117*v*(1.-v)+.079*curve+.009 : -.125*v*(1.-v)-curve*(.098-.021*v)-.009;
+          point.z=z0+v*profile.y*slope+bow+offset;
+        }
       }
       point=spring(point);
       objectNormal=lean(objectNormal);
@@ -88,6 +179,8 @@ const articulated=suspension+`
 
 export function depth(weather:Climate) {
   const m=new MeshDepthMaterial({depthPacking:RGBADepthPacking,side:DoubleSide})
+  // The GLSL for the articulation is closed over, outside onBeforeCompile.
+  m.customProgramCacheKey=()=> 'linha-viva-traffic-depth-2'
   m.onBeforeCompile=shader=>{
     shader.uniforms.weather=weather
     shader.vertexShader=articulated+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -100,6 +193,7 @@ export function depth(weather:Climate) {
 
 export function finish(lighting:{value:number},weather:Climate) {
   const m=new MeshStandardMaterial({vertexColors:true,side:DoubleSide,metalness:.095,roughness:.47})
+  m.customProgramCacheKey=()=> 'linha-viva-traffic-coat-2'
   m.onBeforeCompile=shader=>{
     shader.uniforms.lighting=lighting
     shader.uniforms.weather=weather
@@ -117,8 +211,8 @@ export function finish(lighting:{value:number},weather:Climate) {
         local=vec4(position,id);
         lamps=vColor.rgb*.035;
         if(id==1.) {
-          vColor.rgb*=enamel;
-          lamps=enamel*.085;
+          vColor.rgb*=enamel.rgb;
+          lamps=enamel.rgb*.092;
         } else if(id==2.) {
           vColor.rgb=vec3(.95,.87,.65);
           lamps=vec3(1.,.92,.734)*(.29+lighting*7.8);
@@ -129,22 +223,30 @@ export function finish(lighting:{value:number},weather:Climate) {
           vColor.rgb=vec3(.87,.23,.024);
           if(position.x>0.) lamps=vec3(3.72,.964,.043)*motion.w;
         } else if(id==5.) {
-          vColor.rgb=vec3(.034,.072,.097)+enamel*.41;
+          vColor.rgb=vec3(.034,.072,.097)+enamel.rgb*.41;
           lamps=.155*vColor.rgb;
         } else if(id==8.) {
           lamps=vec3(.006,.006,.008);
         } else if(id==9.) {
           lamps=vec3(.8,1.,1.15)*(.47+lighting*2.);
+        } else if(id==11.) {
+          local.xyz=vec3((position.x-feature.y)*feature.w,position.y-feature.z,enamel.w);
+          lamps=vec3(.0);
+        } else if(id==15.) {
+          lamps=vec3(1.,.45,.079)*(.12+2.49*lighting);
         }
         if(joint==1.) {
           vec3 q=position-feature.yzw;
           local.xyz=vec3(q.x,q.yz/feature.z);
         }
-        if(joint==2.) lamps+=vColor.rgb*.126;
+        if(joint==2. || joint==3.) {
+          float light=max(.0,dot(objectNormal,vec3(-.34,.69,-.537)));
+          lamps+=vColor.rgb*(.111+.152*light);
+        }
         portPosition=(instanceMatrix*vec4(point,1.)).xyz;
       `)
       .replace('#include <begin_vertex>','vec3 transformed=point;')
-    shader.fragmentShader=skyReflection+vary+shader.fragmentShader
+    shader.fragmentShader=skyReflection+registration+vary+shader.fragmentShader
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         float surface=local.w;
@@ -152,44 +254,89 @@ export function finish(lighting:{value:number},weather:Climate) {
         bool windowPane=abs(surface-6.)<.1;
         bool alloy=abs(surface-7.)<.1;
         bool tyre=abs(surface-8.)<.1;
+        bool piano=abs(surface-13.)<.1;
+        bool lens=abs(surface-12.)<.1;
+        bool steel=abs(surface-14.)<.1;
         if(enamelled) {
-          roughnessFactor=.284-weather.x*.101;
-          diffuseColor.rgb*=mix(.66,1.,smoothstep(.21,.66,local.y));
+          roughnessFactor=.261-weather.x*.087;
+          diffuseColor.rgb*=mix(.62,1.,smoothstep(.21,.67,local.y));
         } else if(windowPane) {
           roughnessFactor=.127;
         } else if(alloy) {
-          roughnessFactor=.272;
+          roughnessFactor=.229;
+        } else if(steel) {
+          roughnessFactor=.348-weather.x*.072;
+        } else if(piano || lens) {
+          roughnessFactor=.17-weather.x*.052;
+        } else if(abs(surface-11.)<.1) {
+          diffuseColor.rgb=registration(local.xyz);
+          totalEmissiveRadiance+=diffuseColor.rgb*(.08+lighting*.21);
+          roughnessFactor=.266;
         } else if(tyre) {
           roughnessFactor=.76-weather.x*.19;
           float radial=length(local.yz);
           float angle=atan(local.z,local.y);
-          float grooves=smoothstep(.55,.87,abs(sin(local.x*76.)));
-          float blocks=smoothstep(.71,.94,sin(angle*43.+abs(local.x)*38.));
+          float grooves=1.-smoothstep(.09,.27,abs(sin(local.x*84.+.27)));
+          float blocks=smoothstep(.54,.97,sin(angle*55.+abs(local.x)*57.));
+          float sipes=smoothstep(.84,.99,cos(angle*102.-abs(local.x)*84.));
           float nearby=1.-smoothstep(3.,10.,length(vViewPosition));
           float tread=1.-smoothstep(.066,.086,abs(local.x));
-          diffuseColor.rgb*=1.-nearby*tread*(grooves*.43+blocks*.38);
+          diffuseColor.rgb*=1.-nearby*tread*clamp(grooves*.62+blocks*.44+sipes*.27,.0,.95);
+          float curb=1.-smoothstep(.007,.025,abs(radial-.952));
+          diffuseColor.rgb+=nearby*curb*.012;
           float bead=1.-smoothstep(.002,.009,abs(radial-.89));
           float sidewall=smoothstep(.46,.9,sin(angle*96.))*smoothstep(.37,.64,cos(angle*3.))*
             (1.-smoothstep(.014,.029,abs(radial-.776)));
-          totalEmissiveRadiance+=nearby*(1.-tread)*vec3(.012)*(sidewall+.62*bead);
+          float sidePatch=smoothstep(.56,.63,cos(angle*6.))*(1.-smoothstep(.011,.024,abs(radial-.83)));
+          float emboss=sidePatch*step(.17,sin(angle*132.));
+          totalEmissiveRadiance+=nearby*(1.-tread)*vec3(.019)*(.31+sidewall+.91*bead+.48*emboss);
         }
       `)
       .replace('#include <metalnessmap_fragment>',`
         #include <metalnessmap_fragment>
-        if(enamelled) metalnessFactor=.274;
-        if(alloy) metalnessFactor=.691;
+        if(enamelled) metalnessFactor=.308;
+        if(alloy) metalnessFactor=.727;
+        if(steel) metalnessFactor=.587;
+        if(lens) metalnessFactor=.373;
         if(tyre) metalnessFactor=.012;
+      `)
+      .replace('#include <normal_fragment_maps>',`
+        #include <normal_fragment_maps>
+        // Droplets are attached to the moving panel in model space.
+        if(enamelled || piano) {
+          float closePaint=1.-smoothstep(2.,10.,length(vViewPosition));
+          if(closePaint>0.) {
+            vec2 p=local.xz+local.y*vec2(.68,-.91);
+            float flake=fract(sin(dot(floor(p*462.),vec2(21.675,39.28)))*6851.119);
+            roughnessFactor+=.026*closePaint*(flake-.5);
+            float wet=weather.x*closePaint;
+            if(wet>.02) {
+              vec2 grid=p*123.;
+              vec2 cell=floor(grid);
+              float pick=fract(sin(dot(cell,vec2(21.675,39.28)))*6851.119);
+              vec2 d=fract(grid)-.5;
+              float drop=wet*smoothstep(.64,.97,pick)*(1.-smoothstep(.083,.309,length(d)));
+              normal=normalize(normal+vec3(d*drop,0.));
+              roughnessFactor-=.061*drop;
+            }
+          }
+        }
       `)
       .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=lamps;')
       .replace('#include <opaque_fragment>',`
-        if(enamelled || windowPane || alloy) {
+        if(enamelled || windowPane || alloy || piano || lens || steel) {
           vec3 n=inverseTransformDirection(normal,viewMatrix);
           vec3 eye=normalize(cameraPosition-portPosition);
           vec3 r=reflect(-eye,n);
-          float f=pow(1.-max(0.,dot(n,eye)),3.);
-          float amount=enamelled ? .074+.27*f+.069*weather.x : windowPane ? .39+.29*f : .265+.19*f;
+          float f=pow(1.-clamp(dot(n,eye),0.,1.),3.);
+          float amount=enamelled ? .093+.32*f+.078*weather.x : windowPane ? .153+.189*f :
+            piano ? .117+.27*f : steel ? .162+.18*f : .276+.23*f;
           vec3 sheen=port(portPosition,r);
           outgoingLight+=sheen*amount;
+          if(enamelled || piano) {
+            float strip=1.-smoothstep(.021,.19,abs(r.y-.27));
+            outgoingLight+=strip*(.091+.224*f)*sheen;
+          }
         }
         #include <opaque_fragment>
       `)
