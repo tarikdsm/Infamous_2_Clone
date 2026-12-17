@@ -1,3 +1,4 @@
+import { ClothFloor } from './clothFloor.ts'
 import type { HeroPose } from '../contracts.ts'
 import type { Rig } from './rig.ts'
 import { Joint, type Sculpt } from './sculpt.ts'
@@ -11,6 +12,7 @@ const strands=[0x281923,0x432831,0x331f27]
 // over a complete weave. The same analytic path supplies both sides of a seam.
 export class HeadBraid {
   private readonly links: Joint[]=[]
+  private readonly floor=new ClothFloor()
   private readonly rig:Rig
   private phase=0
   private stream=0
@@ -84,12 +86,23 @@ export class HeadBraid {
     this.lastYaw=yaw
     this.phase=(this.phase+dt*(3.24+this.stream*6.3))%(2*pi)
     const w=this.stream
+    const rolling=pose.roll!==undefined
+    if(rolling){
+      this.floor.begin(this.rig.hip)
+      this.floor.enter(this.rig.back)
+      this.floor.enter(this.rig.head)
+    }
     for(let i=0;i<this.links.length;i++) {
       const a=this.phase-.86*i
       const whip=(.035+.045*w)*Math.sin(a)
       const pitch=i===0 ? -1.34-.095*w : i===1 ? .58-.268*w : i===2 ? .54-.295*w : .222-.351*w
       this.links[i].rotation.set(pitch+whip,(i===0 ? -.24*this.turn : -.071*this.turn)+.063*Math.cos(a),
         (i===0 ? .358 : -.038)-.105*this.turn+(.053+.039*w)*Math.sin(a+.74))
+      if(rolling){
+        const last=i===this.links.length-1
+        this.floor.lift(this.links[i],0,last?-.101:-.071,0,last?.03:.035)
+        this.floor.enter(this.links[i])
+      }
     }
   }
 }

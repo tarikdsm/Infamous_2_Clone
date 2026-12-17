@@ -26,7 +26,7 @@ function fixture():Game {
     moveInput:{move:v(),look:v()},battleInput:{origin:v(),direction:v()},
     traffic:{step(){},colliders:[],cars:[],update(){}},hurtDirection:v(),graphics:{atmosphere:{storm:0}},
     checkpoint:player.pos.clone(),checkpointLook:north.clone(),current:{emit(){},clear(){}},
-    effects:{motion(){},combat(){},clear(){}},audio:{motion(){},combat(){},warning(){}},
+    effects:{motion(){},combat(){},clear(){}},audio:{motion(){},combat(){},warning(){},roll(){}},
     down:0,time:0,realTime:0,grounded:0,ghost:{step(){},cancel(){}},landingSpeed:0,launchedAt:-Infinity,
     draw(){},freeze:0,accumulator:0,notice:{expires:0},hitNumbers:[],
   })
@@ -182,4 +182,43 @@ test('retomar com L1 ainda apertado não troca o passo lento por uma queda do fi
   buttons(g,60)
   buttons(g,60,4)
   assert.equal(g.player.mode,'air')
+})
+
+for(const hz of [30,60,120,165]) test('a queda da Gráfica mantém a corrida e o controle durante o rolamento a '+hz+' Hz',()=>{
+  function run(action?:string){
+    const g=fixture(),p=g.player
+    p.teleport(v(-29,10,56))
+    g.view.reset()
+    g.camera.snap(p.pos)
+    let shoulder=0,contact=0,age=0,pressed=false,land=0
+    Object.assign(g.audio,{roll(){shoulder++},motion(name:string){if(name==='land')land++}})
+    g.input.key('KeyW',true)
+    g.input.key('ShiftLeft',true)
+    for(let i=0;i<Math.ceil(2.3*hz);i++){
+      g.frame(1/hz)
+      if(g.view.roll.active) {
+        if(!contact)contact=i/hz
+        age++
+        if(i/hz>contact+.19 && action && !pressed){
+          g.input.key(action,true)
+          pressed=true
+        }
+      }
+      if(g.view.roll.active&&!pressed)assert.ok(Math.abs(p.vel.z+10.8)<.02)
+      if(pressed && !g.view.roll.active)break
+    }
+    assert.ok(!g.view.roll.active && Math.abs(contact-1.73)<.041)
+    assert.equal(shoulder,1)
+    assert.equal(land,1)
+    return {p,age}
+  }
+  const {p,age}=run()
+  assert.ok(Math.abs(age/hz-.467)<.04)
+  assert.equal(p.mode,'ground')
+  assert.ok(p.pos.z<32.2)
+  const jump=run('Space')
+  assert.equal(jump.p.mode,'air')
+  assert.ok(jump.p.vel.y>6)
+  const dash=run('KeyQ')
+  assert.equal(dash.p.mode,'dash')
 })

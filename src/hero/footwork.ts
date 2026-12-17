@@ -335,7 +335,7 @@ export class Footwork {
       const target=level>-.49 && level<.315 && floor?.kind!=='water'?level:0
       const oldLevel=reset ? target : f.level-deltaY
       if(!car)f.level=Math.max(target,Math.min(.31,oldLevel+(target-oldLevel)*(1-Math.exp(-dt*29))))
-      if(!f.planted && stanceNow && !reset && floor && speed>.62 && Math.abs(level)<.32 && dt>0)
+      if(!f.planted && stanceNow && !reset && floor && (p.roll===undefined || p.roll>.85) && speed>.62 && Math.abs(level)<.32 && dt>0)
         p.terrain?.step(sign,speed,floor.kind)
       f.planted=stanceNow
       if(f.level<0)lowest=Math.min(lowest,f.level*(1-smooth(.03,.22,f.lift)))

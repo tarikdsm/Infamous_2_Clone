@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from 'three'
 import type { HeroPose } from '../contracts.ts'
 import type { Rig } from './rig.ts'
 import { Joint } from './sculpt.ts'
+import { ClothFloor } from './clothFloor.ts'
 
 const limit=(x:number,lo=-1,hi=1)=>Math.max(lo,Math.min(hi,x))
 
@@ -127,7 +128,8 @@ class Ribbon {
         this.exclude(p,nape,.165)
         p.x=Math.min(p.x,-.061)
         p.z=Math.max(p.z,.143-.132*limit((-p.x-.207)*6,0,1))
-        const under=floor-p.dot(up)
+        // Frayed corners extend beyond the last nine-centimetre segment.
+        const under=floor+(i===n?.015:0)-p.dot(up)
         if(under>0)p.addScaledVector(up,under)
         axis.subVectors(p,parent)
         if(axis.lengthSq()<1e-10)axis.subVectors(rest[i],rest[i-1])
@@ -155,6 +157,7 @@ export class Drape {
   readonly collar:Joint
   readonly roll:Joint
   private readonly ribbon:Ribbon
+  private readonly floor=new ClothFloor()
   private readonly hemPitch=new Spring()
   private readonly hemRoll=new Spring()
   private readonly lift=new Spring()
@@ -336,6 +339,13 @@ export class Drape {
     rig.scarf[0].rotation.y-=.26*tuck
     rig.scarf[0].rotation.z-=.79*tuck
     this.fitCollar(h,lag,sway,wind,wet,gust,reset)
+    if(pose.roll!==undefined){
+      this.floor.begin(rig.hip)
+      this.floor.lift(lead,.004,-.135,.033,.036)
+      this.floor.enter(rig.back)
+      this.floor.compress(this.roll)
+      this.floor.lift(rig.scarf[0],0,0,.09,.056)
+    }
     this.ribbon.update(h,lag,flow,this.turn,wind,wet,reset)
   }
 }

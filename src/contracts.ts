@@ -133,6 +133,8 @@ export interface HeroTerrain {
 export interface HeroPose {
   /** Speed of first contact, supplied only on the rendered landing frame. */
   landingSpeed?: number
+  /** Interpolated phase of a running shoulder roll on open ground. */
+  roll?: number
   terrain?: HeroTerrain
   /** A quiet moment in the city or a loop in the fitting room. */
   rest?: 'free' | 'inspect'

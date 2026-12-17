@@ -274,6 +274,17 @@ export class AudioEngine {
     // A softer fabric stroke trails each loaded step on a sprint.
     if(speed>3)this.sound('noise',1220*air,2570,.043*weight,.202,.052,.064)
   }
+  /** A sleeve brushes the ground, followed by a lower fabric sound as
+   * the weight transfers to the other side of the jacket. */
+  roll() {
+    if(this.paused || this.silent)return
+    const wet=this.atmosphere?.storm??0
+    this.lastStrike=this.time
+    this.sound('noise',1590,494,.119-.041*wet,.163,0,.009)
+    this.sound('noise',246,82,.32,.168,.018,.011)
+    this.sound('noise',568,1334,.135,.223,.045,.043)
+    if(wet>.04)this.sound('noise',2350,730,.157*wet,.205,.027,.018)
+  }
   motion(event: MotionEvent, skimming=false, landingSpeed=10.7, floor?:SolidKind) {
     if (skimming && (event==='land' || event==='slam')) {
       this.sound('noise',233,83,.67,.53,0,.019)

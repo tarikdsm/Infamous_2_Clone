@@ -12,6 +12,7 @@ import { Approach } from './approach.ts'
 import { Balance } from './balance.ts'
 import { Surf } from './surf.ts'
 import { fitBends } from './flex.ts'
+import { ShoulderRoll } from './roll.ts'
 import type { Rig } from './rig.ts'
 
 const tau = 2*Math.PI
@@ -33,6 +34,7 @@ export function animate(rig: Rig, energy: Color) {
   const { root, hip, back, head, blink, sight, hood, limbs, scarf } = rig
   const solver = new LimbSolver()
   const feet = new Footwork()
+  const roll = new ShoulderRoll(rig)
   const flight = new Flight()
   const idle = new Rest()
   const strike = new Striking()
@@ -59,6 +61,7 @@ export function animate(rig: Rig, energy: Color) {
 
   return function update(dt: number, pose: HeroPose) {
     dt = Number.isFinite(dt) ? Math.min(.1, Math.max(0,dt)) : 0
+    roll.restore(!!pose.cut)
     if(pose.cut) {
       // A map trip, respawn or fresh fitting must also break the visual
       // momentum of the previous pose, even when the first frame is paused.
@@ -156,10 +159,11 @@ export function animate(rig: Rig, energy: Color) {
     const strideTime = Math.max(.144, Math.min(.61, stride*freq/Math.max(.01,speed)))
     const stepLength=speed*strideTime/Math.max(.001,freq)
     const firstContact=ground && !skimming && !pose.cut && (previous==='air' || previous==='glide') && !action
+    const lead=current[0].foot.z<=current[1].foot.z ? -1 : 1
     if(firstContact && speed>.4) {
       // Continue with the leading boot of the descending pose. An arbitrary
       // time-based gait phase could otherwise put both boots in the air.
-      cycle=(current[0].foot.z<=current[1].foot.z?0:.5)+.194*strideTime
+      cycle=(lead===-1?0:.5)+.194*strideTime
     }
     feet.update(dt,pose,root,velocity,cycle,speed,run,walk,freq,stride,brace)
     idle.sample(dt,pose,ground && !riding && !skimming && !pose.aim && !action && speed<.08)
@@ -663,6 +667,7 @@ export function animate(rig: Rig, energy: Color) {
       else joint.rotation.set((.32-.301*wind)*Math.exp(-.37*(i-1)) + (.071+.115*wind)*Math.sin(wave),
         .023+(.088+.093*wind)*Math.cos(wave)+swirl*.11, (.15+.073*wind)*Math.sin(wave+.39))
     }
+    roll.apply(pose.roll,lead,firstContact || reset)
     for(const limb of limbs) fitBends(limb)
   }
 }

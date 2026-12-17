@@ -517,6 +517,15 @@ export class Game {
     actions.assist = this.save.settings.assist
     actions.pad = c.device !== 'keys'
     b.step(dt,p,actions)
+    const roll=this.view.roll
+    if(roll.active || p.landingSpeed>=17 && p.events.includes('land')) {
+      const free=!a.running && b.training && !b.encounter && !this.down && !b.locked && !this.aiming &&
+        !b.action && !this.traffic.riding && !this.ferry.riding && !this.skimming
+      if(roll.step(dt,p,m,this.world,free)){
+        this.audio.roll()
+        this.rumble(71,.19,.09)
+      }
+    }
     const arena=b.encounter
     if(arena) for(const u of arena.units) {
       if(u.mode==='windup' && u.age===0) this.audio.warning(u.pos,u.kind==='warden')
@@ -637,6 +646,7 @@ export class Game {
     g.atmosphere.weather(this.save.settings.weather,dt,this.time)
     hero.update(dt,{
       mode:this.down>0 ? 'down' : p.settingFeet ? 'ground' : poseMode(p), wireTurn:p.wireTurn, velocity:p.vel,terrain:this.terrain,cut:this.cut,
+      roll:this.view.roll.sample(this.accumulator/step),
       rest:!a.running && !b.encounter && !this.save.settings.reduced ? 'free' : undefined,
       approach:p.mode==='ground' && !b.action && !locked && !this.traffic.riding && !this.ferry.riding && !this.skimming && !this.down
         ? approach(this.world,shown.pos,p.vel,this.spin) : null,

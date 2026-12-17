@@ -1,5 +1,6 @@
 import { Vector3 } from 'three'
 import { WireTrail } from './wireTrail.ts'
+import { LandingRoll } from './roll.ts'
 import type { MotionState } from '../contracts.ts'
 
 export type DisplayMotion = Pick<MotionState,'pos'|'vel'|'mode'|'facing'|'support'|'wallRunning'|'lowering'> & {
@@ -13,6 +14,7 @@ export class Presentation implements DisplayMotion {
   private readonly previous = new Vector3()
   readonly pos = new Vector3()
   readonly wireTrail = new WireTrail()
+  readonly roll = new LandingRoll()
   constructor(private body: DisplayMotion) { this.reset() }
   get mode(){ return this.body.mode }
   get vel(){ return this.body.vel }
@@ -23,6 +25,7 @@ export class Presentation implements DisplayMotion {
   get lowering(){ return this.body.lowering }
 
   reset() {
+    this.roll.clear()
     this.wireTrail.clear()
     this.previous.copy(this.body.pos)
     this.pos.copy(this.body.pos)
