@@ -3,7 +3,8 @@ import test from 'node:test'
 import { Activities } from '../src/activities.ts'
 import { FollowCamera } from '../src/camera.ts'
 import { createCityLayout } from '../src/city/layout.ts'
-import { Combat } from '../src/combat/index.ts'
+import { skimHeight } from '../src/city/port.ts'
+import { Combat, type BattleInput } from '../src/combat/index.ts'
 import { Controls } from '../src/input.ts'
 import { CollisionWorld, MotionController } from '../src/motion/index.ts'
 import type { Collider } from '../src/motion/collision.ts'
@@ -23,11 +24,20 @@ function scene() {
     city, world, save, input: new Controls(), player: new MotionController(world),
     activities: new Activities(city, world, save), battle: new Combat(world, city),
     camera: new FollowCamera(world), traffic: { riding: false, colliders },
+    get skimming() { return this.player.mode === 'ground' && Math.abs(this.player.pos.y - city.waterY - skimHeight) < .04 },
     active: true, hideHud: false, down: 0, realTime: 0,
     notice: { expires: 0, title: '', text: '', tone: 'gold' as const },
   }
   const hints = new Hints()
-  return { g, hints, read: (seconds = dt) => hints.frame(g, seconds) }
+  const command: BattleInput = {
+    origin: v(), direction: north, aim: false, shoot: false, pulse: false, lock: false,
+    melee: false, drain: false, assist: true, pad: false,
+  }
+  function fight(input: Partial<BattleInput> = {}) {
+    command.origin.copy(g.player.pos).y += 1.12
+    g.battle.step(dt, g.player, { ...command, pad: g.input.device !== 'keys', ...input })
+  }
+  return { g, hints, fight, read: (seconds = dt) => hints.frame(g, seconds) }
 }
 
 test('o primeiro passo recupera a faixa após longa espera, prova e interface oculta', () => {
@@ -211,4 +221,86 @@ test('o convite para carona só aparece diante de um veículo próximo na rua', 
   assert.equal(read(), '')
   g.traffic.riding = false
   assert.doesNotMatch(read(1), /carona/)
+})
+
+test('duas Vespas sobre o fio pedem trava e disparo sem oferecer golpe ou mergulho', () => {
+  const { g, read, fight } = scene()
+  const p = g.player, b = g.battle
+  for (let i = 0; i < 1.5 / dt; i++) p.step({ ...idle, move: north, sprint: true }, dt)
+  assert.equal(p.mode, 'wire')
+  assert.ok(b.startSparring(p, 0))
+  const units = b.sparring!.units
+  assert.deepEqual(units.map(u => u.kind), ['wasp', 'wasp'])
+  for (const [device, keys] of [['keys', /X.*Mouse esq\./], ['ps', /R3.*R2/], ['pad', /RS.*RT/]] as const) {
+    g.input.device = device
+    const hint = read()
+    assert.match(hint, keys)
+    assert.doesNotMatch(hint, /Golpear|Mergulho/)
+  }
+  fight({ lock: true, shoot: true, direction: units[0].center().clone().sub(b.chest).normalize() })
+  assert.equal(b.locked?.kind, 'wasp')
+  assert.ok(units.some(u => u.hp < u.maxHp))
+  assert.match(read(), /Trocar alvo.*Disparar/)
+  assert.equal(p.mode, 'wire')
+  p.step({ ...idle, drop: true }, dt)
+  assert.doesNotMatch(read(), /Golpear|Mergulho/)
+})
+
+test('15 s pelo fio com destino ou treino preservam curva e Ascensão e devolvem o nome do destino', () => {
+  for (const [pin, spar] of [[true, false], [false, true], [true, true]]) {
+    const { g, read, fight } = scene()
+    const p = g.player, b = g.battle, target = g.activities.cells[0]
+    const run = { ...idle, move: north, sprint: true }
+    for (let i = 0; i < 1.2 / dt; i++) p.step(run, dt)
+    b.selectArena(null)
+    if (pin) g.activities.waypoint = target
+    if (spar) assert.ok(b.startSparring(p, 0))
+    g.input.device = 'ps'
+    let turn = 0, ascent = 0, destination = 0
+    for (let tick = 0; tick < 15 / dt; tick++) {
+      p.step(run, dt)
+      fight()
+      const hint = read()
+      assert.doesNotMatch(hint, /Golpear|Mergulho|Volte à arena/)
+      if (hint.includes('cruzamento')) turn += dt
+      if (/△ \+ L1.*Ascensão/.test(hint)) ascent += dt
+      if (hint.endsWith(target.name)) destination += dt
+    }
+    assert.ok(turn > 1, `curva com destino=${pin} e treino=${spar}`)
+    assert.ok(ascent > 2)
+    assert.ok(pin ? destination > 1 && destination < 11 : destination === 0)
+  }
+})
+
+test('surfe e tiro contra Vespas têm espaço mesmo com destino marcado na baía', () => {
+  const { g, read } = scene()
+  g.player.teleport(v(201, city.waterY + skimHeight, 95))
+  assert.ok(g.skimming)
+  g.activities.waypoint = g.activities.cells[1]
+  assert.ok(g.battle.startSparring(g.player, 0))
+  assert.ok(g.battle.sparring!.units.every(u => u.kind === 'wasp'))
+  g.input.device = 'pad'
+  assert.match(read(6), /LS.*água.*Saltar/)
+  const hint = read(6)
+  assert.match(hint, /RS.*RT/)
+  assert.doesNotMatch(hint, /Golpear|Mergulho/)
+  assert.ok(read().endsWith(g.activities.waypoint.name))
+})
+
+test('o treino só ensina o golpe no solo contra um adversário terrestre e não gasta as dicas da arena', () => {
+  const { g, read } = scene()
+  const b = g.battle
+  const arena = b.arenas.find(a => a.mark.id === 'mercado')!
+  g.player.teleport(arena.mark.pos)
+  assert.ok(b.startSparring(g.player, 0))
+  g.input.device = 'ps'
+  assert.match(read(), /□.*Golpear/)
+  b.sparring!.units.find(u => u.kind === 'hunter')!.hp = 0
+  assert.doesNotMatch(read(6), /Golpear/)
+  b.selectArena(arena.mark.id)
+  arena.active = true
+  g.input.device = 'pad'
+  assert.match(read(), /RS.*RT.*X.*Golpear/)
+  g.player.mode = 'wire'
+  assert.doesNotMatch(read(), /Golpear|Ascensão/)
 })

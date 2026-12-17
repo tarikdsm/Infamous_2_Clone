@@ -1,10 +1,11 @@
 import type { Game } from '../game.ts'
+import type { Arena } from '../combat/arena.ts'
 import type { Device } from '../input.ts'
 import { icon } from './art.ts'
 import { key } from './bindings.ts'
 
 type Context = Pick<Game, 'input' | 'player' | 'world' | 'camera' | 'battle' | 'activities'
-  | 'save' | 'hideHud' | 'down' | 'active' | 'realTime' | 'notice'> & {
+  | 'save' | 'hideHud' | 'down' | 'active' | 'realTime' | 'notice' | 'skimming'> & {
   city: Pick<Game['city'], 'spawn'>
   traffic: Pick<Game['traffic'], 'riding' | 'colliders'>
 }
@@ -12,6 +13,8 @@ type Context = Pick<Game, 'input' | 'player' | 'world' | 'camera' | 'battle' | '
 function commands(d: Device) {
   const sprint = key(d,'sprint') + (d === 'keys' ? ' Segure para correr' : ' Alternar corrida')
   const jump = key(d,'jump') + ' Saltar &nbsp; ' + key(d,'drop') + ' Soltar'
+  const ranged = key(d,'lock') + ' Fixar alvo &nbsp; ' + key(d,'shoot') + ' Disparar'
+  const cycle = key(d,'cycle') + ' Trocar alvo &nbsp; ' + key(d,'shoot') + ' Disparar'
   return {
     path: key(d,'forward') + ' Siga a faixa até o fio',
     race: key(d,'forward') + ' Avançar &nbsp; ' + sprint,
@@ -28,11 +31,21 @@ function commands(d: Device) {
     map: key(d,'map') + ' Escolha onde explorar no mapa',
     drain: key(d,'drain') + ' Segure para absorver carga',
     dive: key(d,'melee') + ' Mergulho de impacto',
-    aim: key(d,'lock') + ' Fixar alvo &nbsp; ' + key(d,'shoot') + ' Disparar &nbsp; ' + key(d,'melee') + ' Golpear',
-    locked: key(d,'cycle') + ' Trocar alvo &nbsp; ' + key(d,'shoot') + ' Disparar &nbsp; ' + key(d,'dash') + ' Esquivar',
+    ranged, cycle,
+    aim: ranged + ' &nbsp; ' + key(d,'melee') + ' Golpear',
+    locked: cycle + ' &nbsp; ' + key(d,'dash') + ' Esquivar',
   }
 }
 const copy = { keys: commands('keys'), ps: commands('ps'), pad: commands('pad') }
+
+function fightCommands(g: Context, arena: Arena) {
+  const labels = copy[g.input.device]
+  const onFoot = g.player.mode === 'ground' && !g.skimming && !g.traffic.riding
+  if (g.battle.locked) return onFoot ? labels.locked : labels.cycle
+  // Away from the ground the melee button starts a dive, even on a wire.
+  return onFoot && arena.units.some(u => u.hp > 0 && u.kind !== 'wasp')
+    ? labels.aim : labels.ranged
+}
 
 // Use the same split spans and exits as locomotion. The short feeder off the
 // starting roof takes a fraction of a second, too little time to read a turn.
@@ -62,10 +75,11 @@ function carAhead({ player, traffic, camera }: Context) {
 /** One line at a time. Only the line that wins this frame spends its reading time. */
 export class Hints {
   private left = {
-    path: 6, race: 3, sprint: 3.5, jump: 4, turn: 3.5, climb: 6, wall: 5, ascent: 5,
+    path: 6, race: 3, sprint: 2.5, jump: 2.5, turn: 3.5, climb: 6, wall: 5, ascent: 3.5,
     water: 5, glide: 3, ride: 4, riding: 4, map: 5, drain: 6, dive: 2.5, aim: 6, locked: 5,
   }
   private idle = 0
+  private sparring = 3
   private staged = 0
   private quiet = 0
   private moved = false
@@ -74,10 +88,10 @@ export class Hints {
 
   mapOpened() { this.left.map = 0 }
 
-  private show(id: keyof Hints['left'], dt: number, d: Device) {
+  private show(id: keyof Hints['left'], dt: number, d: Device, label = copy[d][id]) {
     if (!this.left[id]) return ''
     this.left[id] = Math.max(0, this.left[id] - dt)
-    return copy[d][id]
+    return label
   }
 
   frame(g: Context, dt: number): string {
@@ -95,30 +109,36 @@ export class Hints {
     }
 
     const falling = (mode === 'air' || mode === 'glide') && p.vel.y < 0
-    const arena = b.encounter
+    const arena = b.active
     if (arena) {
       if (mode === 'slam') left.dive = 0
       if (arena.away > 1) return 'Volte à arena em ' + Math.ceil(5 - arena.away) + ' s'
+      if (mode === 'slam' || mode === 'mantle' || mode === 'dash') return ''
       if (b.canDrain && b.energy < 40 && left.drain) return this.show('drain', dt, d)
-      if (falling && left.dive) return this.show('dive', dt, d)
-      if (mode === 'slam') return ''
-      return this.show(b.locked ? 'locked' : 'aim', dt, d)
+      if (falling && left.dive && arena.units.some(u => u.hp > 0 && u.kind !== 'wasp')) return this.show('dive', dt, d)
+      return this.show(b.locked ? 'locked' : 'aim', dt, d, fightCommands(g, arena))
     }
-    if (b.action==='drain' && b.canLaunch(mode)) return copy[d].ascent
+    // The marker and distance remain visible while a short contextual instruction is shown.
+    const hint = this.explore(g, dt, falling)
+    return !hint && a.waypoint ? icon('pin') + ' ' + a.waypoint.name : hint
+  }
+
+  private explore(g: Context, dt: number, falling: boolean) {
+    const { activities: a, battle: b, player: p, input: c } = g
+    const d = c.device, mode = p.mode, left = this.left
+    if (mode === 'slam' || mode === 'mantle' || mode === 'dash') return ''
+    if (b.action === 'drain' && b.canLaunch(mode)) return copy[d].ascent
     if (g.traffic.riding) {
       left.ride = 0
       if (left.riding) return this.show('riding', dt, d)
     }
-    if (a.waypoint) return icon('pin') + ' ' + a.waypoint.name
-    if (g.traffic.riding) return ''
-    if (b.canDrain && (b.energy < 72 || b.health < 83) && left.drain) return this.show('drain', dt, d)
-
+    if (g.skimming && left.water) return this.show('water', dt, d)
     if (mode === 'glide') left.glide = 0
     if (mode === 'climb' || mode === 'pole') {
       left.wall = 0
-      return this.show('climb', dt, d)
+      if (left.climb) return this.show('climb', dt, d)
     }
-    if (falling) return c.held('drop') ? '' : this.show('glide', dt, d)
+    if (falling && left.glide && !c.held('drop')) return this.show('glide', dt, d)
     if (mode === 'wire') {
       left.path = 0
       if (this.turnWire !== null && p.wireId !== this.turnWire) left.turn = 0
@@ -126,15 +146,25 @@ export class Hints {
         this.turnWire = p.wireId
         // Skip a short repeat after the turn, but keep the instruction if
         // this junction was the first frame with the HUD enabled.
-        if (left.sprint <= 2.5) left.sprint = 0
+        if (left.sprint <= 1.5) left.sprint = 0
         return this.show('turn', dt, d)
       }
+    }
+    if (b.canDrain && (b.energy < 72 || b.health < 83) && left.drain) return this.show('drain', dt, d)
+    // Free training follows the player. It must not consume the arena tutorial
+    // or take over navigation while the pair of machines keeps respawning.
+    const mobile = b.sparring
+    if (mobile && this.sparring && mobile.units.some(u => u.hp > 0)) {
+      this.sparring = Math.max(0, this.sparring - dt)
+      return fightCommands(g, mobile)
+    }
+    if (g.traffic.riding || g.skimming) return ''
+    if (mode === 'wire') {
       if (left.sprint) return this.show('sprint', dt, d)
       if (left.jump) return this.show('jump', dt, d)
-      if (left.ascent && b.canLaunch(mode)) return this.show('ascent', dt, d)
     } else if (mode === 'ground') {
       const start = g.city.spawn.distanceToSquared(p.pos) < 120 && Math.abs(p.pos.y - g.city.spawn.y) < .5
-      if (start && left.path) {
+      if (start && !a.waypoint && !mobile && left.path) {
         // Fade while idle, but keep the full introduction for the first steps.
         if (p.vel.lengthSq() > .25) this.moved = true
         if (!this.moved) {
@@ -144,7 +174,6 @@ export class Hints {
         return this.show('path', dt, d)
       }
       if (start) return ''
-      if (p.pos.y < -1) return this.show('water',dt,d)
       if (p.pos.y < .3) {
         if (left.ride && carAhead(g)) {
           this.vehicleTime += dt
@@ -155,8 +184,9 @@ export class Hints {
         this.vehicleTime = 0
         if (left.wall) return this.show('wall', dt, d)
       }
-    } else return ''
-    if (!left.map || g.notice.expires > g.realTime) return ''
+    } else if (mode !== 'pole') return ''
+    if (left.ascent && b.canLaunch(mode)) return this.show('ascent', dt, d)
+    if (a.waypoint || mobile || mode === 'pole' || !left.map || g.notice.expires > g.realTime) return ''
     this.quiet += dt
     return this.quiet > 1 ? this.show('map', dt, d) : ''
   }
