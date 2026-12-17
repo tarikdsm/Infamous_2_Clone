@@ -11,6 +11,8 @@
     "dev": "vite --host 127.0.0.1",
     "check": "tsc --noEmit",
     "build": "npm run check && vite build",
+    "play": "node tools/serve.mjs --open",
+    "check:dist": "node tools/check-dist.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test": "tsx --test tests/*.test.ts"
   },

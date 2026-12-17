@@ -109,7 +109,7 @@ export class Hud {
       } else if(mode==='wire' && t-g.firstWire<7) {
         hint=key(d,'sprint')+' Acelerar &nbsp; '+key(d,'jump')+' Saltar &nbsp; '+key(d,'drop')+' Soltar'
       } else if((mode==='climb'||mode==='pole') && t<60) {
-        hint=key(d,'forward')+' Subir &nbsp; '+key(d,'jump')+' Saltar &nbsp; '+key(d,'drop')+' Soltar'
+        hint=key(d,'move')+' Subir &nbsp; '+key(d,'jump')+' Saltar &nbsp; '+key(d,'drop')+' Soltar'
       } else if(mode==='air' && g.player.vel.y<0 && !g.hintsSeen.has('glide')) {
         hint=key(d,'jump')+' Segure para planar'
       } else if(mode==='ground' && t<50 && !g.hintsSeen.has('climb') && g.player.pos.y<.2) {
