@@ -77,6 +77,24 @@ try {
   console.log('Parcial da prova',trial)
   assert(trial.best>10 && trial.best<14 && trial.delta>0 && trial.visible && trial.split.includes('atrás'))
   await snap('fantasma')
+  const reflections=await p.evaluate(()=>{
+    const {gfx,game}=window.lab
+    const sky=gfx.atmosphere, scene=gfx.scene
+    const environments=new Set()
+    let strongestSwitch=0
+    for(const kind of ['storm','night','sunset','night','storm','sunset']) {
+      for(let frame=0;frame<215;frame++) {
+        const previous=scene.environment
+        sky.weather(kind,1/120,game.time)
+        if(previous!==scene.environment) strongestSwitch=Math.max(strongestSwitch,scene.environmentIntensity)
+        environments.add(scene.environment)
+      }
+    }
+    return {count:environments.size, strongestSwitch, hdr:gfx.renderer.extensions.has('EXT_color_buffer_float')}
+  })
+  console.log('Ambientes',reflections)
+  assert.equal(reflections.count,reflections.hdr?3:1)
+  assert(reflections.strongestSwitch<.005)
   for(const weather of ['storm','night','sunset']) {
     await p.evaluate(weather=>{
       const {game:g,gfx}=window.lab

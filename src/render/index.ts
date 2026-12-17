@@ -38,7 +38,7 @@ export function adapterLabel(adapter: string): string {
 export class Graphics {
   readonly renderer: WebGLRenderer
   readonly scene = new Scene()
-  readonly atmosphere = new Atmosphere(this.scene)
+  readonly atmosphere: Atmosphere
   readonly film: Film
   readonly state: FilmState = { damage: 0, speed: 0, time: 0, glare: 0 }
   readonly adapter: string
@@ -67,6 +67,7 @@ export class Graphics {
     this.gpu = adapterLabel(this.adapter)
     this.fallback = autoQuality(this.adapter)
     this.quality = settings.quality === 'auto' ? this.fallback : settings.quality
+    this.atmosphere = new Atmosphere(this.scene,r)
     r.shadowMap.enabled = true
     r.shadowMap.type = PCFShadowMap
     r.toneMapping = ACESFilmicToneMapping

@@ -1,4 +1,12 @@
-# Contato na escalada e umidade do piso
+# Luz, materiais e contato
+
+## Reflexos em cada clima
+
+O céu e a iluminação indireta compartilham o mesmo horizonte. Ao iniciar o jogo com suporte a alvos de ponto flutuante, o renderizador captura três mapas cúbicos de 256 pixels por face com o céu de cada clima. O filtro por rugosidade é calculado uma vez na preparação. Uma face inferior mais escura simula a contribuição das ruas, em vez de lançar a cor do horizonte sobre a parte de baixo dos objetos.
+
+Durante a transição, enquanto nenhum céu predomina, a luz difusa assume parte da iluminação. A mudança de mapa ocorre quando a contribuição especular do céu anterior chega perto de zero. Só um mapa está ativo por vez. O modo foto usa o mesmo ambiente da partida.
+
+Em `npm run test:visual`, seis mudanças de clima a 120 Hz verificam o reuso dos três mapas e o peso na troca. Em seguida o navegador captura o resultado de cada clima e um relâmpago sob tempestade.
 
 ## Escalada
 
