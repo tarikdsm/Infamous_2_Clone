@@ -1,0 +1,55 @@
+LINHA VIVA
+Porto Âmbar · Edição para Windows
+
+COMO ABRIR
+
+1. Extraia o conteúdo do ZIP. Mantenha os três arquivos na mesma pasta.
+2. Abra Jogar-RTX.cmd. O jogo abre em uma janela do Chrome ou do Edge.
+3. Confira no menu se o nome da sua placa de vídeo aparece no canto inferior
+   direito. Durante o jogo, F3 mostra a GPU em uso, o nível gráfico, os FPS
+   e a resolução de renderização.
+
+O atalho pede a GPU de alto desempenho. O Windows, o navegador e o driver
+decidem qual dispositivo usar. Ele usa um perfil separado em
+%LOCALAPPDATA%\Linha Viva e não altera as opções globais do computador.
+Você também pode abrir Linha-Viva.html em um navegador com WebGL 2.
+O HTML funciona sem internet. Nenhum instalador ou chave de API é necessário.
+
+PRIMEIRA VOLTA
+
+Selecione Jogar. Siga a faixa com W e acelere no cabo com Shift. Aponte para
+a saída antes de cruzar o poste. Pressione Espaço para saltar. Segure no ar
+para planar. Corra em direção a fachadas e postes para subir.
+
+Na exploração livre, sobre o fio ou junto a uma fonte de energia, segure R
+e toque Espaço para subir com a Ascensão elétrica. Mantenha Espaço para planar.
+
+M abre o mapa. Escolha o Largo do Mercado para lutar, a Reta da Maré para
+correr ou marque uma célula para explorar. X fixa um alvo. O mouse mira e
+atira. F encadeia golpes ou ataca do alto. E solta uma onda elétrica.
+
+Esc ou P pausa. V recupera a última posição segura. F2 abre o modo foto.
+H oculta a interface. K mostra todos os comandos.
+
+CONTROLE
+
+Conecte o controle e pressione um botão com o jogo em foco. Use o analógico
+esquerdo para andar e o direito para a câmera. L3 alterna a corrida. Use
+triângulo e L1 ou Y e LB para a Ascensão. Em Opções > Controles é possível
+calibrar analógicos e testar a vibração. Pressione U se o navegador pedir
+um toque no teclado para liberar o som.
+
+PROGRESSO E CONFORTO
+
+Em Opções > Progresso, salve uma cópia antes de mudar a pasta, o perfil ou
+o navegador. Carregar o arquivo combina as conquistas e os melhores tempos.
+Em Opções > Imagem, ajuste o tremor ou use Efeitos reduzidos para atenuar
+os clarões e desativar os relâmpagos da tempestade.
+
+Jogo online     https://tarikdsm.github.io/Infamous_2_Clone/
+Projeto         https://github.com/tarikdsm/Infamous_2_Clone
+Créditos        https://github.com/tarikdsm/Infamous_2_Clone/blob/main/docs/arte.md
+
+A edição portátil inclui os avisos de licença de Three.js e das fontes Barlow
+em Linha-Viva.html. A protagonista, a cidade e a identidade de Linha Viva são
+originais. Este distrito de testes é independente e não inclui campanha.
