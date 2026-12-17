@@ -48,7 +48,7 @@ try {
       assert.ok(received>=1 && attempts>=missed+1,'o recurso não foi recuperado')
       // A failed speculative modulepreload can be fetched again during
       // import, without a navigation. Entry failures need a fresh page.
-      if(!permanent && pattern.source.includes('iris-'))assert.ok(documents===1 || documents===2)
+      if(!permanent && /(?:iris|frota)-/.test(pattern.source))assert.ok(documents===1 || documents===2)
       else assert.equal(documents,permanent&&!blocked?3:2)
       assert.equal(page.url(),base)
       assert.equal(await page.evaluate(()=>localStorage.getItem('outra-partida')),'[78,51]')
