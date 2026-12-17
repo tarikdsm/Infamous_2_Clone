@@ -68,3 +68,20 @@ O teste de passada mede o deslocamento de cada sola em relação ao piso enquant
 3. Conferir a trajetória das mãos em relação ao alvo e a posição de cada ponto de referência com o grupo transladado e girado. Testar mira alta e baixa, corrida lateral, troca de sentido, subida e pausa.
 4. Medir triângulos, chamadas de desenho e custo de atualização no jogo completo. Reaproveitar vetores temporários, materiais e geometria. Não adicionar luzes ou pós-processamento à personagem. O cenário e os efeitos são responsabilidade da integração.
 5. Verificar todas as paletas na iluminação final, inclusive sombras fortes. Conferir criação e descarte repetidos e registrar a procedência dos recursos efetivamente utilizados.
+
+## Provador
+
+As quatro cores combinam com cinco estampas. Abra **Personagem** e alterne entre **Cor do traje** e **Estampa**. A prévia também mostra desenhos bloqueados. Confirmar aplica a combinação à partida e ao próximo carregamento. Voltar sem confirmar descarta a prévia.
+
+| Estampa | Como obter |
+| --- | --- |
+| Original e Rastro | Disponíveis desde o início |
+| Mosaico | Encontre todas as células de energia |
+| Sentinela | Vença todas as arenas |
+| Aurora | Alcance o tempo de ouro nas três provas |
+
+Cada conquista depende dos IDs de locais e tempos já salvos. Uma nova instalação do código reconhece o progresso anterior se o navegador mantiver os dados na mesma origem. Os desenhos são cosméticos. Nenhuma escolha altera dano ou movimento.
+
+Em `src/hero/pattern.ts` a posição anterior à animação serve de molde. Um atributo de um byte seleciona as partes tingidas da jaqueta e do capuz, deixando o rosto, a faixa e os acessórios intactos. A estampa acompanha os ossos, preserva um campo liso atrás do emblema e mantém os quatro grupos de desenho. A seleção muda um parâmetro do material. O teste `node tools/qa-wardrobe.mjs` verifica a combinação, o bloqueio de uma amostra, os recordes necessários para equipar Aurora e a persistência depois de recarregar.
+
+Na carona, o movimento relativo determina a passada. A velocidade do apoio determina a pressão do vento e a transferência lateral do peso. A figura flexiona os joelhos e afasta os pés em repouso. A cinemática inversa mantém os pés plantados, inclusive nas curvas.

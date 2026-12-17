@@ -18,6 +18,7 @@ import { Opponents } from './render/opponents.ts'
 import { Graphics } from './render/index.ts'
 import { DistantStorm } from './render/storm.ts'
 import { Presentation } from './render/pose.ts'
+import { equipped, patterns, patternProgress, type Pattern } from './wardrobe.ts'
 
 const step = 1/120
 export interface Notice {
@@ -68,6 +69,8 @@ export class Game {
   private lastMode = this.player.mode
   private lastLand = 0
   private readonly stopWatching: () => void
+  private unlocked=new Set<Pattern>()
+  private earned=''
   private turn = 0
   private moveInput: MotionInput = { ...blank, move:new Vector3(),look:new Vector3() }
   private battleInput: BattleInput = {
@@ -78,6 +81,8 @@ export class Game {
     this.stopWatching=watchProgress(save)
     this.activities = new Activities(this.city,this.world,save)
     this.hero.setPalette(save.settings.palette)
+    this.hero.setPattern(equipped(this))
+    for (const {id} of patterns) if(patternProgress(id,this).open) this.unlocked.add(id)
     this.world.dynamic = this.traffic.colliders
     graphics.scene.add(this.city.root,this.life.root,this.traffic.root,this.hero.root,this.ghost.root,this.opponents.root,this.markers.root,this.effects.root)
     this.camera.snap(this.player.pos)
@@ -94,6 +99,11 @@ export class Game {
   }
   message(title: string, text = '', tone: Notice['tone'] = 'gold', duration = 2.6) {
     Object.assign(this.notice,{title,text,tone,expires:this.realTime+duration})
+  }
+  private checkReward(id: Pattern) {
+    if(this.unlocked.has(id)||!patternProgress(id,this).open) return
+    this.unlocked.add(id)
+    this.earned=patterns.find(p=>p.id===id)!.name
   }
   get location() {
     const {x,z} = this.player.pos
@@ -250,6 +260,7 @@ export class Game {
         if (!last || time < last) this.save.records[id] = time
         if (!this.save.arenas.includes(id)) this.save.arenas.push(id)
         writeSave(this.save)
+        this.checkReward('guarda')
         this.message('Arena concluída', e.arena!.mark.name+'   /   '+timeString(time),'gold',4.1)
         break
       }
@@ -318,6 +329,7 @@ export class Game {
         this.rumble(130,.18,.56)
         this.lastPickup = this.time
         const n = this.save.cells.length
+        this.checkReward('mosaico')
         this.message(n===a.cells.length ? 'Rede completa' : 'Célula coletada',n+' de '+a.cells.length+' em Porto Âmbar', 'gold',2.18)
       } else if(e.type==='gate') {
         this.effects.award(e.gate.pos)
@@ -327,6 +339,7 @@ export class Game {
         b.disabled = false
         this.effects.award(p.pos,true)
         this.audio.award(true)
+        this.checkReward('aurora')
         let result=timeString(e.elapsed)+(e.personalBest?'   /   Recorde pessoal':'')
         if(this.save.settings.ghost && this.ghost.delta!==null) result+='   /   '+splitString(this.ghost.delta)
         this.message(e.elapsed <= e.route.gold ? 'Tempo de ouro' : 'Prova concluída',result,'gold',5)
@@ -343,6 +356,11 @@ export class Game {
   frame(dt: number) {
     this.realTime+=dt
     const { input:c, player:p, battle:b, camera, activities:a } = this
+    if(this.earned && !a.running && !b.active && this.notice.expires<=this.realTime) {
+      this.message('Estampa liberada',this.earned+'   /   Veja em Personagem','blue',4)
+      this.audio.award()
+      this.earned=''
+    }
     if (c.press('stats')) {
       this.save.settings.fps = !this.save.settings.fps
       writeSave(this.save)

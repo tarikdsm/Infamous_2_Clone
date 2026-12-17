@@ -5,6 +5,7 @@ import { icon, titleMark, type Icon } from './art.ts'
 import { topics, key, commandTable } from './bindings.ts'
 import { optionLine, options, settingsTabs } from './options.ts'
 import { suits } from './studio.ts'
+import { patterns, patternProgress } from '../wardrobe.ts'
 
 export type Screen = 'home'|'pause'|'map'|'options'|'gear'|'guide'|'play'|'photo'
 
@@ -42,14 +43,20 @@ export function pause(g: Game) {
     ${list(rows)}
   </div>`
 }
-export function gear() {
+export function gear(g: Game, page: number) {
+  const choices=page ? patterns.map(({id,name},i)=>{
+    const locked=!patternProgress(id,g).open
+    return `<button class="row suit ${locked?'locked':''}" data-row="${i}" aria-disabled="${locked}">
+      <span class="swatch ${id}"></span>${name} ${icon(locked?'locked':'check')}</button>`
+  }).join('') : suits.map(({name,color},i)=>`<button class="row suit" data-row="${i}">
+       <span style="--dye:${color}"></span>${name} ${icon('check')}</button>`).join('')
   return `<div class="wardrobe panel">
     <div class="eyebrow">Personagem</div>
     <h2>Íris</h2>
     <p class="role">Mensageira de Porto Âmbar</p>
-    <h3>Cor do traje</h3>
-    ${suits.map(({name,color},i)=>`<button class="row suit" data-row="${i}">
-       <span style="--dye:${color}"></span>${name} ${icon('check')}</button>`).join('')}
+    ${tabs(['Cor do traje','Estampa'],page)}
+    ${choices}
+    <p id="tailor" aria-live="polite"></p>
    </div>
    <div class="turntable" data-studio>
      <button data-action="rotateLeft" aria-label="Girar para a esquerda">${icon('back')}</button>
@@ -133,7 +140,7 @@ export function footer(screen: Screen,page: number,d: Device) {
       key(d,'focusZoom')+' Zoom</span><span>'+key(d,'tools')+' Ajustes</span>'+
       button('restorePhoto',key(d,'select')+' Restaurar')+button('cleanPhoto',key(d,'drop')+' Ocultar')+
       button('savePhoto',key(d,'accept')+' Salvar'); break
-    case 'gear': hints='<span>'+key(d,'rotate')+' Girar</span>'+button('zoom',key(d,'zoom')+' Zoom')+'<span>'+key(d,'accept')+' Vestir</span>'; break
+    case 'gear': hints=switchTab+'<span>'+key(d,'rotate')+' Girar</span>'+button('zoom',key(d,'zoom')+' Zoom')+'<span>'+key(d,'accept')+' Vestir</span>'; break
     case 'options': hints=switchTab+'<span>'+key(d,'adjust')+' Ajustar</span>'+button('restore',key(d,'select')+' Restaurar'); break
     case 'map': hints=switchTab+(page?'':button('pin',key(d,'select')+' Marcar'))+'<span>'+key(d,'accept')+(page?' Iniciar prova':' Viajar')+'</span>';break
     case 'guide': hints='<span>'+key(d,'adjust')+' Abas</span>';break

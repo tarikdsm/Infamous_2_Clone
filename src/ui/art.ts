@@ -51,6 +51,7 @@ const paths = {
   camera: '<path d="M2 7H7L9 4H15L17 7H22V20H2Z"/><circle cx="12" cy="13" r="4.4"/><path d="M19 10h.2"/>',
   sun: '<circle cx="12" cy="12" r="5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/>',
   check: '<path d="M3 12l6 6L21 5" stroke-width="3"/>',
+  locked: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
   zoom: '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/>',
   home: '<path d="M3 11 12 3l9 8M5 10v11h5v-7h4v7h5V10"/>',
   dash: '<path d="m5 6 6 6-6 6m7-12 6 6-6 6" stroke-width="2.6"/>',

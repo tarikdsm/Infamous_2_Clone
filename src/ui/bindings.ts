@@ -9,7 +9,7 @@ const names = {
   shoulder: ['G','→','→'], trial: ['T','↑','↑'], reset: ['V','↓','↓'],
   pause: ['Esc','Options','Menu'], map: ['M','Create','View'], help: ['K','←','←'],
   back: ['Esc','○','B'], accept: ['Enter','✕','A'], list: ['↑ ↓','L','L'],
-  adjust: ['← →','← →','← →'], rotate: ['A D','R','R'], zoom: ['Q','□','X'],
+  adjust: ['← →','← →','← →'], rotate: ['A D','R','R'], zoom: ['F','□','X'],
   select: ['F','□','X'], hud:['H','PS','Guia'], stats:['F3','—','—'],
   photo:['F2','Pausa','Pausa'], focusZoom:['Roda','L2 R2','LT RT'],
   framing:['Arrastar','R','R'], tools:['↑ ↓ ← →','Direcional','Direcional'],

@@ -5,6 +5,7 @@ import {
 import type { Graphics } from '../render/index.ts'
 import { createHero } from '../hero/index.ts'
 import type { Palette } from '../contracts.ts'
+import type { Pattern } from '../wardrobe.ts'
 
 const still = new Vector3()
 export const suits = [
@@ -71,8 +72,9 @@ export class Studio {
     }
     s.add(floor,softbox,ambient,sun,rim,fill,this.hero.root)
   }
-  wear(palette: Palette) {
+  wear(palette: Palette, pattern: Pattern) {
     if (palette!==this.selected) this.hero.setPalette(palette)
+    this.hero.setPattern(pattern)
     this.selected=palette
   }
   prepare() {

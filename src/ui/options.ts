@@ -3,7 +3,7 @@ import { icon } from './art.ts'
 
 export const qualityNames = { auto:'Automática',low:'Baixa',medium:'Média',high:'Alta',ultra:'Ultra' }
 const weather = { sunset:'Entardecer', storm:'Tempestade', night:'Noite' }
-type Field = Exclude<keyof Settings,'palette'>
+type Field = Exclude<keyof Settings,'palette'|'pattern'>
 interface Choice {
   name: string
   field: Field

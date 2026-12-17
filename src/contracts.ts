@@ -118,6 +118,7 @@ export interface Hero {
   sockets: Record<Socket, Object3D>
   update(dt: number, pose: HeroPose): void
   setPalette(id: Palette): void
+  setPattern(id: import('./wardrobe.ts').Pattern): void
   dispose(): void
 }
 

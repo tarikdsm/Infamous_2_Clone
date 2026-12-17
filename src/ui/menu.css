@@ -133,12 +133,26 @@ body[data-screen=options] #menu,body[data-screen=guide] #menu {
 body[data-screen=gear] #menu { background:linear-gradient(90deg,#061721f7 0%,#041821cd 24%,transparent 57%) }
 .wardrobe { width:23em; z-index:2 }
 .wardrobe h2 { font-size:5.8em }
-.wardrobe p { line-height:1.5; font-weight:500; font-size:1.22em; color:#bbd1d6; margin:.4em 0 2em }
-.wardrobe h3 { font-size:.98em; color:#e8ebdc }
+.wardrobe p { line-height:1.5; font-weight:500; font-size:1.22em; color:#bbd1d6; margin:.32em 0 .46em }
+.wardrobe .tabs { margin-top:.8em; width:min(18em,100%) }
+.wardrobe #tailor { margin-top:.84em; font-size:1.03em; min-height:2.6em; line-height:1.25; max-width:19em }
+.wardrobe #tailor.pending { color:var(--gold) }
 .suit { display:flex; position:relative; width:13.6em; padding:.74em 1.35em .74em 1em; margin:.16em 0; gap:.9em; align-items:center; font:700 1.32em/1 var(--display); text-transform:uppercase; letter-spacing:.055em; isolation:isolate }
 .suit span { width:1.24em; height:1.05em; background:var(--dye); transform:skew(-12deg); border:.09em solid currentColor }
 .suit .ico { margin-left:auto; font-size:.8em; opacity:0 }
 .current.suit .ico { opacity:1 }
+.locked.suit:not(.current) .ico { opacity:.8 }
+.swatch { --dye:#ffffff63 }
+.swatch.faixa { background:linear-gradient(135deg,#ffaf24 34%,#fff5de 34% 41%,#112638 41% 61%,#fff5de 61% 66%,#ffaf24 66%) }
+.swatch.mosaico { background:repeating-radial-gradient(circle at 7% -18%,#16877f 0 .18em,#113044 .18em .35em,#fff .35em .39em) }
+.swatch.guarda { background:linear-gradient(45deg,#ffab35 24%,#102638 24% 40%,#ffab35 40% 48%,#102638 48%) }
+.swatch.aurora { background:linear-gradient(125deg,#381355,#0b355e 35%,#37f9ee 50%,#5815ac 80%) }
+@media(max-height:535px) and (min-aspect-ratio:6/5) {
+  .wardrobe.panel { font-size:clamp(8.5px,2.5vh,13px); max-height:78vh }
+  .wardrobe h2 { font-size:3.4em }
+  .wardrobe .suit { font-size:1.23em; padding:.5em .88em }
+  .wardrobe #tailor { font-size:1.12em; min-height:1.35em }
+}
 .turntable { position:absolute; inset:0 0 0 35%; display:flex; align-items:flex-end; justify-content:center; gap:1em; padding-bottom:3vh; cursor:grab; touch-action:none }
 .turntable:active { cursor:grabbing }
 .turntable button { display:grid; place-items:center; width:2.25em; height:2.25em; background:#0b202bb5; border:1px solid #aacad980; border-radius:50% }

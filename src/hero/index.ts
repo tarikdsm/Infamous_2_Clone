@@ -18,5 +18,5 @@ export function createHero(): Hero {
     skin.dusk.value=state.dusk ?? 0
     pose(dt,state)
   }
-  return { root: rig.root, sockets: rig.sockets, update, setPalette: skin.setPalette, dispose: skin.dispose }
+  return { root: rig.root, sockets: rig.sockets, update, setPalette: skin.setPalette, setPattern: skin.setPattern, dispose: skin.dispose }
 }

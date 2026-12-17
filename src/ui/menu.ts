@@ -4,6 +4,8 @@ import type { Device } from '../input.ts'
 import { timeString } from '../activities.ts'
 import { Hud } from './hud.ts'
 import { Studio, suits } from './studio.ts'
+import { equipped, patterns, patternIndex, patternProgress, type Pattern } from '../wardrobe.ts'
+import type { Palette } from '../contracts.ts'
 import { Photography } from './photo.ts'
 import { icon } from './art.ts'
 import { commandTable } from './bindings.ts'
@@ -17,6 +19,8 @@ export class Menus {
   screen: Screen='home'
   readonly hud: Hud
   private studio?: Studio
+  private color: Palette='ambar'
+  private pattern: Pattern='lisa'
   private photo?: Photography
   private index=0
   private page=0
@@ -132,10 +136,14 @@ export class Menus {
     }
     if(next==='gear') {
       this.studio ??= new Studio(g.graphics)
-      this.studio.zoom=false
-      this.studio.rotation=.48
-      selection=suits.findIndex(s=>s.id===g.save.settings.palette)
-      this.studio.wear(g.save.settings.palette)
+      if(prev!=='gear') {
+        this.studio.zoom=false
+        this.studio.rotation=.48
+        this.color=g.save.settings.palette
+        this.pattern=equipped(g)
+      }
+      selection=page ? patternIndex(this.pattern) : suits.findIndex(s=>s.id===this.color)
+      this.studio.wear(this.color,this.pattern)
       this.studio.frame(0)
     } else if(prev==='gear' || prev==='photo' || (next==='pause' && prev==='options')) {
       this.refreshBackdrop()
@@ -147,7 +155,7 @@ export class Menus {
       case 'map': this.content.innerHTML=map(g,page); break
       case 'guide': this.content.innerHTML=guide(page,this.device); selection=page; break
       case 'options': this.content.innerHTML=settings(g,page); break
-      case 'gear': this.content.innerHTML=gear(); break
+      case 'gear': this.content.innerHTML=gear(g,page); break
       case 'photo': this.photo=new Photography(g,this.content); break
     }
     this.content.scrollTop=0
@@ -174,7 +182,17 @@ export class Menus {
         get('#description').textContent=item.description+auto
         break
       }
-      case 'gear': this.studio!.wear(suits[next].id); break
+      case 'gear': {
+        if(!this.page) this.color=suits[next].id
+        const design=patterns[this.page?next:patternIndex(this.pattern)]
+        const progress=patternProgress(design.id,this.game)
+        if(progress.open) this.pattern=design.id
+        this.studio!.wear(this.color,design.id)
+        const message=get('#tailor')
+        message.textContent=progress.open ? this.page ? design.description : 'Estampa  ·  '+design.name : progress.task
+        message.classList.toggle('pending',!progress.open)
+        break
+      }
       case 'map': this.chart(); break
     }
   }
@@ -233,7 +251,7 @@ export class Menus {
     this.activate(btn.dataset.action)
   }
   private tab(page: number) {
-    const max=this.screen==='map'?2:3
+    const max=this.screen==='map'||this.screen==='gear'?2:3
     this.game.audio.ui()
     this.show(this.screen,0,wrap(page,max))
   }
@@ -253,9 +271,18 @@ export class Menus {
   }
   private commitSuit() {
     const g=this.game
-    const id=suits[this.index].id
-    g.hero.setPalette(id)
-    g.save.settings.palette=id
+    if(this.page) {
+      const {id}=patterns[this.index]
+      if(!patternProgress(id,g).open) {
+        if(!g.save.settings.reduced) get('#tailor').animate([{opacity:.25},{opacity:1}],{duration:300})
+        return
+      }
+      this.pattern=id
+    }
+    g.hero.setPalette(this.color)
+    g.hero.setPattern(this.pattern)
+    g.save.settings.palette=this.color
+    g.save.settings.pattern=this.pattern
     writeSave(g.save)
     this.back()
   }
@@ -334,7 +361,7 @@ export class Menus {
       if(!g.active) g.audio.update(dt,g.currentTrack,g.player,g.camera.right)
       return
     }
-    const hasTabs=this.screen==='map'||this.screen==='options'||this.screen==='guide'
+    const hasTabs=this.screen==='map'||this.screen==='options'||this.screen==='guide'||this.screen==='gear'
     const back=c.press('back') || c.press('pause') || (c.device!=='keys' && c.press('dash'))
       || (this.screen==='map' && c.press('map'))
       || (this.screen==='guide' && c.device==='keys' && c.press('help'))
@@ -351,7 +378,7 @@ export class Menus {
     else if(this.screen==='options' && c.press('melee')) this.activate('restore')
     else if(hasTabs && (c.device==='keys'?c.press('dash'):c.press('drop'))) this.tab(this.page-1)
     else if(hasTabs && c.press('pulse')) this.tab(this.page+1)
-    else if(this.screen==='gear' && (c.device==='keys'?c.press('dash'):c.press('melee'))) this.activate('zoom')
+    else if(this.screen==='gear' && c.press('melee')) this.activate('zoom')
     else {
       const edgeX = +(c.press('east')||c.press('right')||c.press('shoulder')) - +(c.press('west')||c.press('left')||(c.device!=='keys'&&c.press('help')))
       const edgeY = +(c.press('down')||c.press('backward')||c.press('reset')) - +(c.press('up')||c.press('forward')||c.press('trial'))

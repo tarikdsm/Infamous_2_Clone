@@ -5,6 +5,8 @@ import {
 } from 'three'
 import type { Palette } from '../contracts.ts'
 import { surfaceMap } from './material.ts'
+import { patternIndex, type Pattern } from '../wardrobe.ts'
+import { patternShader } from './pattern.ts'
 
 // The sculpt and bind positions use centimetres. The skeleton and all public transforms use metres.
 export type Pt = [number, number, number]
@@ -107,7 +109,7 @@ class Batch {
     this.colors.push(this.color.r, this.color.g, this.color.b)
   }
 
-  geometry(textured: boolean) {
+  geometry(textured: boolean, cloth: boolean) {
     const geo = new BufferGeometry()
     geo.setAttribute('position', new Float32BufferAttribute(this.xyz, 3))
     geo.setIndex(this.triangles)
@@ -138,6 +140,13 @@ class Batch {
     geo.setAttribute('color', this.attribute)
     geo.setAttribute('skinIndex', new Uint16BufferAttribute(this.bones, 4))
     geo.setAttribute('skinWeight', new Float32BufferAttribute(this.weights, 4))
+    if (cloth) {
+      const dyed=new Uint8Array(this.xyz.length/3)
+      for(const {vertex,dye} of this.tints) {
+        if (dye==='jacket'||dye==='fold') dyed[vertex]=1
+      }
+      geo.setAttribute('dyed',new BufferAttribute(dyed,1))
+    }
     this.xyz.length = this.colors.length = this.bones.length = this.weights.length = this.triangles.length = 0
     return geo
   }
@@ -306,8 +315,20 @@ export class Sculpt {
     // Keep the rim on the silhouette, including the hood and gloves. Adding a
     // real light just for Íris would relight all of the city's PBR materials.
     const dusk = { value: 0 }
+    const pattern = { value: 0 }
     for(const material of [materials.cloth,materials.hard,materials.skin]) {
+      material.customProgramCacheKey=()=>material===materials.cloth?'iris-cloth-1':'iris-rim-1'
       material.onBeforeCompile=shader=>{
+        if(material===materials.cloth) {
+          shader.uniforms.uPattern=pattern
+          shader.vertexShader='attribute float dyed; varying vec4 vCloth;\n'+shader.vertexShader.replace(
+            '#include <begin_vertex>', '#include <begin_vertex>\nvCloth=vec4(position,dyed);'
+          )
+          shader.fragmentShader=patternShader+shader.fragmentShader.replace(
+            '#include <emissivemap_fragment>',
+            '#include <emissivemap_fragment>\nprintJacket(diffuseColor.rgb,totalEmissiveRadiance);'
+          )
+        }
         shader.uniforms.uDusk=dusk
         shader.uniforms.uCharge={value:materials.lit.color}
         shader.fragmentShader='uniform float uDusk; uniform vec3 uCharge;\n'+shader.fragmentShader.replace(
@@ -326,7 +347,7 @@ export class Sculpt {
     root.updateMatrixWorld()
     const skeleton = new Skeleton(joints)
     const meshes = (Object.keys(this.batches) as Surface[]).map(surface => {
-      const mesh = new SkinnedMesh(this.batches[surface].geometry(surface==='cloth'||surface==='hard'), materials[surface])
+      const mesh = new SkinnedMesh(this.batches[surface].geometry(surface==='cloth'||surface==='hard',surface==='cloth'), materials[surface])
       mesh.name = 'Íris • ' + surface
       mesh.castShadow = mesh.receiveShadow = surface !== 'lit'
       mesh.boundingSphere = new Sphere(new Vector3(0, 1, 0), 1.7)
@@ -338,6 +359,7 @@ export class Sculpt {
       energy: materials.lit.color,
       dusk,
       setPalette: (id: Palette) => { for (const b of Object.values(this.batches)) b.dye(id) },
+      setPattern: (id: Pattern) => { pattern.value=patternIndex(id) },
       dispose() {
         for (const mesh of meshes) {
           mesh.geometry.dispose()
