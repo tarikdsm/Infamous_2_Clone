@@ -1,0 +1,290 @@
+import {
+  Bone, BufferAttribute, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group,
+  DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshBasicMaterial, MeshStandardMaterial, RepeatWrapping,
+  Skeleton, SkinnedMesh, Sphere, Uint16BufferAttribute, Vector3,
+} from 'three'
+import type { Palette } from '../contracts.ts'
+
+// The sculpt and bind positions use centimetres. The skeleton and all public transforms use metres.
+export type Pt = [number, number, number]
+export type Row = [y: number, radiusX: number, radiusZ: number, z?: number, x?: number]
+export type Dye = 'jacket' | 'fold' | 'trim' | 'scarf' | 'hem'
+type Pigment = number | Dye
+type Surface = 'cloth' | 'hard' | 'lit' | 'skin'
+type Tint = { vertex: number; dye: Dye; amount: number }
+
+const dyes: Record<Palette, Record<Dye, number>> = {
+  ambar: { jacket: 0xffac12, fold: 0xcb590d, trim: 0xffe284, scarf: 0xf04913, hem: 0xa72216 },
+  mare:  { jacket: 0x14ceb4, fold: 0x076e78, trim: 0xafffe1, scarf: 0xff9140, hem: 0xd4350f },
+  brasa: { jacket: 0xf13936, fold: 0x9d1a30, trim: 0xffb993, scarf: 0xff940d, hem: 0xf24605 },
+  nevoa: { jacket: 0xd9edff, fold: 0x7195ba, trim: 0xffffff, scarf: 0x4262d9, hem: 0x372b86 },
+}
+
+// A small seamless, deterministic weave. A few damaged threads break up the regular pattern.
+function fabric() {
+  const size = 256, data = new Uint8Array(size*size*4)
+  let seed = 7819
+  const random = () => ((seed = Math.imul(1664525,seed) + 1013904223 >>> 0) / 4294967296)
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const k = (y*size+x)*4
+    const thread = 22*Math.sin((x+y)*Math.PI*.5) + ((x%16===0 || y%16===0) ? -24 : 0)
+    const value = Math.min(255, Math.floor(205+thread+89*(random()-.5)))
+    data[k] = data[k+1] = data[k+2] = value
+    data[k+3] = 255
+  }
+  for (let i=0;i<390;i++) {
+    const x=Math.floor(random()*size), y=Math.floor(random()*size)
+    const n=1+Math.floor(random()*6), tone = random()>.28 ? .61 : 1.45
+    for (let j=0;j<n;j++) {
+      const k = (((y+(j>>1))%size)*size+(x+j)%size)*4
+      data[k] = data[k+1] = data[k+2] = Math.min(255,data[k]*tone)
+    }
+  }
+  const map = new DataTexture(data,size,size)
+  map.wrapS = map.wrapT = RepeatWrapping
+  map.generateMipmaps = true
+  map.minFilter = LinearMipmapLinearFilter
+  map.magFilter = LinearFilter
+  map.anisotropy = 4
+  map.needsUpdate = true
+  return map
+}
+
+export class Joint extends Bone {
+  readonly bind: Vector3
+  readonly index: number
+
+  constructor(name: string, bones: Joint[], parent: Joint | Group, x: number, y: number, z: number) {
+    super()
+    this.index = bones.length
+    this.name = name
+    this.position.set(x / 100, y / 100, z / 100)
+    this.bind = new Vector3(x, y, z)
+    if (parent instanceof Joint) this.bind.add(parent.bind)
+    parent.add(this)
+    bones.push(this)
+  }
+}
+
+class Batch {
+  readonly xyz: number[] = []
+  readonly colors: number[] = []
+  readonly triangles: number[] = []
+  readonly bones: number[] = []
+  readonly weights: number[] = []
+  readonly tints: Tint[] = []
+  private readonly color = new Color()
+  private attribute?: BufferAttribute
+
+  // Use the most face-on fabric projection per triangle. Split vertices at UV seams only,
+  // keeping the normal from before the split so that the folds still shade continuously.
+  private unwrap(normals: BufferAttribute) {
+    const n = this.xyz.length / 3
+    const copies = new Int32Array(n*3).fill(-1)
+    const outputNormals = Array.from(normals.array)
+    const axes = new Int8Array(n).fill(-1)
+    const uv: number[] = []
+    const a = new Vector3(), b = new Vector3(), c = new Vector3()
+    for (let i=0;i<this.triangles.length;i+=3) {
+      a.fromArray(this.xyz,this.triangles[i]*3)
+      b.fromArray(this.xyz,this.triangles[i+1]*3).sub(a)
+      c.fromArray(this.xyz,this.triangles[i+2]*3).sub(a)
+      b.cross(c)
+      const x = Math.abs(b.x), y = Math.abs(b.y), z = Math.abs(b.z)
+      const axis = x > y && x > z ? 0 : y > z ? 1 : 2
+      for (let j=i;j<i+3;j++) {
+        const v = this.triangles[j]
+        let copy = copies[3*v+axis]
+        if (copy < 0) {
+          copy = axes[v] < 0 ? v : this.xyz.length/3
+          copies[3*v+axis] = copy
+          if (copy !== v) {
+            for (let d=0;d<3;d++) {
+              this.xyz.push(this.xyz[v*3+d])
+              outputNormals.push(normals.array[v*3+d])
+              this.colors.push(this.colors[v*3+d])
+            }
+            for (let d=0;d<4;d++) {
+              this.bones.push(this.bones[v*4+d])
+              this.weights.push(this.weights[v*4+d])
+            }
+          } else axes[v] = axis
+          uv[copy*2] = this.xyz[v*3 + (axis===0 ? 2 : 0)]*3.56
+          uv[copy*2+1] = this.xyz[v*3 + (axis===1 ? 2 : 1)]*3.56
+        }
+        this.triangles[j] = copy
+      }
+    }
+    const count = this.tints.length
+    for (let i=0;i<count;i++) {
+      const {vertex,dye,amount} = this.tints[i]
+      for (let axis=0;axis<3;axis++) {
+        const v = copies[vertex*3+axis]
+        if (v>=n) this.tints.push({vertex:v,dye,amount})
+      }
+    }
+    return { uv, outputNormals }
+  }
+
+  vertex(position: Pt, main: Joint, second: Joint, blend: number, color: Pigment, shade: number) {
+    const index = this.xyz.length / 3
+    this.xyz.push((position[0] + main.bind.x) / 100, (position[1] + main.bind.y) / 100, (position[2] + main.bind.z) / 100)
+    this.bones.push(main.index, second.index, 0, 0)
+    this.weights.push(1 - blend, blend, 0, 0)
+    if (typeof color === 'string') this.tints.push({ vertex: index, dye: color, amount: shade })
+    this.color.set(typeof color === 'string' ? dyes.ambar[color] : color).multiplyScalar(shade)
+    this.colors.push(this.color.r, this.color.g, this.color.b)
+  }
+
+  geometry(textured: boolean) {
+    const geo = new BufferGeometry()
+    geo.setAttribute('position', new Float32BufferAttribute(this.xyz, 3))
+    geo.setIndex(this.triangles)
+    geo.computeVertexNormals()
+    if (textured) {
+      const {uv,outputNormals} = this.unwrap(geo.attributes.normal as BufferAttribute)
+      geo.setAttribute('uv',new Float32BufferAttribute(uv,2))
+      geo.setAttribute('normal',new Float32BufferAttribute(outputNormals,3))
+      geo.setAttribute('position',new Float32BufferAttribute(this.xyz,3))
+      geo.setIndex(this.triangles)
+    }
+    this.attribute = new Float32BufferAttribute(this.colors, 3)
+    geo.setAttribute('color', this.attribute)
+    geo.setAttribute('skinIndex', new Uint16BufferAttribute(this.bones, 4))
+    geo.setAttribute('skinWeight', new Float32BufferAttribute(this.weights, 4))
+    this.xyz.length = this.colors.length = this.bones.length = this.weights.length = this.triangles.length = 0
+    return geo
+  }
+
+  dye(id: Palette) {
+    if (!this.attribute || !this.tints.length) return
+    for (const {vertex, dye, amount} of this.tints) {
+      const c = this.color.set(dyes[id][dye]).multiplyScalar(amount)
+      this.attribute.setXYZ(vertex, c.r, c.g, c.b)
+    }
+    this.attribute.needsUpdate = true
+  }
+}
+
+// All sewn parts, even those moving independently, share a single skeleton and four draw calls.
+export class Sculpt {
+  private readonly batches = { cloth: new Batch(), hard: new Batch(), skin: new Batch(), lit: new Batch() }
+  private batch = this.batches.cloth
+  private main!: Joint
+  private other!: Joint
+  private mix?: (y: number, x: number, z: number) => number
+
+  on(main: Joint, other = main, mix?: (y: number, x: number, z: number) => number) {
+    this.main = main
+    this.other = other
+    this.mix = mix
+    return this
+  }
+
+  mat(surface: Surface) {
+    this.batch = this.batches[surface]
+    return this
+  }
+
+  private point(pos: Pt, color: Pigment, shade = 1) {
+    const weight = this.mix ? Math.max(0, Math.min(1, this.mix(pos[1], pos[0], pos[2]))) : 0
+    this.batch.vertex(pos, this.main, this.other, weight, color, shade)
+  }
+
+  rings(color: Pigment, sides: number, levels: number,
+    sample: (i: number, angle: number, j: number) => Pt, reverse = false,
+    shade?: (i: number, angle: number) => number) {
+    const b = this.batch
+    const first = b.xyz.length / 3
+    for (let i = 0; i < levels; i++) for (let j = 0; j < sides; j++) {
+      const a = j * 2 * Math.PI / sides
+      this.point(sample(i, a, j), color, shade?.(i, a))
+      if (!i) continue
+      const x = first + (i - 1) * sides + j
+      const y = first + (i - 1) * sides + (j + 1) % sides
+      if (reverse) b.triangles.push(x, y, x + sides, x + sides, y, y + sides)
+      else b.triangles.push(x, x + sides, y, x + sides, y + sides, y)
+    }
+  }
+
+  // Rows run bottom to top, angle 0 is the front zip.
+  loft(color: Pigment, rows: Row[], sides = 20,
+    shape?: (p: Pt, angle: number, i: number) => Pt, shades?: number[]) {
+    this.rings(color, sides, rows.length, (i, a) => {
+      const [y, rx, rz, z = 0, x = 0] = rows[i]
+      const p: Pt = [x + Math.sin(a) * rx, y, z - Math.cos(a) * rz]
+      return shape ? shape(p, a, i) : p
+    }, false, shades ? i => shades[i] ?? 1 : undefined)
+  }
+
+  oval(color: Pigment, [x, y, z]: Pt, [rx, ry, rz]: Pt, n = 12, m = 8) {
+    this.rings(color, n, m + 1, (i, a) => {
+      const b = (i / m - .5) * Math.PI
+      return [x + Math.cos(b) * Math.sin(a) * rx, y + Math.sin(b) * ry, z - Math.cos(b) * Math.cos(a) * rz]
+    })
+  }
+
+  // A parallel-transport frame keeps piping smooth through curves in three dimensions.
+  tube(color: Pigment, path: Pt[], radius: number | number[], sides = 6) {
+    const points = path.map(p => new Vector3(...p))
+    const dir = new Vector3(), u = new Vector3(), v = new Vector3()
+    this.rings(color, sides, path.length, (i, a, j) => {
+      if (!j) {
+        dir.subVectors(points[Math.min(i + 1, path.length - 1)], points[Math.max(0, i - 1)]).normalize()
+        if (!i) u.set(0, 1, 0)
+        if (Math.abs(dir.dot(u)) > .995) {
+          if (Math.abs(dir.x) < .9) u.set(1,0,0)
+          else u.set(0,1,0)
+        }
+        v.crossVectors(u, dir).normalize()
+        u.crossVectors(dir, v).normalize()
+      }
+      const r = typeof radius === 'number' ? radius : radius[i]
+      const x = Math.cos(a) * r, y = Math.sin(a) * r
+      return [path[i][0] + x * u.x + y * v.x, path[i][1] + x * u.y + y * v.y, path[i][2] + x * u.z + y * v.z]
+    })
+  }
+
+  // Small convex applied patches, listed in perimeter order.
+  patch(color: Pigment, points: Pt[]) {
+    const b = this.batch, base = b.xyz.length / 3
+    for (const p of points) this.point(p, color)
+    for (let i = 2; i < points.length; i++) b.triangles.push(base, base + i - 1, base + i)
+  }
+
+  finish(root: Group, joints: Joint[]) {
+    const shared = { vertexColors: true, side: DoubleSide }
+    const map = fabric()
+    const materials = {
+      cloth: new MeshStandardMaterial({ ...shared, roughness: .82, map }),
+      hard: new MeshStandardMaterial({ ...shared, roughness: .37, metalness: .47 }),
+      skin: new MeshStandardMaterial({ ...shared, roughness: .57 }),
+      lit: new MeshBasicMaterial(shared),
+    }
+    materials.cloth.color.setScalar(1.17)
+    root.updateMatrixWorld()
+    const skeleton = new Skeleton(joints)
+    const meshes = (Object.keys(this.batches) as Surface[]).map(surface => {
+      const mesh = new SkinnedMesh(this.batches[surface].geometry(surface==='cloth'), materials[surface])
+      mesh.name = 'Íris • ' + surface
+      mesh.castShadow = mesh.receiveShadow = surface !== 'lit'
+      mesh.boundingSphere = new Sphere(new Vector3(0, 1, 0), 1.7)
+      root.add(mesh)
+      mesh.bind(skeleton, root.matrixWorld)
+      return mesh
+    })
+    return {
+      energy: materials.lit.color,
+      setPalette: (id: Palette) => { for (const b of Object.values(this.batches)) b.dye(id) },
+      dispose() {
+        for (const mesh of meshes) {
+          mesh.geometry.dispose()
+          mesh.material.dispose()
+        }
+        skeleton.dispose()
+        map.dispose()
+        root.clear()
+      },
+    }
+  }
+}

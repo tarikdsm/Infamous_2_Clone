@@ -10,25 +10,25 @@ As proporções partem de uma adulta atlética de aproximadamente 1,76 m com bot
 
 Produzir geometria e movimentos autorais. Construir a malha uma vez, em coordenadas locais, por seções elípticas assimétricas e curvas suavizadas com controle de volume. Esculpir as silhuetas do capuz, ombros, cintura, joelhos, panturrilhas, biqueiras e punhos em vistas de frente, perfil e costas. Usar superfícies orgânicas contínuas para a roupa, com mistura de pesos no cotovelo e no joelho. Reservar as peças rígidas para fivelas, solado, condutores e placas. Vincular costuras, bolsos, cabelo, emblema e tiras ao segmento correspondente. Agrupar por material quando isso reduzir chamadas de desenho sem prejudicar a movimentação.
 
-Uma geração síncrona em Three.js facilita a inspeção de proporções no próprio enquadramento de jogo e a edição de paleta. A alternativa de pré-processar em Blender é útil se forem necessárias correções de malha ou de normais impossíveis de inspecionar dessa forma. O contrato externo independe do processo de construção. Não há necessidade de modelos, animações ou texturas de terceiros.
+A geometria, as animações e a textura de tecido de 256 × 256 pixels são autorais e geradas localmente em `src/hero/`. O modelo usa um único esqueleto, com quatro superfícies agrupadas por material. A geração síncrona em Three.js permite a troca de paleta sem buscar arquivos externos.
 
-## Proposta de integração
+## Integração
 
-O ponto de entrada sugerido é `createHero()` de `src/hero/index.ts`. O retorno contém os itens abaixo. Nomes e estados dependem da revisão da integração.
+O ponto de entrada é `createHero()` de `src/hero/index.ts`. O retorno implementa `Hero` de `src/contracts.ts`.
 
 | Membro | Uso |
 | --- | --- |
 | `root` | Grupo Three.js transformado pelo controle. Origem no piso sob a personagem, Y positivo para cima, −Z à frente, escala 1 em metros. |
 | `sockets` | Objetos de referência `leftHand`, `rightHand`, `leftFoot`, `rightFoot`, `chest` e `head`. Mãos no centro das palmas e pés na sola. Lados anatômicos. |
 | `update(dt, pose)` | Aplicar a pose após atualizar posição e rotação do grupo. Tempo em segundos. O controle pode consultar `getWorldPosition()` dos pontos de referência em seguida. |
-| `setPalette(id)` | Alterar tecido, acabamentos e detalhes sem recriar geometria nem reiniciar o movimento. |
+| `setPalette(id)` | Alterar tecido e acabamentos sem recriar geometria nem reiniciar o movimento. Aceita `ambar`, `mare`, `brasa` e `nevoa`. |
 | `dispose()` | Liberar materiais, geometrias e demais recursos próprios ao desmontar a personagem. |
 
 O controle detém a colisão, a trajetória, o contato com piso e paredes, os temporizadores de ações e a aplicação de dano. A animação move a pelve e o esqueleto dentro do grupo. O deslocamento do grupo pertence exclusivamente ao controle.
 
-| Entrada sugerida na pose | Convenção |
+| Entrada na pose | Convenção |
 | --- | --- |
-| `mode` | `ground`, `air`, `glide`, `wire`, `climb`, `mantle` ou `down`. Velocidade vertical separa salto e queda. |
+| `mode` | `ground`, `air`, `glide`, `wire`, `climb`, `pole`, `mantle`, `dash`, `slam` ou `down`. Velocidade vertical separa salto e queda. |
 | `velocity` | Vetor de velocidade em coordenadas de mundo, m/s. Projetar nos eixos locais para corrida, recuo e deslocamento lateral. |
 | `aim` | Direção de mira em coordenadas de mundo, opcional. Com mira ativa, orientar tronco, olhar e braço condutor. |
 | `action` e `progress` | Ação opcional e progresso de 0 a 1 sincronizados pelo jogo. Prever disparo, golpe, aterrissagem, reação e subida da borda. |
@@ -36,7 +36,15 @@ O controle detém a colisão, a trajetória, o contato com piso e paredes, os te
 | `charge` | Fração elétrica de 0 a 1 usada na emissão dos elementos condutores. |
 | `support` | Direção opcional do fio ou normal exterior da parede, em coordenadas de mundo, caso o controlador disponha desse dado. |
 
-Para sincronizar efeitos, definir antes da implementação o instante de contato no golpe e a mão de cada disparo. Durante o impacto, priorizar a precisão da pose em relação à suavização da transição. A origem visual de cada arco vem da mão já animada.
+A palma direita dispara no primeiro quadro de `shoot`. O contato de `punch` e `kick` ocorre em 0,42 da ação, com punhos alternados e pé direito. As duas mãos participam de `drain` e `pulse`. A origem visual de cada arco vem da mão já animada.
+
+## Verificação local
+
+O comando `node --import tsx --test tests/hero.test.ts` verifica dimensões da malha animada, pesos de todos os vértices, posições de contato, transições, regularidade em taxas diferentes de atualização, paletas e descarte. A estatura medida na pose de repouso foi de aproximadamente 1,757 m. A pose de escalada aproxima a parede pela distância fixa definida no controle. As mãos não recebem uma malha de colisão da fachada e podem atravessar pequenos detalhes decorativos.
+
+Com Chrome instalado, `node tools/hero/studio.mjs body face palettes modes run fight turn` rende as folhas de referência em `output/hero/` e encerra o servidor local. O estúdio usa a porta 5192. Para a personalização, uma distância horizontal de 2,98 m, campo vertical de 24°, câmera a 1,58 m e alvo a 1,22 m enquadram da cabeça até o meio das coxas.
+
+O modelo tem 29.834 triângulos em quatro chamadas de desenho. Um mapa de sombras adiciona três chamadas e 28.266 triângulos. Na medição de 10 mil repetições em Chrome sem janela, a atualização isolada ficou entre 6,5 e 7,7 microssegundos por pose de corrida, excluindo renderização, sombras e cena. O piso do estúdio adiciona dois triângulos e uma chamada quando visível.
 
 ## Direção de movimento
 

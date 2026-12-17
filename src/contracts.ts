@@ -42,6 +42,7 @@ export interface CityLayout {
 }
 export interface City extends CityLayout {
   root: Group
+  setWeather(storm: number, night: number): void
   update(time: number, cameraPosition: Vector3, quality: Quality): void
   dispose(): void
 }
@@ -70,6 +71,8 @@ export interface MotionState {
   /** Action phase (0..1), including mantle and dash. */
   progress: number
   wireId: number | null
+  /** Metres descended from the airborne peak, only on the slam contact tick. */
+  slamDrop: number
   /** Cleared at the start of each fixed step. */
   events: MotionEvent[]
   step(input: MotionInput, dt: number): void
@@ -109,5 +112,23 @@ export interface Hero {
   sockets: Record<Socket, Object3D>
   update(dt: number, pose: HeroPose): void
   setPalette(id: Palette): void
+  dispose(): void
+}
+
+export type MachineKind = 'hunter' | 'wasp' | 'warden'
+export type MachineAction = 'idle' | 'windup' | 'attack' | 'stun' | 'destroyed'
+export interface MachinePose {
+  time: number
+  speed: number
+  action: MachineAction
+  progress: number
+  health: number
+  /** Brief normalized hit flash. */
+  hit: number
+}
+export interface Machine {
+  root: Group
+  muzzle: Object3D
+  update(dt: number, pose: MachinePose): void
   dispose(): void
 }

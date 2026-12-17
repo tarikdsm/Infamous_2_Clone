@@ -1,0 +1,219 @@
+import { Vector3 } from 'three'
+import type { Wire } from '../contracts.ts'
+import { Grid } from './grid.ts'
+
+const JUNCTION = 0.08
+// A route gate clears 2.25 m before the pole. Leave room for a walking
+// approach and for a reaction just after passing the node at sprint speed.
+const END_ASSIST = 3.3
+
+function sample(wire: Wire, t: number, out: Vector3) {
+  out.lerpVectors(wire.a, wire.b, t)
+  out.y -= 4 * wire.sag * t * (1 - t)
+  return out
+}
+
+class Track implements Wire {
+  readonly along: Vector3
+  readonly lengthXZ: number
+  readonly ends: [Track[], Track[]] = [[], []]
+
+  constructor(readonly id: number, readonly a: Vector3, readonly b: Vector3, readonly sag: number) {
+    this.along = b.clone().sub(a)
+    this.along.y = 0
+    this.lengthXZ = this.along.length()
+    this.along.normalize()
+  }
+
+  vertical(t: number) {
+    return this.b.y - this.a.y + 4 * this.sag * (2 * t - 1)
+  }
+
+  metric(t: number) {
+    return Math.hypot(this.lengthXZ, this.vertical(t))
+  }
+
+  project(p: Vector3) {
+    const s = (p.x - this.a.x) * this.along.x + (p.z - this.a.z) * this.along.z
+    return Math.max(0, Math.min(1, s / this.lengthXZ))
+  }
+}
+
+function endAt(line: Track, point: Vector3) {
+  return line.a.distanceToSquared(point) < JUNCTION ** 2 ? 0 : 1
+}
+
+/**
+ * Most junctions are authored as shared endpoints. An interior crossing is
+ * connected only if both parabolas also meet vertically. Restricting a
+ * parabola to a subinterval scales its sag by the squared interval length.
+ */
+function splitCrossings(wires: Wire[]) {
+  const cuts = wires.map(() => [0, 1])
+  const point = new Vector3(), other = new Vector3()
+  for (let i = 0; i < wires.length; i++) {
+    const u = wires[i]
+    const ux = u.b.x - u.a.x, uz = u.b.z - u.a.z
+    for (let j = i + 1; j < wires.length; j++) {
+      const w = wires[j]
+      const wx = w.b.x - w.a.x, wz = w.b.z - w.a.z
+      const cross = ux * wz - uz * wx
+      if (Math.abs(cross) < 1e-8) continue
+      const dx = w.a.x - u.a.x, dz = w.a.z - u.a.z
+      const s = (dx * wz - dz * wx) / cross, t = (dx * uz - dz * ux) / cross
+      if (s < 0 || s > 1 || t < 0 || t > 1) continue
+      if (sample(u, s, point).distanceToSquared(sample(w, t, other)) >= JUNCTION ** 2) continue
+      if (s > 0 && s < 1) cuts[i].push(s)
+      if (t > 0 && t < 1) cuts[j].push(t)
+    }
+  }
+  const tracks: Track[] = []
+  for (let i = 0; i < wires.length; i++) {
+    const w = wires[i]
+    const sorted = cuts[i].sort((a, b) => a - b)
+    for (let j = 1; j < sorted.length; j++) {
+      const start = sorted[j - 1], end = sorted[j]
+      const a = sample(w, start, new Vector3()), b = sample(w, end, new Vector3())
+      const track = new Track(w.id, a, b, w.sag * (end - start) ** 2)
+      if (track.lengthXZ > JUNCTION) tracks.push(track)
+    }
+  }
+  return tracks
+}
+
+export class WireNetwork extends Grid<Track> {
+  constructor(wires: Wire[]) {
+    super()
+    const tracks = splitCrossings(wires)
+    for (const line of tracks) {
+      const { a, b } = line
+      this.add(line, Math.min(a.x, b.x), Math.min(a.z, b.z), Math.max(a.x, b.x), Math.max(a.z, b.z))
+    }
+    for (const line of tracks) {
+      for (const p of [line.a, line.b]) {
+        const links = line.ends[endAt(line, p)]
+        for (const next of this.query(p.x, p.z, JUNCTION)) {
+          if (next !== line && Math.min(p.distanceToSquared(next.a), p.distanceToSquared(next.b)) < JUNCTION ** 2) {
+            links.push(next)
+          }
+        }
+      }
+    }
+  }
+}
+
+function chooseExit(line: Track, end: number, input: Vector3, threshold: number) {
+  const point = end ? line.b : line.a
+  let result: Track | null = null
+  for (const next of line.ends[end]) {
+    const sign = endAt(next, point) ? -1 : 1
+    const dot = next.along.dot(input) * sign
+    if (dot > threshold) {
+      threshold = dot
+      result = next
+    }
+  }
+  return result
+}
+
+/** Parametric position and signed speed on the wire network. */
+export class Ride {
+  readonly target = new Vector3()
+  readonly tangent = new Vector3()
+  private readonly scratch = new Vector3()
+  private track: Track | null = null
+  private t = 0
+  private speed = 0
+  private sign = 1
+  atExit = false
+
+  constructor(private readonly network: WireNetwork) {}
+
+  get id() { return this.track?.id ?? null }
+  get velocity() { return Math.abs(this.speed) }
+
+  stop() {
+    this.speed = 0
+  }
+
+  reset() {
+    this.track = null
+    this.speed = 0
+    this.atExit = false
+  }
+
+  private updatePose(track: Track) {
+    sample(track, this.t, this.target)
+    if (this.speed !== 0) this.sign = Math.sign(this.speed)
+    this.tangent.copy(track.along).multiplyScalar(track.lengthXZ)
+    this.tangent.y = track.vertical(this.t)
+    this.tangent.normalize().multiplyScalar(this.sign)
+  }
+
+  catch(p: Vector3, velocity: Vector3, move: Vector3, grounded: boolean) {
+    let best = Infinity
+    const reach = grounded ? 0.62 : 0.58
+    for (const line of this.network.query(p.x, p.z, reach)) {
+      const t = line.project(p)
+      const dot = line.along.dot(move)
+      // Running off a roof must aim onto a cable. Passing below a line, or
+      // running back onto the roof, should never pull the player backwards.
+      if (grounded && (Math.abs(dot) < 0.08 || (dot > 0 ? t : 1 - t) * line.lengthXZ > 0.5)) continue
+      const q = sample(line, t, this.scratch)
+      // Allow lateral thumbstick drift without grabbing the player further
+      // back on the roof. Along the approach the trigger stays one foot away.
+      if (grounded && (q.x - p.x) * move.x + (q.z - p.z) * move.z > 0.32 * move.length()) continue
+      if (p.y - q.y < -0.19 || p.y - q.y > 0.21) continue
+      const d2 = (p.x - q.x) ** 2 + (p.z - q.z) ** 2
+      if (d2 > reach * reach) continue
+      const score = d2 + (p.y - q.y) ** 2 - 0.05 * (t === 1 ? -dot : t === 0 ? dot : Math.abs(dot))
+      if (score >= best) continue
+      best = score
+      this.track = line
+      this.t = t
+      this.sign = Math.sign(dot) || (t === 1 ? -1 : 1)
+      this.speed = line.along.dot(velocity)
+    }
+    if (!this.track) return false
+    this.updatePose(this.track)
+    return true
+  }
+
+  advance(move: Vector3, sprint: boolean, dt: number) {
+    let line = this.track!
+    const strength = move.length()
+    const along = line.along.dot(move)
+    const nearEnd = this.t > 0.5 ? 1 : 0
+    let intent = Math.abs(along) > 0.28 * strength ? Math.sign(along) : 0
+    // A perpendicular command just before a junction carries the player to
+    // the node. A deliberate reversal on the current span always wins ties.
+    const turn = Math.abs(this.t - nearEnd) * line.lengthXZ < END_ASSIST && strength > 0 &&
+      chooseExit(line, nearEnd, move, Math.max(0.45 * strength, Math.abs(along) + 0.03 * strength))
+    if (turn) intent = nearEnd ? 1 : -1
+    const goal = intent * strength * (sprint ? 17.5 : 8)
+    const returning = turn && goal * this.speed < 0
+    const rate = (returning ? 220 : goal && goal * this.speed >= 0 ? 60 : 86) * dt
+    this.speed += Math.max(-rate, Math.min(rate, goal - this.speed))
+    this.atExit = false
+    const distance = this.speed * dt
+    const mid = this.t + distance / (2 * line.metric(this.t))
+    this.t += distance / line.metric(mid)
+    if (this.t > 1 || this.t < 0) {
+      const end = this.t > 1 ? 1 : 0
+      const overshoot = Math.abs(this.t - end) * line.metric(end)
+      this.t = end
+      const next = chooseExit(line, end, move, 0.28 * strength)
+      if (next) {
+        const start = endAt(next, end ? line.b : line.a)
+        const sign = start ? -1 : 1
+        this.speed = sign * Math.abs(this.speed)
+        this.t = start + sign * Math.min(1, overshoot / next.metric(start))
+        this.track = line = next
+      } else {
+        this.atExit = !!intent
+        if (!this.atExit) this.speed = 0
+      }
+    }
+    this.updatePose(line)
+  }
+}

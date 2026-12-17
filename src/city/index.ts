@@ -1,0 +1,99 @@
+import { Group, Mesh, Vector2 } from 'three'
+import type { City, Quality } from '../contracts.ts'
+import { ocean, skyline } from './bay.ts'
+import { architecture } from './buildings.ts'
+import { dress } from './fixtures.ts'
+import { Batch, Tile, type Layers } from './geometry.ts'
+import { blockGrid, planCity, sectorCenter, streetGrid } from './layout.ts'
+import { cityDepth, cityMaterial } from './materials.ts'
+import { blockSurface, drawPole, drawWire, junction } from './network.ts'
+import { cliffs, fishingVillage } from './terrain.ts'
+
+export { createCityLayout } from './layout.ts'
+
+const detailRange: Record<Quality, number> = { low: 21, medium: 38, high: 50, ultra: 83 }
+const furnishingRange: Record<Quality, number> = { low: 60, medium: 81, high: 113, ultra: 170 }
+
+export function createCity(): City {
+  const plan = planCity()
+  const { layout, buildings, fixtures } = plan
+  const root = new Group()
+  root.name = 'Porto Âmbar'
+  const weather = { value: new Vector2(0,0) }
+  const water = ocean(layout.waterY,weather)
+  const distant = [...skyline(weather),...cliffs(weather),...fishingVillage(weather)]
+  root.add(water,...distant)
+  const material = cityMaterial(plan,water.material.uniforms.tick,weather)
+  const depth = cityDepth(water.material.uniforms.tick)
+  const statics: Mesh[] = []
+  function mount(batch: Batch, name: string, shadow = false) {
+    const geometry = batch.finish()
+    if (!geometry) return null
+    const mesh = new Mesh(geometry, material)
+    mesh.name = name
+    mesh.castShadow = shadow
+    mesh.customDepthMaterial = depth
+    mesh.receiveShadow = true
+    mesh.updateMatrix()
+    mesh.matrixAutoUpdate = false
+    statics.push(mesh)
+    root.add(mesh)
+    return mesh
+  }
+  const foundation = new Batch()
+  foundation.box(0,-3.58,0,336,7,336,0x847d72,Tile.Slab,60,1)
+  for (const sign of [-1,1]) {
+    foundation.floor(0,0,166.2*sign,336,3.6,0xab9c89,Tile.Slab,58,1)
+    foundation.floor(166.2*sign,0,0,3.6,328.8,0xab9c89,Tile.Slab,1,58)
+  }
+  mount(foundation,'Cais')
+  const sectors: { x: number; z: number; nearby: Mesh | null; detail: Mesh | null }[] = []
+
+  // Flush each region to GPU-ready typed buffers before building the next.
+  for (const x of blockGrid) for (const z of blockGrid) {
+    const layers: Layers = { solid: new Batch(), nearby: new Batch(), detail: new Batch() }
+    const inRegion = (px: number, pz: number) => sectorCenter(px) === x && sectorCenter(pz) === z
+    blockSurface(layers,x,z)
+    for (const a of streetGrid) for (const b of streetGrid)
+      if (inRegion(a,b)) junction(layers,a,b)
+    for (const b of buildings) if (inRegion(b.x,b.z)) architecture(layers,b)
+    for (const f of fixtures) if (inRegion(f.x,f.z)) dress(layers,f)
+    for (const p of layout.poles) if (inRegion(p.base.x,p.base.z)) drawPole(layers,p)
+    for (const w of layout.wires) if (inRegion(w.a.x,w.a.z)) drawWire(layers,w)
+    const region = x + ' ' + z
+    mount(layers.solid, 'Estruturas ' + region,true)
+    sectors.push({x,z, nearby: mount(layers.nearby, 'Rua ' + region),
+      detail: mount(layers.detail, 'Detalhes ' + region)})
+  }
+  return {
+    ...layout,
+    root,
+    setWeather(storm, night) {
+      const wet = Math.max(0,storm), dark = Math.max(0,night)
+      weather.value.set(wet,dark).divideScalar(Math.max(1,wet+dark))
+    },
+    update(time, eye, quality) {
+      water.material.uniforms.tick.value = time
+      for (const {x,z,nearby,detail} of sectors) {
+        const dx = Math.max(0, Math.abs(eye.x - x) - 20)
+        const dz = Math.max(0, Math.abs(eye.z - z) - 20)
+        const dist2 = dx * dx + dz * dz
+        if (nearby) {
+          nearby.visible = dist2 < (furnishingRange[quality] + (nearby.visible ? 6 : 0)) ** 2
+          nearby.castShadow = (quality === 'high' || quality === 'ultra') && dist2 < 50 * 50
+        }
+        if (detail) detail.visible = dist2 < (detailRange[quality] + (detail.visible ? 6 : 0)) ** 2
+      }
+    },
+    dispose() {
+      for (const mesh of statics) mesh.geometry.dispose()
+      water.geometry.dispose()
+      water.material.dispose()
+      for (const mesh of distant) mesh.geometry.dispose()
+      for (const shared of new Set(distant.map(mesh => mesh.material))) shared.dispose()
+      material.dispose()
+      depth.dispose()
+      root.clear()
+    }
+  }
+}

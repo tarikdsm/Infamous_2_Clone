@@ -1,92 +1,94 @@
 # Porto Âmbar
 
-## Proposta de integração
+Porto Âmbar é a ilha jogável de LINHA VIVA. A primeira vista parte da Gráfica Estrela, sobre a faixa amarela que leva à rede. Em frente ficam o Largo do Mercado e a Torre do Relógio. A Avenida da Maré conduz ao cais, com a serra e o estaleiro ao fundo.
 
-Esta primeira versão descreve o plano do ambiente de LINHA VIVA. As coordenadas e os orçamentos são propostas para revisão. As medições virão com a cena em execução.
+## Integração
 
-### Primeiros segundos
+O módulo [src/city/index.ts](../src/city/index.ts) expõe duas entradas.
 
-O jogador começa na cobertura de uma antiga gráfica. À frente há uma faixa de tinta gasta no piso que termina no primeiro cabo. O vão aberto no parapeito, a travessa turquesa e os isoladores claros indicam por onde sair. À direita, a avenida desce visualmente até o porto. À esquerda, um largo com árvores baixas abre a perspectiva sobre o mercado e a torre do relógio. Guindastes enquadram a entrada da baía. A linha do horizonte permanece visível acima dos telhados.
+- `createCityLayout()` cria dados de jogo determinísticos sem depender do navegador. A planta serve à física, aos testes, ao radar e às atividades.
+- `createCity()` usa a mesma planta e prepara os materiais e as malhas no navegador. O jogo adiciona `city.root` à cena, chama `city.update(time, cameraPosition, quality)` com tempo em segundos e posição global da câmera e usa `city.dispose()` ao descartar o ambiente.
 
-| Referência | Posição proposta em metros | Condição para jogar |
+A atmosfera fica a cargo do renderizador do jogo. `city.setWeather(storm, night)` recebe pesos contínuos entre 0 e 1. O restante representa o entardecer. Por padrão ambos são zero. Os pesos controlam o brilho nas janelas, fachadas, faróis, postes, poças, guindastes, reflexos na baía e mata distante. A cidade compartilha os pesos entre os materiais, sem reconstruir a cena ao trocar de tempo.
+
+### Escala e circulação
+
+- Uma unidade corresponde a um metro. +Y aponta para cima e −Z para o norte. As posições de apoio usam o centro dos pés.
+- A ilha mede 336 × 336 m, de −168 a 168 em X e Z. As 64 quadras são separadas por ruas a cada 40 m. O chão físico em Y = 0 acaba no cais. A baía em Y = −2,6 permite a queda e o resgate pela lógica do jogo.
+- A planta reúne 691 caixas de colisão alinhadas aos eixos, entre elas a base da ilha e 93 volumes de edifícios e recuos. Os demais 597 volumes representam mobiliário, instalações, árvores e veículos. As fachadas e caixas de cobertura usam o mesmo descritor dos sólidos. Ornamentos pequenos, toldos, calhas, vidros e copas são elementos visuais. Os troncos têm colisão.
+- Os 64 postes têm identificadores distintos dos sólidos. A altura do poste aponta para a conexão da rede. A estrutura termina 15 cm abaixo da conexão, com isoladores e travessas laterais.
+- A rede inclui 112 vãos da malha principal e 8 ramais de telhado. Cada trecho tem extremidades globais A e B, identificador estável e flecha positiva em metros. X e Z interpolam linearmente. Para um parâmetro t de 0 a 1 a altura dos pés é dada pela expressão abaixo.
+
+```
+y(t) = (1 − t) Ay + t By − 4 flecha t (1 − t)
+```
+
+As linhas centrais usam dezesseis subdivisões por vão de 40 m. Cada ramal curto usa quatro. O condutor ciano acompanha a superfície do cabo e recebe filtragem com a distância para reduzir cintilação. A fiação fina escura nas laterais é decorativa.
+
+### Marcos de viagem
+
+| Local | X | Y | Z | Uso |
+| --- | --- | --- | --- | --- |
+| Gráfica Estrela | −8 | 10 | 54 | Início e ramal direto |
+| Largo do Mercado | −20 | 0 | 20 | Arena central |
+| Pátio das Docas | 100 | 0 | −100 | Arena entre contêineres |
+| Praça da Usina | 60 | 0 | 100 | Arena industrial |
+| Torre do Relógio | −24 | 29 | −20 | Vista sobre o centro |
+| Mirante Aurora | −100 | 62 | −60 | Partida do Voo do Farol |
+| Farol de Âmbar | −60 | 21 | −140 | Subida final sobre a baía |
+| Jardim das Palmeiras | −100 | 0 | 100 | Parque |
+| Estaleiro Leste | 140 | 0 | −60 | Docas |
+| Avenida da Maré | 0 | 0 | −80 | Eixo norte e sul |
+
+O primeiro ramal começa em X −8, Y 10,08 e Z 48, pouco acima da borda da laje. O primeiro poste fica em X −5,5, Y 10 e Z 45,5. Manter a direção para a frente leva ao poste seguinte em Z 5,5. A subida ao contrário também tem passagem livre. As três arenas reservam um quadrado central livre de 19 × 19 m.
+
+## Construção visual
+
+| Módulo em `src/city` | Responsabilidade |
+| --- | --- |
+| `layout.ts` | Planta, sementes, rede, sólidos e marcos |
+| `geometry.ts` | Geração de malhas indexadas por setor com posição, normal, cor de vértice e coordenadas de textura |
+| `buildings.ts` | Fachadas, lojas, torre, farol, terraços e sinalização de cobertura |
+| `fixtures.ts` | 82 veículos, 140 árvores, bancos, lixeiras, luminárias, semáforos, reservatórios e instalações de cobertura |
+| `network.ts` | Postes, conectores, fios, cruzamentos, asfalto, calçadas e largos |
+| `atlas.ts` | Folha de 2.048 × 2.048 pixels em 64 células com margem para filtragem, criada com Canvas 2D |
+| `materials.ts` | Pigmentos, sujeira, vidro, poças, vento, sombras recortadas, oclusão de contato e luz de rua |
+| `bay.ts` e `terrain.ts` | Ondulação, brilho direcional, cargueiros, guindastes, serra em duas camadas e cidade na margem distante |
+| `index.ts` | Montagem, seleção de detalhe por câmera, clima e descarte |
+
+Cada quadra compõe três grupos de superfícies. As formas principais permanecem visíveis a todas as distâncias. A mobília adicional e o acabamento miúdo entram em faixas sucessivas. A margem de saída de 6 m evita alternância rápida de detalhe. A física continua idêntica nas quatro opções de qualidade.
+
+| Qualidade | Acabamento próximo | Mobília e adornos |
 | --- | --- | --- |
-| Pés no início | (−8, 10, 54) | Olhar para −Z, manter seis metros livres atrás para a câmera |
-| Gráfica | X de −31 a −6,5 e Z de 48 a 72 | Piso a 10 m, faixa inicial sem caixas ou platibanda |
-| Saída da cobertura | (−8, 10, 48) | Início de um ramal curto, alcançável a pé |
-| Primeiro poste | (−5,5, 10, 45,5) | Bifurcação contínua para o largo e a via transversal |
-| Próximo poste ao norte | (−5,5, 10, 5,5) | Cabo de 40 m, flecha de cerca de 1 m no meio do vão |
-| Largo do Mercado | (−20, 0, 20) | Arena térrea com faixa central livre de 20 × 20 m |
-| Avenida da Maré | X = 0 | Corredor de visão no sentido norte e sul |
-| Entrada da baía | Z próximo de −160 | Vista livre para o mar e o terminal distante |
+| Baixa | 21 m | 60 m |
+| Média | 38 m | 81 m |
+| Alta | 50 m | 113 m |
+| Ultra | 83 m | 170 m |
 
-Validar a curva do ramal inicial com quem implementa a locomoção. Se a troca de direção no primeiro poste tirar o controle da pessoa, convém antecipar o alinhamento da saída com o eixo do cabo.
+A distância se mede até a borda do setor. Os níveis alto e ultra também projetam sombras dos adornos mais próximos. O mapa de iluminação das calçadas e o mapa de contato usam 1.024 × 1.024 pixels cada. Luz de postes e reflexos de veículos usam manchas calculadas na geração sobre as posições reais. As ruas e o mar usam reflexos aproximados. O relevo, os prédios do outro lado da baía e os navios constituem a paisagem externa, fora da área jogável.
 
-### Dados compartilhados
+## Verificação
 
-- Uma única geração determinística entrega o grupo visual, o conjunto de volumes, os trilhos e os pontos de interesse. A semente fixa torna falhas reproduzíveis. Posição global em metros, +Y para cima, origem no nível da avenida, −Z para o norte. Todas as alturas de apoio descrevem o ponto dos pés.
-- O integrador controla câmera, neblina, sol, céu, sombras globais, exposição e tempo. O ambiente recebe o tempo de jogo e a posição da câmera para animar água e filtrar detalhes. Ao descartar o mapa, libera apenas os recursos próprios.
-- Volumes sólidos são caixas alinhadas aos eixos com identificador estável, limites mínimos e máximos e categoria. Paredes externas de edifícios suportam escalada. A mesma caixa serve para movimento, testes de câmera, oclusão de disparos e desenho do minimapa. A superfície de apoio coincide com a face superior.
-- Terreno plano em Y = 0 em toda a área jogável. Espelhos de água fora do limite seco ficam abaixo de −2 m. Se o movimento pressupõe chão infinito, o limite precisa ser uma faixa seca com contenção física antes da água. Se o jogo permite cair no mar, o integrador precisa receber o retângulo da terra e a altura de resgate. Evitar chão invisível sobre a baía.
-- Evitar colisores individuais para reboco, janelas, venezianas, cabos visuais e pisos. Recuos e caixas d’água grandes podem usar outro volume se houver espaço para pousar e para contornar. Em paredes escaláveis, limitar a profundidade de adornos a cerca de 15 cm, com faixas verticais contínuas. Não esconder a borda física da laje atrás de grades sem colisão.
-- Veículos, contêineres e bancas que afetem combate precisam de volume próprio. Objetos mais estreitos que um personagem ficam fora dos corredores centrais de luta e da aproximação de escalada. No topo de um poste, o eixo dos pés deve permanecer livre.
-- Os pontos de interesse incluem nome curto para interface, posição e raio. Pontos de combate e de reaparecimento são coordenadas seguras, verificadas contra a superfície e volumes acima. O movimento pode indexar os dados por célula sem percorrer a cena gráfica.
+Em 17 de dezembro de 2026, `npm run check` e `npm test` passaram na revisão da cidade. Para repetir apenas os testes locais, use o comando abaixo após instalar as dependências do projeto.
 
-### Rede de travessia
+```sh
+npx tsx --test tests/city*.test.ts
+```
 
-Cada trecho contém identificador, duas extremidades globais A e B e flecha positiva em metros. O parâmetro t vai de 0 a 1. X e Z usam interpolação linear. A altura segue a expressão abaixo.
+Os oito testes da cidade cobrem a estabilidade da geração, a integridade dos volumes e identificadores, o acesso aos marcos, os centros das arenas, a conectividade da rede, a altura livre em cada curva, a geometria correspondente aos sólidos, o cais e a descida do Mirante Aurora. Testes de movimento e atividades também percorrem a rede em ambos os sentidos e verificam as provas com a planta real.
 
-    y(t) = (1 − t) Ay + t By − 4 flecha t (1 − t)
+### Medições locais
 
-A tangente vem da derivada dessa mesma curva. Um segmento visual com amostras a cada 2,5 m acompanha o contato dos pés. O cabo principal escuro deve continuar distinguível contra o céu e receber marcas claras nos conectores. Somente o trajeto utilizável recebe isoladores com tinta ciano e faixas de advertência. Cablagem decorativa fica rente às fachadas.
+A prévia isolada usou Chrome sem janela com WebGL 2 via ANGLE e Direct3D 11 em uma NVIDIA GeForce RTX 3070 Laptop. Incluiu o céu, a neblina e o pós-processamento do jogo, resolução de 1.920 × 1.080, qualidade alta, sombras PCF de 2.048 pixels e câmera fixa da gráfica. Não incluiu protagonista, pedestres, inimigos, interface nem simulação de combate. Cada cenário descartou 45 quadros iniciais e registrou 180 intervalos de `requestAnimationFrame`. A medição é uma referência local de custo do ambiente. O desempenho do jogo completo depende dos demais sistemas e do equipamento.
 
-Cada cruzamento compartilha um nó exato entre os segmentos. Os eixos dos fios ficam em calçadas, deslocados 5,5 m para um lado da rua. Dessa forma uma ligação contínua atravessa cada quadra sem saltos entre postes duplos. A malha principal usa vãos de 40 m. Ramais conectam coberturas em alturas próximas. Uma mudança de altura gradual em várias quadras cria uma rota elevada no distrito dos escritórios. Nos cruzamentos, escolher pelo sentido horizontal de avanço e pela intenção da pessoa. Excluir o trecho anterior durante a passagem automática. Não permitir uma volta de 180° por acidente.
+| Condição | Quadro mediano | Percentil 95 | Envio de desenho mediano | Chamadas por quadro |
+| --- | --- | --- | --- | --- |
+| Entardecer | 6,1 ms | 11,3 ms | 1,2 ms | 137 |
+| Tempestade | 6,1 ms | 9,1 ms | 1,1 ms | 138 |
+| Noite | 6,1 ms | 8,0 ms | 1,0 ms | 137 |
 
-Os postes terminam abaixo do nível de contato. Travessas e luminárias ficam deslocadas lateralmente. Se houver colisão do fuste, encerrar a caixa alguns centímetros abaixo do ponto de apoio e desativar a escalada genérica de fachada nele. O apoio sobre o fio tem prioridade no nó. Cada ponta sem continuação precisa desembocar em piso seguro. Não colocar o poste no interior de uma varanda ou atrás de uma árvore. A meta é uma malha conectada, com pelo menos dois percursos circulares, uma linha longa de treino e ramais curtos para voltar aos telhados.
-
-## Composição da ilha
-
-A proposta usa oito por oito quadras de 40 m, com fachadas e pátios entre os alinhamentos de ruas. A área de teste mede aproximadamente 320 × 320 m. Onde a malha termina, uma faixa de cais separa o jogo da paisagem distante. As áreas abertas têm função de combate, treino ou orientação.
-
-| Lugar | Silhueta e material | Uso |
-| --- | --- | --- |
-| Centro e Largo do Mercado | Casario com cimalhas, venezianas, azulejo, toldos, marquise e mercado de ferro pintado | Início, combate no piso e saltos curtos |
-| Oeste, Morro das Antenas | Escalonamento de lajes, reservatórios, varais e torre de radiodifusão | Alternância de paredes baixas e altas com fugas laterais |
-| Leste, Canal dos Estaleiros | Tijolo escuro, vigas com pintura de segurança, galpões e guindastes | Vãos longos, cobertura tática e alvos no alto |
-| Norte, Ponta do Farol | Cais claro, baliza, hotéis modernistas e palmeiras em pequenos grupos | Horizonte aberto e corrida ao longo da orla |
-| Sul, Estação da Luz | Subestação, edifícios altos de brises verticais e passarelas técnicas | Escalada longa e volta à primeira cobertura |
-
-As fachadas ganham ritmo próprio por largura e altura dos módulos. O térreo precisa mostrar entradas, vitrines, números e letreiros que façam sentido para o lugar. Exemplos de nomes originais incluem Gráfica Estrela, Mercado da Maré e Oficina Dois Irmãos. Os andares superiores alternam persianas abertas e fechadas, janelas escuras, reflexos e pequenas áreas acesas. Cada cobertura deve ser reconhecível de cima. Reservatórios, impermeabilização envelhecida, tampas de acesso, coletores e pinturas no piso deixam uma borda de jogo livre.
-
-A avenida tem faixas de pedestres, demarcação viária, drenagem, ônibus e manchas de asfalto úmido. A vegetação dá escala por contraste com as construções. As copas não dominam os trajetos de câmera. A água recebe ondulação de baixa amplitude, espelhos alongados de luz e espuma junto ao cais. O fundo usa planos sucessivos de morros, navios, edifícios portuários e guindastes com saturação reduzida. A direção do brilho da água acompanha a luz definida pelo integrador.
-
-## Custo de renderização e riscos
-
-Objetivos preliminares para a parcela da cidade em 1080p. Medir em conjunto com sombras, efeitos e personagens antes de definir qualidade final.
-
-| Métrica | Meta inicial | Controle |
-| --- | --- | --- |
-| Chamadas de desenho da cidade no passe de cor | 70 a 130 na vista inicial, até 180 no mirante | Combinar superfícies por região e material, limitar transparências |
-| Triângulos visíveis da cidade | 180 a 320 mil na rua, até 450 mil no mirante | Geometria simplificada no fundo e remoção de detalhes pequenos com distância |
-| Passe de sombras | Até 35 chamadas adicionais em uma área local | Somente volumes dominantes e copas próximas projetam sombra |
-| Texturas próprias | Até 48 MiB estimados com níveis de detalhe | Atlas de fachadas e placas, pequenas texturas reutilizadas e cor de vértice |
-| CPU da cidade durante o jogo | Menos de 1 ms por quadro, sem alocação recorrente | Geometria estática, atualização de uniformes e poucos grupos por região |
-| Taxa de quadros do jogo | Alvo de 60 em equipamento compatível, referência de 16,7 ms por quadro | Comparar a vista inicial, a rua mais densa, o mirante e uma corrida nos fios |
-
-Preparar regiões de aproximadamente 80 m. Manter as massas principais visíveis com detalhes de fachada no atlas. Separar os adornos e a mobília de curta distância. Usar histerese entre entrada e saída de detalhes para evitar cintilação. Não remover cabos de jogo, sinais de rota ou volumes com colisão ao trocar o nível de detalhe. Geometria combinada mantém o descarte por região. Materiais opacos com cor por vértice e sombreamento de contato dão prioridade às sombras de quinas, bases, marquises e janelas.
-
-- **Risco de repetição.** Analisar quatro fachadas em sequência e a vista aérea de cada bairro. Variar o recuo, a proporção de vãos, o acabamento do topo e o uso do térreo. Usar marcos de orientação legíveis em silhueta.
-- **Risco de colisão incoerente.** Gerar caixa e volume gráfico do mesmo descritor. Conferir beirais, caminhos de salto, quinas internas, limites da ilha e área livre sob a câmera.
-- **Risco de perda de leitura.** Manter ciano restrito aos percursos interativos. Conferir a cena contra o céu, com neblina e com o tratamento de cor final. Evitar que janelas claras e letreiros dominem o personagem.
-- **Risco de custo excessivo.** Medir passes de cor e sombra separadamente. Evitar reflexo planar com nova renderização da cidade. Preferir brilho direcional aproximado no asfalto e na água. Impedir que a montagem crie um objeto independente para cada janela.
-- **Risco de falhas nos nós.** Testar entrada pelos quatro sentidos, mudança de direção, salto no último instante e retorno contra a inclinação. Medir a folga entre o personagem e cada volume ao longo da curva.
-
-## Sequência após a aprovação do contrato
-
-1. Gerar a planta e os dados de apoio, verificar caminhos do início até o porto, colisões e conexões antes da decoração.
-2. Montar o conjunto da gráfica, largo, avenida, fachada oposta, água e linha do horizonte. Revisar o primeiro enquadramento com a câmera real do jogo.
-3. Expandir os distritos e suas famílias de edifícios. Acrescentar térreos, veículos, vegetação e detalhes de cobertura. Conferir escalada e leitura dos fios com o personagem em movimento.
-4. Testar conectividade, apoios de pés e folga de cabeça, registrar métricas de renderização e ajustar densidade. Documentar os resultados observados e eventuais limitações.
+As vistas da gráfica, do largo, do mirante e da orla ficaram entre 72 e 139 chamadas e 175.626 a 325.406 triângulos por quadro, incluindo sombras e passes de tela. A margem entre entrada e saída das faixas de detalhe explica pequenas variações ao retornar à mesma câmera. Os dados de geometria do ambiente ocuparam 22.091.056 bytes em vetores tipados. As seis texturas próprias somam cerca de 33 MiB em RGBA de 8 bits com níveis de detalhe. Após o descarte da cidade, a contagem do renderizador nessa sessão caiu de 148 para 4 geometrias e de 19 para 13 texturas, com céu, sombras e pós-processamento ainda ativos.
 
 ### Autoria
 
-O plano prevê geometria, padrões, placas e materiais procedurais originais para LINHA VIVA. Nenhum recurso externo foi incorporado nesta fase. Qualquer inclusão posterior de um recurso CC0 exigirá registro de autor, origem e licença nesta página.
+Toda a geometria, a arte dos letreiros, os padrões de materiais, a vegetação, o mar e os efeitos de iluminação de `src/city` foram programados para LINHA VIVA. A sinalização usa a fonte sem serifa disponível no sistema por meio de Canvas 2D. O módulo não inclui arquivos de fonte, modelos, fotos nem texturas de terceiros. A ilustração da abertura serviu como referência de direção de arte. O céu e o pós-processamento são fornecidos pelo módulo de renderização do jogo.

@@ -1,0 +1,40 @@
+import { chromium } from 'playwright'
+import { createServer } from 'vite'
+const studio = await createServer({
+  configFile:false, envDir:false, clearScreen:false,
+  server:{host:'127.0.0.1',port:5192,strictPort:true,hmr:false},
+  cacheDir:'node_modules/.vite-hero', optimizeDeps:{entries:['tools/hero/studio.html']},
+})
+const browser = await chromium.launch({channel:'chrome',headless:true,args:['--enable-gpu','--force-high-performance-gpu']})
+try {
+  await studio.listen()
+  const page = await browser.newPage({viewport:{width:1500,height:900}})
+  page.on('pageerror',e=>console.error(e))
+  page.on('console',msg=>{ if(msg.type()==='error') console.error(msg.text())})
+  await page.goto('http://127.0.0.1:5192/tools/hero/studio.html')
+  await page.waitForFunction(()=>typeof window.draw==='function',null,{timeout:5000})
+  const capture = async (name,views,cols,rows) => {
+    const stats = await page.evaluate(({views,cols,rows})=>window.draw(views,cols,rows),{views,cols,rows})
+    console.log(name,stats)
+    await page.screenshot({path:'output/hero/'+name+'.png'})
+  }
+  const sets = process.argv.slice(2)
+  if(!sets.length || sets.includes('body')) await capture('body',[[0],[.8],[Math.PI],[4.31]],4,1)
+  if(!sets.length || sets.includes('face')) await capture('face',[[.46,1.64,1.515,1.52],[2.82,1.7,1.34,1.8]],2,1)
+  if(sets.includes('modes')) {
+    const views=[['ground',6.5],['wire',0],['wire',16],['dash',10],['air',6],['air',-8],['glide',8],['slam',7],['climb',6],['pole',0],['mantle',0],['down',0]]
+    for(const a of [1.1,3.76])await capture('modes'+a,views.map(([m,v])=>[a,1.62,.91,5.11,m,v]),4,3)
+  }
+  if(sets.includes('fight')) await capture('fight',['punch','kick','pulse','drain','shoot','hit','land','ground'].flatMap(m=>[
+    [1.49,1.43,.87,5.32,m],[3.7,1.57,.87,5.32,m],
+  ]),4,4)
+  if(sets.includes('run')) await capture('run',Array.from({length:16},(_,i)=>[i<8?1.54:3.64,1.31,.91,5.18,'ground',9,.5,60+i%8*3]),4,4)
+  if(sets.includes('palettes')) await capture('palettes',['ambar','mare','brasa','nevoa'].map((p,i)=>[i%2===0?.63:2.8,1.44,1.32,2.38,'ground',0,.5,60,p]),4,1)
+  if(sets.includes('turn')) {
+    await capture('turn',[-.454,0,.454].map(a=>[a,1.58,1.22,2.98]),3,1)
+    await capture('orbit',Array.from({length:12},(_,i)=>[i*Math.PI/6,1.58,1.22,2.98]),4,3)
+  }
+} finally {
+ await browser.close()
+ await studio.close()
+}

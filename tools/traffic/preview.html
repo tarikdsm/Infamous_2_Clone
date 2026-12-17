@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><title>Trânsito de Porto Âmbar</title><link rel="icon" href="data:,">
+<style>html,body{margin:0}canvas{display:block;width:100%;height:100vh}</style>
+<canvas></canvas>
+<script type="module">
+import { PerspectiveCamera, Vector3 } from 'three'
+import { createCity } from '/src/city/index.ts'
+import { MotionController, CollisionWorld } from '/src/motion/index.ts'
+import { createLife } from '/src/life/index.ts'
+import { Graphics } from '/src/render/index.ts'
+import { defaults } from '/src/save.ts'
+import { createTraffic } from '/src/traffic/index.ts'
+import { createHero } from '/src/hero/index.ts'
+const city=createCity()
+const world=new CollisionWorld(city)
+const gfx=new Graphics(document.querySelector('canvas'),{...defaults,quality:'ultra',dynamic:false})
+const life=createLife(city,world)
+
+const traffic=createTraffic(city,world)
+const player=new MotionController(world)
+const hero=createHero()
+const camera=new PerspectiveCamera(46,innerWidth/innerHeight,.07,850)
+world.dynamic=traffic.colliders
+gfx.scene.add(city.root,life.root,traffic.root,hero.root)
+await gfx.atmosphere.ready
+let time=0
+window.draw=({eye,look,at=[-8,10,54],weather='sunset',frames=1,fov=46,show=false})=>{
+  camera.position.set(...eye)
+  camera.fov=fov
+  camera.updateProjectionMatrix()
+  camera.lookAt(...look)
+  player.pos.set(...at)
+  gfx.atmosphere.weather(weather,6,time)
+  const {storm,night}=gfx.atmosphere
+  for(let i=0;i<frames;i++) {
+    time+=1/60
+    traffic.update(1/60,time,camera.position,player,'ultra',storm,night)
+    life.update(1/60,time,camera.position,player.pos,false,'ultra')
+  }
+  hero.root.visible=show
+  hero.root.position.copy(player.pos)
+  hero.update(1/60,{mode:'ground',velocity:player.vel,progress:0,charge:1})
+  let calls=0,triangles=0
+  for(const m of traffic.root.children) if(m.visible) {
+    calls++
+    triangles+=m.geometry.index.count/3*m.count
+  }
+  city.setWeather(storm,night)
+  city.update(time,camera.position,'ultra')
+  gfx.state.time=time
+  gfx.render(camera,player.pos,world,1/60)
+  return {calls,triangles,colliders:traffic.colliders.length}
+}
+window.measure=()=>{
+  const start=performance.now()
+  for(let i=0;i<3000;i++) traffic.update(1/60,i/60,camera.position,player,'ultra',0,0)
+  return {ms:(performance.now()-start)/3000,adapter:gfx.adapter}
+}
+</script></html>
