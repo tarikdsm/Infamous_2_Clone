@@ -88,6 +88,7 @@ export class Game {
   constructor(readonly graphics: Graphics, readonly save: Save, readonly input: Controls, readonly audio: AudioEngine) {
     this.stopWatching=watchProgress(save)
     graphics.atmosphere.shelters(this.city,save.settings)
+    audio.shelters(this.world,graphics.atmosphere)
     this.battle.selectArena(null)
     this.activities = new Activities(this.city,this.world,save)
     this.hero.setPalette(save.settings.palette)

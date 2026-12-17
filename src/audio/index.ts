@@ -3,6 +3,7 @@ import type { MotionEvent, MotionState } from '../contracts.ts'
 import type { BattleEvent } from '../combat/index.ts'
 import type { Settings } from '../save.ts'
 import { resource } from '../resources.ts'
+import { roofSample, WeatherAudio, type ShelterWorld } from './shelter.ts'
 import { engineSample, TrafficAudio, type TrafficFlow } from './traffic.ts'
 
 export type Track = 'baia' | 'carga' | 'pulso'
@@ -35,8 +36,10 @@ export class AudioEngine {
   private main!: GainNode
   private dry!: GainNode
   private wet!: GainNode
-  private wind!: GainNode
-  private rain!: GainNode
+  private weather?: WeatherAudio
+  private world?: ShelterWorld
+  private atmosphere?: { readonly storm: number }
+  private tiles?: AudioBuffer
   private wire!: GainNode
   private voltage!: OscillatorNode
   private noise!: AudioBuffer
@@ -65,6 +68,11 @@ export class AudioEngine {
   get enabled() { return !!this.ctx && this.ctx.state === 'running' }
   get musicBlocked() { return this.trackError || !this.enabled }
 
+  shelters(world: ShelterWorld, atmosphere?: { readonly storm: number }) {
+    this.world = world
+    this.atmosphere = atmosphere
+  }
+
   // Allow the driver to initialize while the title screen is up. No graph,
   // media element or sound source is created before the first real gesture.
   prime() {
@@ -73,6 +81,7 @@ export class AudioEngine {
       this.waiting=new AudioContext({ latencyHint: 'interactive' })
       if(this.waiting.state==='running') void this.waiting.suspend().catch(()=>{})
       this.exhaust = engineSample(this.waiting)
+      this.tiles = roofSample(this.waiting)
     } catch { /* Retry on a user gesture if preloading is unavailable. */ }
   }
 
@@ -114,29 +123,7 @@ export class AudioEngine {
     this.wet.connect(room)
     room.connect(this.dry)
 
-    const stream = c.createBufferSource()
-    stream.buffer = n
-    stream.loop = true
-    const air = c.createBiquadFilter()
-    air.type = 'bandpass'
-    air.frequency.value = 410
-    air.Q.value = .55
-    this.wind = c.createGain()
-    this.wind.gain.value = 0
-    stream.connect(air).connect(this.wind).connect(this.dry)
-    stream.start()
-
-    const rain=c.createBiquadFilter()
-    rain.type='highpass'
-    rain.frequency.value=920
-    rain.Q.value=.45
-    const roof=c.createBiquadFilter()
-    roof.type='lowpass'
-    roof.frequency.value=5100
-    roof.Q.value=.63
-    this.rain=c.createGain()
-    this.rain.gain.value=0
-    stream.connect(rain).connect(roof).connect(this.rain).connect(this.dry)
+    this.weather = new WeatherAudio(c, dry, n, this.tiles ?? roofSample(c))
 
     this.voltage = c.createOscillator()
     this.voltage.type = 'triangle'
@@ -218,6 +205,7 @@ export class AudioEngine {
   }
   warning(source: Vector3, heavy: boolean) {
     // The wind-up starts once per attack, including outside the field of view.
+    if (this.ctx) this.weather?.warning(this.ctx.currentTime,heavy)
     const hz=heavy?276:502
     this.sound('triangle',hz,hz*1.19,.156,.135,0,.008,source)
     this.sound('sine',hz*1.29,hz*1.49,.132,.22,.102,.013,source)
@@ -333,13 +321,17 @@ export class AudioEngine {
   }
   setPaused(value: boolean) {
     this.paused = value
-    if (value && this.ctx) this.road?.silence(this.ctx.currentTime)
+    if (value && this.ctx) {
+      this.road?.silence(this.ctx.currentTime)
+      this.weather?.silence(this.ctx.currentTime)
+    }
   }
   setHidden(hidden: boolean) {
     this.silent = hidden
     if (!this.ctx) return
     if (hidden) {
       this.road?.silence(this.ctx.currentTime)
+      this.weather?.silence(this.ctx.currentTime, true)
       for(const {source} of this.tracks.values()) source.pause()
       void this.ctx.suspend().catch(()=>{})
     } else if (this.actualGesture) this.unlock()
@@ -350,6 +342,9 @@ export class AudioEngine {
     this.listener = player
     this.right = right
     const settings = this.settings
+    const storm = this.atmosphere?.storm ?? +(settings.weather === 'storm')
+    if (!settings.volume) this.weather?.silence(c.currentTime, true)
+    else if (!this.paused) this.weather?.update(c.currentTime, this.time, this.world, player, right, storm)
     this.duck = Math.max(0,this.duck-dt)
     const changed = this.current !== track
     this.current = track
@@ -366,11 +361,6 @@ export class AudioEngine {
         if (!active && gain.gain.value < .001 && !source.paused) source.pause()
       }
       const speed = player.vel.length()
-      const surf = Math.min(1,Math.max(0,Math.max(Math.abs(player.pos.x),Math.abs(player.pos.z))-129)/45)
-      const storm=settings.weather==='storm'
-      this.wind.gain.setTargetAtTime(this.paused ? 0 : .035 + speed*.0058 + surf*.096 + (storm?.046:0),t,.18)
-      const rainLevel=.063+Math.min(.029,Math.max(0,player.pos.y)*.001)+Math.cos(this.time*.68)*.006
-      this.rain.gain.setTargetAtTime((this.paused || !storm)?0:rainLevel,t,this.paused?.06:.48)
       this.voltage.frequency.setTargetAtTime(79 + speed*4.91,t,.07)
       this.wire.gain.setTargetAtTime(this.paused ? 0 : skimming ? .033 : player.mode === 'wire' ? .053 : 0,t,.055)
     }
@@ -400,11 +390,13 @@ export class AudioEngine {
       this.sound('noise',3100,1600,.058+speed*.007,.087)
     }
     if(this.time>this.nextDrip) {
-      const wet=settings.weather==='storm'
+      const wet=storm>.02
       this.nextDrip = this.time + (wet?.06+Math.random()*.15:1+Math.random()*5)
       const pitch = 1110+Math.random()*700
-      if(wet) this.sound('noise',pitch*2.63,pitch*.85,.024+Math.random()*.051,.105)
-      else this.sound('sine',pitch,pitch*1.08,.016,.139)
+      if(wet) {
+        const outside=1-.94*(this.weather?.cover ?? 0)
+        this.sound('noise',pitch*2.63,pitch*.85,(.024+Math.random()*.051)*storm*outside,.105)
+      } else this.sound('sine',pitch,pitch*1.08,.016,.139)
     }
     if(this.time>this.nextHorn) {
       this.nextHorn=this.time+29+Math.random()*35
@@ -418,6 +410,8 @@ export class AudioEngine {
   }
   dispose() {
     this.road?.dispose()
+    this.weather?.dispose()
+    this.weather = this.tiles = this.world = this.atmosphere = undefined
     for (const {source} of this.tracks.values()) { source.pause(); source.removeAttribute('src'); source.load() }
     this.tracks.clear()
     if (this.ctx) void this.ctx.close()

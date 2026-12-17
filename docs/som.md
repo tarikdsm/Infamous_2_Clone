@@ -2,6 +2,36 @@
 
 O trânsito acompanha os carros que realmente circulam na ilha. Dá para ouvir a aproximação, a redução de marcha antes da faixa e a passagem para o outro lado da rua. Na chuva, o som de água acompanha os pneus. Em cima de um carro, o motor fica no centro do estéreo e o volume recua para deixar espaço para a trilha e os avisos.
 
+## Abrigos e chuva
+
+Debaixo da Ponte das Velas, o vento perde agudos e a chuva na água recua. Passa a ser possível ouvir as gotas contra o tabuleiro acima da cabeça. Perto da borda, a chuva a céu aberto vem do lado da saída. Na Estação das Marés, as batidas do teto chegam mais fracas a quem passa na água sob o saguão do que a quem está na galeria.
+
+O construtor de `Game` chama `audio.shelters(this.world, graphics.atmosphere)`. O [campo acústico](../src/audio/shelter.ts) usa a altura dos ouvidos de Íris, a 1,44 m dos pés. Cinco raios de até 32 m consultam os colisores. O central segue em sentido inverso à chuva e usa o [mesmo vento das gotas](../src/render/rainField.ts). Com tempo seco ele aponta para cima. Os quatro raios laterais medem as aberturas. Eles se afastam mais do centro junto aos toldos baixos. A direção das aberturas é projetada no eixo direito da câmera. Virar a câmera troca os lados do estéreo sem mudar o abrigo sobre Íris.
+
+Quando o raio central encontra um teto durante a tempestade, uma consulta de altura busca uma superfície superior. O som das batidas perde força se outra laje ou um telhado separar o impacto do ouvinte. É uma aproximação por geometria e altura. A forma de cada material, as reflexões acústicas entre paredes e o isolamento de salas fechadas ficam fora do cálculo.
+
+O áudio reutiliza o ruído do jogo e sintetiza uma amostra com 185 impactos curtos, duas ressonâncias e finais sobrepostos na emenda. As duas vozes de teto percorrem a mesma amostra em pontos e ritmos diferentes. A amostra mono ocupa cerca de 275 KiB. As fontes permanecem conectadas durante o jogo. A mudança de ganho, timbre e direção usa transições graduais do Web Audio. Não há criação de fonte por gota de telhado.
+
+O filtro age só no vento e na chuva. Os avisos de combate mantêm o posicionamento original e fazem o ambiente recuar brevemente. O trânsito, a música e a reverberação dos efeitos conservam suas ligações. O cálculo de abrigo é limitado a 25 atualizações por segundo e para com a pausa, aba oculta ou volume geral zero.
+
+### Teste de travessia
+
+`node --import tsx --test tests/audio.shelter.test.ts` verifica a ponte, a estação, o vento e os 468 toldos e marquises da planta. `node tests/audio.shelter.offline.mjs` executa oito cenários de 10 segundos em Chrome, com GPU e saída física de áudio desativadas. O teste usa o grafo de áudio de jogo em `OfflineAudioContext` a 48 e 44,1 kHz. A opção `--clip` envia à saída padrão um WAV estéreo de 10 segundos a 24 kHz com a entrada e a saída da ponte.
+
+Os valores abaixo combinam a energia dos dois canais, com volume geral em 80%. As janelas duram 0,95 s. A referência da estação é o canal central descoberto. O ensaio isola o vento, a chuva e as batidas no teto. Veículos, música, passos e sons incidentais ficam fora dessas medições.
+
+| Local e tempo | Ao ar livre a 48 kHz | Sob a cobertura a 48 kHz | Redução a 48 kHz | Redução a 44,1 kHz |
+| --- | ---: | ---: | ---: | ---: |
+| Ponte, tempestade | −31,62 dBFS | −38,38 dBFS | 6,76 dB | 6,83 dB |
+| Ponte, sol | −37,88 dBFS | −43,49 dBFS | 5,61 dB | 5,61 dB |
+| Marquise, tempestade | −33,97 dBFS | −40,06 dBFS | 6,08 dB | 6,15 dB |
+| Marquise, sol | −49,56 dBFS | −53,44 dBFS | 3,89 dB | 3,88 dB |
+| Estação, saguão em tempestade | −31,62 dBFS | −36,11 dBFS | 4,49 dB | 4,50 dB |
+
+Na entrada da ponte, virar a câmera inverteu a predominância de aproximadamente 5,2 dB da chuva. Com um aviso de ataque a 5 m, o canal da ameaça predominou entre 7,57 e 8,21 dB nas duas orientações e taxas de amostragem. O teste também verificou o desaparecimento dos impactos ao passar para tempo seco e o silêncio do ambiente durante pausa, ocultação da aba e volume zero.
+
+Na execução de referência, a amostra levou de 5,1 a 5,4 ms para ser gerada uma vez. O agendamento de 4.800 atualizações, incluindo os testes de aviso e de pausa, levou de 16,6 a 25,1 ms por taxa de amostragem. Esses tempos medem o agendamento em memória. A latência do dispositivo e o custo da partida completa dependem da máquina.
+
 ## Integração
 
 Em cada quadro ativo, `audio.update(dt, track, player, camera.right)` registra a posição e a velocidade de Íris e a direção da câmera. Logo depois, `audio.traffic(traffic, atmosphere.storm)` lê a frota via `traffic.cars`. A simulação conserva a ordem e a identidade dos veículos. O áudio nunca altera esses dados.
@@ -26,7 +56,7 @@ npx tsx --test tests/audio.traffic.test.ts
 node tests/audio.offline.mjs
 ```
 
-Os cinco testes unitários conferem estéreo e velocidade relativa, marcha lenta e borrifo, aceleração e queda rápida, seleção estável e viagem rápida. A prova de carona usa a planta e a simulação do jogo, incluindo uma curva e uma parada do furgão do Mercado.
+Os cinco testes unitários de trânsito conferem estéreo e velocidade relativa, marcha lenta e borrifo, aceleração e queda rápida, seleção estável e viagem rápida. A prova de carona usa a planta e a simulação do jogo, incluindo uma curva e uma parada do furgão do Mercado.
 
 O segundo comando usa um servidor local e Chrome sem janela, com GPU e saída de som desativadas. `OfflineAudioContext` gera trechos estéreo de 12 s em memória a 44,1 e 48 kHz. O ensaio usa o mesmo barramento e o mesmo limitador do jogo, o volume geral padrão de 80% e ruído de teste com semente fixa. Cada passagem cruza a frente da personagem a 8 m/s e alcança a menor distância em 5,5 s. O caso de um veículo usa um afastamento lateral de 2,6 m. A prova de carga considera três carros na chuva e outros 61 fora do alcance. São trajetórias sintéticas repetíveis para comparar os níveis.
 
