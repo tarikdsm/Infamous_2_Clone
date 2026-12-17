@@ -56,6 +56,16 @@ kbd.face { border-radius:50%; height:1.81em; padding:.17em; min-width:1.81em }
 #legend { left:var(--edge-x); bottom:4.3vh; gap:1.76em; text-shadow:0 1px 7px #001b27 }
 #legend>span,#legend>button { display:flex; align-items:center; gap:.56em }
 #legend kbd { background:#071c2599; color:white }
+#gpu {
+  position:absolute; right:4vw; bottom:4.3vh; display:flex; align-items:center;
+  height:1.9em; gap:.56em; text-transform:uppercase; letter-spacing:.09em;
+  color:#f6f7e8; font:600 .87em var(--display); text-shadow:0 1px 5px #00111b,0 1px 8px #000;
+}
+#gpu::before { content:''; width:.42em; height:.42em; background:var(--ice); box-shadow:0 0 .5em #60f6ff9e; transform:skew(-12deg) }
+@media(max-aspect-ratio:6/5) {
+  #gpu { bottom:auto; top:11vh }
+  body[data-screen=options] #gpu { display:none }
+}
 .main-menu { width:min(27.5vw,47.6vh); position:relative; display:flex; flex-direction:column; align-items:flex-start; gap:0; margin-top:-1.7vh }
 #loader .main-menu { margin-left:var(--edge-x) }
 .title-mark { width:100%; filter:drop-shadow(0 .045em .081em rgba(1,15,24,.34)) }

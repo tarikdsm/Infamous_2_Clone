@@ -93,7 +93,7 @@ export class Effects {
   }
   private flash(pos: Vector3, intensity: number, enemy = false) {
     this.light.position.copy(pos)
-    this.light.intensity = intensity
+    this.light.intensity = intensity*this.lines.brightness
     this.light.color.setHex(enemy ? 0xff6624 : 0x3bdfff)
   }
   ripple(pos: Vector3, radius: number, color: LightColor = CYAN, duration = .41) {

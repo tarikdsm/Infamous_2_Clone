@@ -13,6 +13,7 @@ export type Settings = {
   assist: boolean
   vibrate: boolean
   hints: boolean
+  reduced: boolean
   dynamic: boolean
   fps: boolean
 }
@@ -26,7 +27,7 @@ export type Save = {
 export const defaults: Readonly<Settings> = {
   quality: 'auto', weather: 'sunset', palette: 'ambar', music: .48, volume: .8,
   camera: 1, padCamera: 1, shake: .65, invert: false, assist: true,
-  vibrate: true, hints: true, dynamic: true, fps: false,
+  vibrate: true, hints: true, reduced: false, dynamic: true, fps: false,
 }
 const key = 'linhaviva.save.v1'
 const safeName = /^[a-z0-9_-]{1,40}$/
@@ -36,6 +37,7 @@ const array = (x: unknown) => Array.isArray(x) ? [...new Set(x.filter(valid))].s
 /** Storage is optional. A corrupt or newer save cannot block the title screen. */
 export function readSave(storage?: Pick<Storage, 'getItem'>): Save {
   const result: Save = { settings: { ...defaults }, records: {}, cells: [], arenas: [] }
+  if(!storage && typeof matchMedia!=='undefined') result.settings.reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
   try {
     const raw = JSON.parse((storage ?? window.localStorage).getItem(key) ?? '{}')
     const settings = raw.settings ?? {}

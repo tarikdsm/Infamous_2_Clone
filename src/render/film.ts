@@ -151,6 +151,18 @@ export class Film {
   private front = new Vector3()
   constructor(private renderer: WebGLRenderer) {}
 
+  /** Start shader work for the same color output used by draw. The GL target
+   * is only borrowed while issuing the compile, never while awaiting the GPU. */
+  compile(scene: Scene, camera: PerspectiveCamera) {
+    const gl=this.renderer, restore=gl.getRenderTarget()
+    try {
+      gl.setRenderTarget(this.direct ? null : this.hdr)
+      return gl.compileAsync(scene,camera)
+    } finally {
+      gl.setRenderTarget(restore)
+    }
+  }
+
   resize(w: number, h: number, quality: Quality) {
     const gl = this.renderer
     this.direct = quality === 'low' || !gl.extensions.has('EXT_color_buffer_float')

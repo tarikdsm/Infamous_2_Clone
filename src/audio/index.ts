@@ -2,6 +2,7 @@ import type { Vector3 } from 'three'
 import type { MotionEvent, MotionState } from '../contracts.ts'
 import type { BattleEvent } from '../combat/index.ts'
 import type { Settings } from '../save.ts'
+import { resource } from '../resources.ts'
 
 export type Track = 'baia' | 'carga' | 'pulso'
 type Voice = OscillatorType | 'noise'
@@ -12,10 +13,12 @@ const db = (n: number) => Math.pow(10,n/20)
 /** Stream the long score. All short sounds are generated in the local mixing graph. */
 export class AudioEngine {
   private ctx?: AudioContext
+  private waiting?: AudioContext
   private main!: GainNode
   private dry!: GainNode
   private wet!: GainNode
   private wind!: GainNode
+  private rain!: GainNode
   private wire!: GainNode
   private voltage!: OscillatorNode
   private noise!: AudioBuffer
@@ -41,16 +44,30 @@ export class AudioEngine {
   get enabled() { return !!this.ctx && this.ctx.state === 'running' }
   get musicBlocked() { return this.trackError || !this.enabled }
 
+  // Allow the driver to initialize while the title screen is up. No graph,
+  // media element or sound source is created before the first real gesture.
+  prime() {
+    if (!window.AudioContext || this.ctx || this.waiting || !this.settings.volume) return
+    try {
+      this.waiting=new AudioContext({ latencyHint: 'interactive' })
+      if(this.waiting.state==='running') void this.waiting.suspend().catch(()=>{})
+    } catch { /* Retry on a user gesture if preloading is unavailable. */ }
+  }
+
   unlock() {
     if (!window.AudioContext) return
     this.actualGesture = true
-    if (!this.ctx) this.create()
-    if (this.ctx?.state === 'suspended') void this.ctx.resume().catch(()=>{})
+    const first=!this.ctx
+    if (first) {
+      try { this.create() } catch { return }
+    }
+    if (this.ctx && (first || this.ctx.state==='suspended')) void this.ctx.resume().catch(()=>{})
     this.startTrack(this.current)
   }
 
   private create() {
-    const c = this.ctx = new AudioContext({ latencyHint: 'interactive' })
+    const c = this.ctx = this.waiting ?? new AudioContext({ latencyHint: 'interactive' })
+    this.waiting=undefined
     const limiter = c.createDynamicsCompressor()
     limiter.threshold.value = -11
     limiter.knee.value = 8
@@ -96,6 +113,18 @@ export class AudioEngine {
     stream.connect(air).connect(this.wind).connect(this.dry)
     stream.start()
 
+    const rain=c.createBiquadFilter()
+    rain.type='highpass'
+    rain.frequency.value=920
+    rain.Q.value=.45
+    const roof=c.createBiquadFilter()
+    roof.type='lowpass'
+    roof.frequency.value=5100
+    roof.Q.value=.63
+    this.rain=c.createGain()
+    this.rain.gain.value=0
+    stream.connect(rain).connect(roof).connect(this.rain).connect(this.dry)
+
     this.voltage = c.createOscillator()
     this.voltage.type = 'triangle'
     this.voltage.frequency.value = 75
@@ -109,7 +138,7 @@ export class AudioEngine {
     if (!c || !this.actualGesture || document.hidden || this.settings.music <= 0 || this.settings.volume <= 0) return
     let bus = this.tracks.get(which)
     if (!bus) {
-      const source = new Audio('./music/' + which + '.mp3')
+      const source = new Audio(resource('music/' + which + '.mp3'))
       source.loop = true
       const gain = c.createGain()
       gain.gain.value = 0
@@ -172,6 +201,13 @@ export class AudioEngine {
     this.sound('sine',confirm?523:690,confirm?659:670,.115,.125)
     if (confirm) this.sound('sine',880,903,.072,.26,.07)
     this.sound('noise',3800,1100,.06,.087)
+  }
+  thunder() {
+    // Two low, overlapping noise sweeps produce a distant roll, leaving the midrange for combat.
+    this.sound('noise',290,44,.39,3.05,0,.067,undefined,1.1)
+    this.sound('noise',105,66,.41,4.75,.28,.41,undefined,.92)
+    this.sound('noise',830,62,.15,1.95,.02,.032)
+    this.sound('sine',58,31,.126,2.8,.14,.18)
   }
   award(big = false, index = 0) {
     const count = big ? 4 : 2
@@ -268,7 +304,10 @@ export class AudioEngine {
       }
       const speed = player.vel.length()
       const surf = Math.max(0,Math.max(Math.abs(player.pos.x),Math.abs(player.pos.z))-129)/45
-      this.wind.gain.setTargetAtTime(this.paused ? 0 : .035 + speed*.0058 + surf*.096,t,.18)
+      const storm=settings.weather==='storm'
+      this.wind.gain.setTargetAtTime(this.paused ? 0 : .035 + speed*.0058 + surf*.096 + (storm?.046:0),t,.18)
+      const rainLevel=.063+Math.min(.029,Math.max(0,player.pos.y)*.001)+Math.cos(this.time*.68)*.006
+      this.rain.gain.setTargetAtTime((this.paused || !storm)?0:rainLevel,t,this.paused?.06:.48)
       this.voltage.frequency.setTargetAtTime(79 + speed*4.91,t,.07)
       this.wire.gain.setTargetAtTime(!this.paused && player.mode === 'wire' ? .053 : 0,t,.055)
     }
@@ -292,9 +331,11 @@ export class AudioEngine {
       this.sound('noise',3100,1600,.058+speed*.007,.087)
     }
     if(this.time>this.nextDrip) {
-      this.nextDrip = this.time + 1 + Math.random()*5
+      const wet=settings.weather==='storm'
+      this.nextDrip = this.time + (wet?.06+Math.random()*.15:1+Math.random()*5)
       const pitch = 1110+Math.random()*700
-      this.sound('sine',pitch,pitch*1.08,.016,.139)
+      if(wet) this.sound('noise',pitch*2.63,pitch*.85,.024+Math.random()*.051,.105)
+      else this.sound('sine',pitch,pitch*1.08,.016,.139)
     }
     if(this.time>this.nextHorn) {
       this.nextHorn=this.time+29+Math.random()*35
@@ -310,5 +351,6 @@ export class AudioEngine {
     for (const {source} of this.tracks.values()) { source.pause(); source.removeAttribute('src'); source.load() }
     this.tracks.clear()
     if (this.ctx) void this.ctx.close()
+    if (this.waiting) void this.waiting.close()
   }
 }

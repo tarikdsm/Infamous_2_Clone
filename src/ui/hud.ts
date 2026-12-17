@@ -29,6 +29,7 @@ export class Hud {
   private lastEnergy = -1
   private fpsAge = 0
   private frames = 0
+  private warmup: 'cold' | 'painting' | 'done' = 'cold'
   private pieces: Record<string, HTMLElement> = {}
   private targets: HTMLElement[] = []
   private scores: HTMLElement[] = []
@@ -77,6 +78,21 @@ export class Hud {
     root.hidden=true
   }
 
+  /** Give the browser one paint for the radar, bars and crosshair before play. */
+  prime() {
+    if(this.warmup!=='cold' || this.game.visits || !this.root.hidden ||
+        !this.root.isConnected || document.body.dataset.screen!=='home') return
+    this.warmup='painting'
+    this.root.setAttribute('aria-hidden','true')
+    this.paint()
+    requestAnimationFrame(()=>this.finishPrime())
+  }
+  private finishPrime() {
+    if(this.warmup!=='painting') return
+    this.warmup='done'
+    this.root.removeAttribute('aria-hidden')
+  }
+
   private shortcut() {
     const g=this.game, d=g.input.device, p=this.pieces
     if(d!==this.lastDevice) {
@@ -104,6 +120,8 @@ export class Hud {
         else if(b.active.away>1) hint='Volte à arena em '+Math.ceil(5-b.active.away)+' s'
       } else if(a.waypoint) {
         hint=icon('pin')+' '+a.waypoint.name
+      } else if(b.canDrain && (b.energy<72 || b.health<83)) {
+        hint=key(d,'drain')+' Segure para absorver carga'
       } else if(g.firstWire < 0 && t<14 && g.city.spawn.distanceToSquared(g.player.pos)<120 && mode==='ground') {
         hint=key(d,'forward')+' Siga a faixa até o fio'
       } else if(mode==='wire' && t-g.firstWire<7) {
@@ -139,7 +157,7 @@ export class Hud {
     const dest=a.next?.pos ?? a.waypoint?.pos
     if(dest) {
       const metres=g.player.pos.distanceTo(dest)
-      show(p.marker,metres>5)
+      show(p.marker,metres>5 && !(g.notice.expires>g.realTime && metres<14))
       projected.copy(dest)
       projected.y+=a.running?4.5:6.5
       projected.project(g.camera.camera)
@@ -207,10 +225,8 @@ export class Hud {
     p.reticle.classList.toggle('focus',!!g.aiming)
   }
 
-  frame(dt: number) {
+  private paint() {
     const g=this.game, p=this.pieces,b=g.battle
-    show(this.root,!g.hideHud)
-    if(g.hideHud) return
     if(this.lastHealth!==b.health) {
       this.lastHealth=b.health
       p.health.style.transform='scaleX('+b.health/100+')'
@@ -226,6 +242,14 @@ export class Hud {
     this.objective()
     this.combat()
     show(p.stats,g.save.settings.fps)
+  }
+  frame(dt: number) {
+    // A click or a controller press can start play during the warm-up frame.
+    if(this.warmup==='painting') this.finishPrime()
+    const g=this.game, p=this.pieces
+    show(this.root,!g.hideHud)
+    if(g.hideHud) return
+    this.paint()
     this.frames++
     this.fpsAge+=dt
     if(this.fpsAge>.45) {

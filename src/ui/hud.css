@@ -5,6 +5,14 @@
   font-size:var(--u); font-weight:600; text-shadow:0 1px 3px #00141d,0 0 10px #05121e8c;
   font-variant-numeric:tabular-nums;
 }
+/* Keep the menu in control of hidden. A nonzero alpha below one 8-bit
+   step lets Chrome rasterize the HUD without showing it over the poster. */
+body[data-screen=home] #hud[hidden][aria-hidden=true] {
+  display:block!important; opacity:.001;
+}
+body[data-screen=home] #hud[hidden][aria-hidden=true] #reticle {
+  display:block!important;
+}
 .meters,#objectives,#prompt,#hint,#nav,#powers,#stats {
   position:absolute; z-index:2;
 }
@@ -24,8 +32,12 @@
 }
 .bar { width:clamp(115px,13vw,280px); height:.49em; background:#9aabb64a }
 .bar.charge {
-  margin-top:.2em; height:.87em; background:#29505a;
-  mask-image:repeating-linear-gradient(90deg,black,black calc(10% - .11em),transparent calc(10% - .11em), transparent 10%);
+  position:relative; margin-top:.2em; height:.87em; background:#29505a;
+}
+/* Paint the dividers on top so a nearly empty bar never scales a mask. */
+.bar.charge::after {
+  content:''; position:absolute; inset:0;
+  background:repeating-linear-gradient(90deg,transparent,transparent calc(10% - .11em),#081d29 calc(10% - .11em),#081d29 10%);
 }
 .bar i { display:block; height:100%; background:var(--ivory); transform-origin:left; transition:transform .12s }
 .bar i.low { background:#ff624f }
@@ -87,7 +99,10 @@
 #reticle.hit { transform:translate(-50%,-50%) rotate(45deg) scale(1.19); opacity:1; color:#fff }
 @media(max-aspect-ratio: 8/5) {
   .district { position:absolute; bottom:105%; gap:.36em; min-width:15em }
-  #hint { bottom:calc(var(--edge) + 8em); font-size:1em }
+  #hint { bottom:var(--edge); font-size:1em }
+}
+@media(max-aspect-ratio: 6/5) {
+  #hint { white-space:normal; max-width:49vw; font-size:.93em }
 }
 @media(max-height:520px), (max-width:700px) {
   #hud { --u:clamp(8px,2.1vmin,11px) }

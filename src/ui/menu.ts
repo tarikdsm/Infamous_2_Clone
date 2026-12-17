@@ -6,7 +6,7 @@ import { Hud } from './hud.ts'
 import { Studio, suits } from './studio.ts'
 import { icon } from './art.ts'
 import { commandTable } from './bindings.ts'
-import { modify, options, valueWidget } from './options.ts'
+import { modify, options, valueWidget, qualityNames } from './options.ts'
 import { home, pause, settings, guide, map, footer, gear, type Screen } from './screens.ts'
 
 const wrap = (i: number,n: number) => (n+i%n)%n
@@ -25,6 +25,7 @@ export class Menus {
   private horizontal=0
   private vertical=0
   private delay=0
+  private waitForNeutral=false
   private dragX?: number
   private volume=.8
   private menu=get('#menu')
@@ -32,6 +33,7 @@ export class Menus {
   private legend=get('#legend')
   private actions=get('#actions')
   private poster=get('#poster')
+  private gpu=get('#gpu')
   private listeners = new AbortController()
   private get c() { return this.game.input }
 
@@ -58,6 +60,11 @@ export class Menus {
     this.c.onBlur=this.c.onUnlock=this.c.onDeviceLost=()=>this.autoPause()
     this.show('home')
   }
+  async warmStudio() {
+    if (this.screen!=='home' || this.studio || this.listeners.signal.aborted) return
+    this.studio=new Studio(this.game.graphics)
+    await this.studio.prepare()
+  }
   private autoPause() {
     if(this.screen==='play') this.show('pause')
   }
@@ -68,6 +75,8 @@ export class Menus {
   }
   private chrome() {
     const d=this.device=this.c.device
+    this.gpu.hidden=!['home','pause','options'].includes(this.screen)
+    this.showGpu()
     this.legend.innerHTML=footer(this.screen,this.page,d)
     const title=this.game.save.settings.volume===0?'Ativar som':'Silenciar'
     const audio=icon(this.game.save.settings.volume===0?'muted':'audio')
@@ -76,6 +85,11 @@ export class Menus {
       <button data-action="mute" aria-label="${title}" title="${title}">${audio}</button>
       <button data-action="fullscreen" aria-label="Tela cheia" title="Tela cheia">${icon('full')}</button>`
   }
+  private showGpu() {
+    const {graphics:g,save:{settings:s}}=this.game
+    const quality=s.quality==='auto' ? g.fallback : s.quality
+    this.gpu.textContent=g.gpu+'  ·  '+qualityNames[quality]
+  }
   private show(next: Screen, selection=0, page=0) {
     const prev=this.screen
     if(next!=='play' && next!=='home' && next!=='pause' && next!==prev) {
@@ -83,6 +97,8 @@ export class Menus {
       this.backIndex=this.index
     }
     const g=this.game
+    // The stick used to sprint must not also select the last pause-menu row.
+    if(next!=='play') this.waitForNeutral=Math.hypot(this.c.menuX,this.c.menuY)>.36
     if(prev==='play') g.pause()
     this.screen=next
     this.page=page
@@ -138,7 +154,13 @@ export class Menus {
     el.classList.add('current')
     el.scrollIntoView({block:'nearest',inline:'nearest'})
     switch(this.screen) {
-      case 'options': get('#description').textContent=options[this.page][next].description; break
+      case 'options': {
+        const item=options[this.page][next]
+        const g=this.game.graphics
+        const auto=item.field==='quality'?' Em '+g.gpu+', a qualidade automática é '+qualityNames[g.fallback].toLowerCase()+'.':''
+        get('#description').textContent=item.description+auto
+        break
+      }
       case 'gear': this.studio!.wear(suits[next].id); break
       case 'map': this.chart(); break
     }
@@ -202,6 +224,7 @@ export class Menus {
   private adjust(direction: number, percent?: number) {
     const g=this.game,s=g.save.settings, item=options[this.page][this.index]
     modify(s,item,direction,percent)
+    if(item.field==='quality') this.showGpu()
     if(item.field==='volume') this.chrome()
     if(item.field==='vibrate' && s.vibrate) this.c.vibrate(117)
     get('.value',this.rows[this.index]).innerHTML=valueWidget(s,item)
@@ -293,16 +316,17 @@ export class Menus {
     }
     else if(c.press('map') && this.screen==='pause') this.show('map')
     else if(c.device==='keys' && c.press('help') && (this.screen==='pause'||this.screen==='home')) this.show('guide')
-    else if(c.press('melee') && this.screen==='map' && !this.page) this.activate('pin')
-    else if(c.press('melee') && this.screen==='options') this.activate('restore')
+    else if(this.screen==='map' && !this.page && c.press('melee')) this.activate('pin')
+    else if(this.screen==='options' && c.press('melee')) this.activate('restore')
     else if(hasTabs && (c.device==='keys'?c.press('dash'):c.press('drop'))) this.tab(this.page-1)
     else if(hasTabs && c.press('pulse')) this.tab(this.page+1)
     else if(this.screen==='gear' && (c.device==='keys'?c.press('dash'):c.press('melee'))) this.activate('zoom')
     else {
       const edgeX = +(c.press('east')||c.press('right')||c.press('shoulder')) - +(c.press('west')||c.press('left')||(c.device!=='keys'&&c.press('help')))
       const edgeY = +(c.press('down')||c.press('backward')||c.press('reset')) - +(c.press('up')||c.press('forward')||c.press('trial'))
-      const x=edgeX || (Math.abs(c.menuX)>.55 ? Math.sign(c.menuX):0)
-      const y=edgeY || (Math.abs(c.menuY)>.55 ? Math.sign(c.menuY):0)
+      if(this.waitForNeutral && Math.hypot(c.menuX,c.menuY)<.3) this.waitForNeutral=false
+      const x=edgeX || (!this.waitForNeutral && Math.abs(c.menuX)>.55 ? Math.sign(c.menuX):0)
+      const y=edgeY || (!this.waitForNeutral && Math.abs(c.menuY)>.55 ? Math.sign(c.menuY):0)
       this.delay-=dt
       if((x || y) && (edgeX||edgeY||this.horizontal!==x||this.vertical!==y||this.delay<=0)) {
         if(active?.matches('button:focus-visible')) active.blur()

@@ -13,6 +13,9 @@
     "build": "npm run check && vite build",
     "play": "node tools/serve.mjs --open",
     "check:dist": "node tools/check-dist.mjs",
+    "portable": "npm run check && node tools/portable.mjs",
+    "test:controls": "node tools/qa-controls.mjs",
+    "benchmark": "node tools/benchmark.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test": "tsx --test tests/*.test.ts"
   },

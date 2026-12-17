@@ -27,6 +27,7 @@ function update(a: BufferAttribute, count: number) {
 
 /** A single dynamic mesh for the cores, halos, trails, shock rings and secondary forks. */
 export class Ribbons {
+  brightness = 1
   private vertices = dynamic(maxLines * 4, 3)
   private colors = dynamic(maxLines * 4, 3)
   private geometry = new BufferGeometry()
@@ -85,6 +86,7 @@ export class Ribbons {
   }
   begin(eye: Vector3) { this.count = 0; this.eye.copy(eye) }
   segment(a: Vector3, b: Vector3, width: number, color: LightColor, power: number, taper = 1) {
+    power*=this.brightness
     if (this.count === maxLines || power <= .0001) return
     const i = this.count++ * 4
     view.subVectors(this.eye, a)
@@ -152,6 +154,7 @@ export class Ribbons {
 
 const rng = () => Math.random() * 2 - 1
 export class Particles {
+  brightness = 1
   private pos = dynamic(maxPoints, 3)
   private glow = dynamic(maxPoints, 4)
   private geo = new BufferGeometry()
@@ -200,6 +203,7 @@ export class Particles {
   begin(height: number) { this.count = 0; this.mat.uniforms.height.value = height }
   light(p: Vector3, diameter: number, color: LightColor, intensity: number) {
     if (this.count >= maxPoints) return
+    intensity*=this.brightness
     const i = this.count++
     this.pos.setXYZ(i,p.x,p.y,p.z)
     this.glow.setXYZW(i,color[0]*intensity, color[1]*intensity, color[2]*intensity,diameter)

@@ -15,6 +15,7 @@ import { Effects } from './render/effects.ts'
 import { Markers } from './render/markers.ts'
 import { Opponents } from './render/opponents.ts'
 import { Graphics } from './render/index.ts'
+import { DistantStorm } from './render/storm.ts'
 
 const step = 1/120
 export interface Notice {
@@ -38,6 +39,7 @@ export class Game {
   readonly activities: Activities
   readonly effects = new Effects(this.world)
   readonly markers = new Markers()
+  readonly storm = new DistantStorm()
   readonly opponents = new Opponents()
   readonly checkpoint = this.city.spawn.clone()
   readonly checkpointLook = new Vector3(0,0,-1)
@@ -75,8 +77,11 @@ export class Game {
     for (const a of this.battle.arenas) a.distance = a.mark.pos.distanceTo(this.player.pos)
   }
 
-  async prepare() {
+  async prepare(status?: (label: string)=>void) {
     await this.graphics.atmosphere.ready
+    status?.('Aquecendo os efeitos')
+    await this.graphics.film.compile(this.graphics.scene,this.camera.camera)
+    status?.('Entrando em Porto Âmbar')
     this.draw(0)
     this.ready = true
   }
@@ -107,6 +112,7 @@ export class Game {
   }
   resume() {
     this.active = true
+    this.effects.lines.brightness=this.effects.motes.brightness=this.save.settings.reduced?.41:1
     this.accumulator = 0
     this.visits++
     this.audio.setPaused(false)
@@ -366,6 +372,10 @@ export class Game {
       progress:this.down ? Math.min(1,(2.25-this.down)/.85) : b.action ? b.progress : landing ? 1-this.lastLand/.224 : p.progress,
     })
     g.atmosphere.weather(this.save.settings.weather,dt,this.time)
+    this.storm.step(dt,g.atmosphere.storm,cam.position,camera.yaw)
+    if(this.storm.thunder) this.audio.thunder()
+    const reduced=this.save.settings.reduced
+    g.atmosphere.lightning(reduced ? 0 : this.storm.flash,this.storm.origin,cam.position)
     this.city.setWeather(g.atmosphere.storm,g.atmosphere.night)
     this.city.update(this.time,cam.position,g.quality)
     this.life.update(dt,this.time,cam.position,p.pos,!!b.active,g.quality)
@@ -373,10 +383,12 @@ export class Game {
     this.opponents.update(dt,b)
     effects.update(dt,this.time,g.height,cam.position,p,hero,b)
     this.markers.update(a,effects,p.pos,this.time)
+    if(!reduced) this.storm.draw(effects.lines)
     effects.finish(dt)
     g.state.damage = Math.max(b.flash * 1.95,this.down ? .94 : b.health < 28 ? .19+.10*Math.sin(this.time*4) : 0)
     g.state.time = this.time
-    g.state.speed = MathUtils.damp(g.state.speed,p.mode==='dash' ? 1 : p.mode==='slam' ? .55 : 0,15,dt)
+    g.state.speed = reduced ? 0 : MathUtils.damp(g.state.speed,p.mode==='dash' ? 1 : p.mode==='slam' ? .55 : 0,15,dt)
+    if(reduced) g.state.damage*=.42
     g.render(cam,p.pos,this.world,dt)
     this.audio.update(dt,this.currentTrack,p,camera.right)
   }

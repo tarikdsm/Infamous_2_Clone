@@ -4,6 +4,7 @@ import {
   TextureLoader, Vector3, type Texture,
 } from 'three'
 import type { Settings } from '../save.ts'
+import { resource } from '../resources.ts'
 
 export const sunDir = new Vector3(-.62, .56, -.55).normalize()
 const cross = new Vector3().crossVectors(new Vector3(0, 1, 0), sunDir).normalize()
@@ -72,7 +73,7 @@ export class Atmosphere {
     scene.fog = this.fog
     scene.background = new Color(0xffe3c0)
     const loader = new TextureLoader()
-    this.ready = Promise.all(['ceu','tempestade','noite'].map(n=>loader.loadAsync('./art/'+n+'.webp'))).then(maps => {
+    this.ready = Promise.all(['ceu','tempestade','noite'].map(n=>loader.loadAsync(resource('art/'+n+'.webp')))).then(maps => {
       this.maps.push(...maps)
       for (const tex of maps) tex.colorSpace = SRGBColorSpace
       maps[0].mapping = EquirectangularReflectionMapping
@@ -88,6 +89,7 @@ export class Atmosphere {
       uniforms: {
         sky: { value: null }, lightDirection: { value: sunDir },
         skyStorm:{value:null}, skyNight:{value:null}, storm:{value:0}, night:{value:0},
+        flash:{value:0}, strike:{value:new Vector3(0,0,-1)},
       },
       side: BackSide, depthWrite: false,
       vertexShader: `
@@ -100,8 +102,8 @@ export class Atmosphere {
       `,
       fragmentShader: `
         uniform sampler2D sky,skyStorm,skyNight;
-        uniform float storm,night;
-        uniform vec3 lightDirection;
+        uniform float storm,night,flash;
+        uniform vec3 lightDirection, strike;
         varying vec3 ray;
         vec3 pano(sampler2D source, float u, float v) {
           vec3 c=texture2D(source,vec2(clamp(u,.002,.998),clamp(v,.02,.997))).rgb;
@@ -124,6 +126,10 @@ export class Atmosphere {
           vec3 cloud = pano(skyStorm,u,.412+angle*.38);
           vec3 moon = pano(skyNight,u,.441+angle*.423);
           cloud = mix(vec3(.27,.36,.48),cloud,smoothstep(-.04,.135,d.y));
+          if(flash>.001) {
+            float falloff = pow(max(0.,dot(d,strike)),12.);
+            cloud += vec3(.43,.6,.95)*falloff*flash;
+          }
           moon = mix(vec3(.022,.051,.122),mix(moon,vec3(dot(moon,vec3(.21,.72,.07))),.19),smoothstep(-.04,.105,d.y));
           color = color*(1.-storm-night)+cloud*storm+moon*night;
           gl_FragColor=vec4(color,1.);
@@ -167,6 +173,15 @@ export class Atmosphere {
     this.rain.visible = s>.004
     this.rain.material.uniforms.progress.value = time
     this.rain.material.uniforms.amount.value = s
+  }
+
+  lightning(flash: number, origin: Vector3, eye: Vector3) {
+    const u=this.dome.material.uniforms
+    u.flash.value=flash
+    if(flash<=0) return
+    u.strike.value.copy(origin).setY(113).sub(eye).normalize()
+    this.hemisphere.intensity+=flash*.78
+    this.sun.intensity+=flash*.52
   }
 
   shadows(size: number) {

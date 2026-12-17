@@ -12,10 +12,24 @@ export async function init(canvas: HTMLCanvasElement) {
   input.attach(canvas)
   input.onGesture=()=>audio.unlock()
   audio.setPaused(true)
+  const status=(label:string)=>{
+    const node=document.querySelector('.starting strong')
+    if (node) node.textContent=label
+  }
+  status('Montando Porto Âmbar')
   const gfx=new Graphics(canvas,save.settings)
+  await new Promise(requestAnimationFrame)
   const game=new Game(gfx,save,input,audio)
-  await game.prepare()
+  await game.prepare(status)
   const menu=new Menus(game)
+  // Queue optional work once the first interactive menu has reached the display.
+  requestAnimationFrame(()=>{
+    menu.hud.prime()
+    requestAnimationFrame(()=>{
+      void menu.warmStudio()
+      if (menu.screen==='home' && !document.hidden) audio.prime()
+    })
+  })
   const events=new AbortController()
   const signal=events.signal
   const sound=document.querySelector<HTMLButtonElement>('#unlock')!

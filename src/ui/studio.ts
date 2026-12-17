@@ -75,6 +75,9 @@ export class Studio {
     if (palette!==this.selected) this.hero.setPalette(palette)
     this.selected=palette
   }
+  prepare() {
+    return this.graphics.film.compile(this.scene,this.camera)
+  }
   frame(dt: number) {
     const g=this.graphics, cam=this.camera
     this.close=MathUtils.damp(this.close,+this.zoom,9,dt)
@@ -89,6 +92,7 @@ export class Studio {
     this.hero.update(dt,{mode:'ground',velocity:still,charge:1,progress:0})
     this.state.time+=dt
     g.renderer.info.reset()
+    g.renderer.shadowMap.autoUpdate=true
     g.film.draw(this.scene,cam,this.state)
   }
   dispose() {

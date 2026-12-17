@@ -1,7 +1,7 @@
 import type { Settings } from '../save.ts'
 import { icon } from './art.ts'
 
-const quality = { auto:'Automática',low:'Baixa',medium:'Média',high:'Alta',ultra:'Ultra' }
+export const qualityNames = { auto:'Automática',low:'Baixa',medium:'Média',high:'Alta',ultra:'Ultra' }
 const weather = { sunset:'Entardecer', storm:'Tempestade', night:'Noite' }
 type Field = Exclude<keyof Settings,'palette'>
 interface Choice {
@@ -14,10 +14,11 @@ interface Choice {
 export const settingsTabs = ['Imagem', 'Controles', 'Som']
 export const options: Choice[][] = [
   [
-    { name:'Qualidade gráfica', field:'quality',description:'Controla a definição das sombras, o antisserrilhamento e o alcance dos detalhes.',dict:quality },
+    { name:'Qualidade gráfica', field:'quality',description:'Ajusta sombras, antisserrilhamento e alcance dos detalhes.',dict:qualityNames },
     { name:'Resolução dinâmica', field:'dynamic',description:'Ajusta a resolução interna para manter a fluidez durante cenas pesadas.' },
     { name:'Clima', field:'weather',description:'Muda a iluminação, o céu e a chuva em Porto Âmbar.',dict:weather },
     { name:'Tremor de câmera', field:'shake',description:'Intensidade dos impactos durante golpes, impulsos e explosões.',step:.05 },
+    { name:'Efeitos reduzidos', field:'reduced',description:'Suaviza descargas e avisos de dano. Desliga o borrão do impulso e os relâmpagos da tempestade.' },
     { name:'Dicas na tela', field:'hints',description:'Mostra sugestões de movimento e combate durante a exploração.' },
     { name:'Desempenho', field:'fps',description:'Mostra quadros por segundo, resolução de desenho e chamadas gráficas.' },
   ],
