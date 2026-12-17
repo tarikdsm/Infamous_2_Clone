@@ -1,0 +1,127 @@
+import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
+import type { MotionState, Queries } from './contracts.ts'
+import type { Controls } from './input.ts'
+import type { Settings } from './save.ts'
+
+const { clamp, damp } = MathUtils
+export function angleDelta(a: number, b: number) {
+  return Math.atan2(Math.sin(b - a), Math.cos(b - a))
+}
+const initialPitch = -.205
+type Body = Pick<MotionState, 'mode' | 'pos' | 'vel'>
+
+/** Clockwise yaw starting at north (-Z). Independent of the player's turn animation. */
+export class FollowCamera {
+  readonly camera = new PerspectiveCamera(56, 16 / 9, .06, 850)
+  readonly focus = new Vector3()
+  readonly front = new Vector3(0, 0, -1)
+  readonly right = new Vector3(1, 0, 0)
+  yaw = 0
+  pitch = initialPitch
+  shoulder = 1
+  distance = 3.85
+  zoom = 0
+  private offset = .49
+  private arm = new Vector3()
+  private temp = new Vector3()
+  private trauma = 0
+  private clock = 0
+  private boost = 0
+  private y = 0
+  private idle = 0
+
+  constructor(private world: Queries) {}
+
+  snap(feet: Vector3, yaw = 0, pitch = initialPitch) {
+    this.yaw = yaw
+    this.pitch = pitch
+    this.distance = 3.85
+    this.y = feet.y
+    this.offset = this.shoulder * .49
+    this.idle = this.zoom = this.trauma = this.boost = 0
+    this.frame({ pos: feet, vel: this.temp.set(0,0,0), mode: 'ground' }, 0, false, null, 0)
+  }
+
+  direction(out: Vector3) {
+    const c = Math.cos(this.pitch)
+    return out.set(Math.sin(this.yaw) * c, Math.sin(this.pitch), -Math.cos(this.yaw) * c)
+  }
+
+  input(controls: Controls, dt: number, settings: Readonly<Settings>, aiming: boolean) {
+    let x = 0, y = 0
+    const zoomFactor = aiming ? .65 : 1
+    if (controls.device === 'keys') {
+      const sensitivity = .00235 * settings.camera
+      x = controls.mouseX * sensitivity + (+controls.held('east') - +controls.held('west')) * dt * 2.65
+      y = controls.mouseY * sensitivity + (+controls.held('down') - +controls.held('up')) * dt * 1.95
+    } else {
+      const strength = Math.hypot(controls.padLookX, controls.padLookY)
+      const speed = (1.08 + strength * 2.55) * dt * settings.padCamera
+      x = controls.padLookX * speed
+      y = controls.padLookY * speed * .76
+    }
+    controls.mouseX = controls.mouseY = 0
+    this.yaw += x * zoomFactor
+    this.pitch = clamp(this.pitch + (settings.invert ? y : -y) * zoomFactor, -1.36, 1.22)
+    this.idle = (x || y || aiming) ? 0 : this.idle + dt
+  }
+  impact(amount: number) {
+    this.trauma = Math.min(this.trauma + amount, 1)
+  }
+
+  frame(body: Body, dt: number, aiming: boolean, lock: Vector3 | null, shake: number) {
+    const { pos, vel, mode } = body
+    const camera = this.camera
+    const climb = mode === 'climb' || mode === 'pole'
+    const speed = Math.hypot(vel.x, vel.z)
+    this.clock += dt
+    this.zoom = damp(this.zoom, +aiming, 17, dt)
+    this.boost = damp(this.boost, mode === 'dash' ? 1 : clamp((speed - 7) / 15, 0, 1), 8, dt)
+    this.y = clamp(damp(this.y, pos.y, aiming ? 32 : 16, dt), pos.y - .4, pos.y + .34)
+    const lift = 1.34 + this.zoom * .16 + (climb ? .12 : 0)
+    this.focus.set(pos.x, this.y + lift, pos.z)
+    // Never let vertical smoothing lift the ray origin through a low ceiling.
+    this.focus.y = Math.min(this.focus.y, pos.y + 1.56)
+    this.offset = damp(this.offset, this.shoulder * (.49 + this.zoom * .24), 15, dt)
+    if (lock) {
+      const to = this.temp.subVectors(lock, this.focus)
+      const d = Math.max(.1, Math.hypot(to.x, to.z))
+      const targetYaw = Math.atan2(to.x, -to.z) - Math.asin(clamp(this.offset / d, -.74, .74))
+      this.yaw += angleDelta(this.yaw, targetYaw) * (1 - Math.exp(-12 * dt))
+      this.pitch = damp(this.pitch, Math.atan2(to.y, Math.sqrt(Math.max(.25, d*d - this.offset**2))), 13, dt)
+    } else if (this.idle > .65 && !aiming) {
+      if (climb && vel.y > 1) this.pitch = damp(this.pitch, .19, 2.7, dt)
+      else if (mode === 'slam') this.pitch = damp(this.pitch, -.89, 4, dt)
+      else if ((mode === 'wire' || mode === 'ground') && speed > 2) {
+        if (mode === 'wire') {
+          const diff = angleDelta(this.yaw, Math.atan2(vel.x, -vel.z))
+          if (Math.abs(diff) < .95) this.yaw += diff * (1 - Math.exp(-2.8 * dt))
+        }
+        this.pitch = damp(this.pitch, mode === 'wire' ? -.27 : initialPitch, 1.75, dt)
+      }
+    }
+
+    this.direction(this.front)
+    this.right.set(Math.cos(this.yaw), 0, Math.sin(this.yaw))
+    const length = 3.82 + .55 * this.boost - this.zoom * 1.72
+    this.arm.copy(this.front).multiplyScalar(-length).addScaledVector(this.right, this.offset)
+    const desired = this.arm.length()
+    this.arm.multiplyScalar(1 / desired)
+    const collision = this.world.raycast(this.focus, this.arm, desired, .205)
+    const free = collision ? Math.max(0, collision.distance - .035) : desired
+    this.distance = Math.min(free, damp(this.distance, free, 11, dt))
+    camera.position.copy(this.focus).addScaledVector(this.arm, this.distance)
+    const amplitude = this.trauma ** 2 * shake * .028
+    const t = this.clock
+    const yawKick = amplitude * (Math.sin(t * 115) + .55 * Math.sin(t * 57))
+    const pitchKick = amplitude * Math.cos(t * 98)
+    camera.rotation.set(this.pitch + pitchKick, -this.yaw + yawKick, amplitude * Math.cos(t * 66) * .55, 'YXZ')
+    this.trauma = Math.max(0, this.trauma - dt * 2.4)
+    const fov = 56 + 11 * this.boost - this.zoom * 14 + clamp(1.35 - camera.aspect, 0, .7) * 30
+    if (Math.abs(camera.fov - fov) > .001) {
+      camera.fov = fov
+      camera.updateProjectionMatrix()
+    }
+    camera.updateMatrixWorld()
+  }
+}
