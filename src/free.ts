@@ -1,5 +1,7 @@
 import { Vector3 } from 'three'
 import type { CityLayout, Landmark, Queries } from './contracts.ts'
+import type { CollisionWorld } from './motion/collision.ts'
+import { sample } from './motion/wires.ts'
 import type { Vehicle } from './traffic/drivers.ts'
 import { bayRadius } from './city/port.ts'
 import { HERO_HEIGHT, HERO_RADIUS } from './motion/controller.ts'
@@ -56,9 +58,21 @@ export function arrival(world:Queries,requested:Vector3,cars:Fleet):Vector3|null
   return null
 }
 
+export interface Landing extends Landmark {
+  wireId?: number
+}
+
+function surface(city:CityLayout,pos:Vector3,id:number):Landing {
+  const kind=city.solids.find(s=>s.id===id)?.kind
+  const name=kind==='water'?'Baía do Farol':kind==='tree'?'Copa da árvore':kind==='vehicle'?'Veículo estacionado':
+    kind==='bridge'?(overBridge(pos.x,pos.z)?'Ponte das Velas':'Porto'):kind==='building'||kind==='roof'?'Cobertura':
+    kind==='facade'?'Marquise':kind==='ground'?'Rua':!kind?'Poste':'Apoio'
+  return {id:'livre',kind:'district',name,pos,radius:3}
+}
+
 /** Choose an actual walkable surface. Use a small radial search to avoid
  * wedging a shoulder in a wall beside a rooftop, awning or mast. */
-export function destination(city:CityLayout,world:Queries,x:number,z:number,cars:Fleet=[]):Landmark|null {
+export function destination(city:CityLayout,world:Queries,x:number,z:number,cars:Fleet=[]):Landing|null {
   if(!Number.isFinite(x) || !Number.isFinite(z)) return null
   for (let i=0;i<=36;i++) {
     const distance=i ? i<=12?.48:i<=24?1.13:2.5 : 0
@@ -69,15 +83,63 @@ export function destination(city:CityLayout,world:Queries,x:number,z:number,cars
     if(!support || support.solidId<0) continue
     const pos=arrival(world,new Vector3(p.x,support.y,p.z),cars)
     if(!pos || !world.canStand(pos,HERO_RADIUS+.025,HERO_HEIGHT+.04)) continue
-    const kind=city.solids.find(s=>s.id===support.solidId)?.kind
-    const name=kind==='water'?'Baía do Farol':kind==='tree'?'Copa da árvore':kind==='vehicle'?'Veículo estacionado':
-      kind==='bridge'?(overBridge(pos.x,pos.z)?'Ponte das Velas':'Porto'):kind==='building'||kind==='roof'?'Cobertura':kind==='ground'?'Rua':!kind?'Poste':'Apoio'
-    return {id:'livre',kind:'district',name,pos,radius:3}
+    return surface(city,pos,support.solidId)
   }
   return null
 }
 
+/** Keep the ordinary roof or street as the default. Wires follow in order
+ * of cursor distance. Then descend through the real, unobstructed floors.
+ * A point below an overhang is legal. A point inside a solid never is. */
+export function levels(city:CityLayout,world:CollisionWorld,x:number,z:number,cars:Fleet=[]):Landing[] {
+  const top=destination(city,world,x,z,cars)
+  if(!top) return []
+  const {x:cx,z:cz}=withinBay(x,z)
+  const cursor=new Vector3(cx,0,cz)
+  const nearby=new Map<number,{point:Landing,d2:number}>()
+  const reach=3.4
+  for(const line of world.wires.query(cx,cz,reach)){
+    // Give a pole or an insulator its own landing, just shy of the junction.
+    const margin=Math.min(.18,.72/line.lengthXZ)
+    const t=Math.max(margin,Math.min(1-margin,line.project(cursor)))
+    const pos=sample(line,t,new Vector3())
+    const d2=(pos.x-cx)**2+(pos.z-cz)**2
+    if(d2>reach*reach || d2>=(nearby.get(line.id)?.d2??Infinity))continue
+    if(!world.canStand(pos,HERO_RADIUS,HERO_HEIGHT)) continue
+    nearby.set(line.id,{point:{id:'livre',kind:'district',name:'Fio elétrico',pos,radius:3,wireId:line.id},d2})
+  }
+  const result=[top]
+  for(const {point} of [...nearby.values()].sort((a,b)=>a.d2-b.d2 || b.point.pos.y-a.point.pos.y)){
+    result.push(point)
+  }
+  const p=top.pos
+  let previous=p.y
+  while(previous>city.waterY){
+    const below=world.groundAt(p.x,p.z,previous-.012)
+    if(!below || below.y>=previous)break
+    previous=below.y
+    if(below.solidId<0) continue
+    const pos=arrival(world,new Vector3(p.x,below.y,p.z),cars)
+    if(pos && world.canStand(pos,HERO_RADIUS,HERO_HEIGHT)) result.push(surface(city,pos,below.solidId))
+  }
+  return result
+}
+
+/** On a chosen conductor, forward on arrival follows the span.
+ * Near a junction prefer the part long enough for a running start. */
+export function landingYaw(city:CityLayout,point:Landing,yaw:number) {
+  if(point.wireId===undefined) return yaw
+  const line=city.wires.find(w=>w.id===point.wireId)
+  if(!line)return yaw
+  const angle=Math.atan2(line.b.x-line.a.x,line.a.z-line.b.z)
+  const nearA=point.pos.distanceToSquared(line.a)<6.25
+  const nearB=point.pos.distanceToSquared(line.b)<6.25
+  if(nearA!==nearB)return nearA ? angle : angle+Math.PI
+  return Math.cos(angle-yaw)<0 ? angle+Math.PI : angle
+}
+
 export interface ReturnPoint {
+  wireId?: number
   pos: Vector3
   yaw: number
   pitch: number

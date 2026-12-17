@@ -3,7 +3,7 @@ const ids = {
   xbox: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)',
 }
 const buttons = {
-  accept: 0, back: 1, square: 2, previous: 4, next: 5, aim: 6, fire: 7, map: 8,
+  accept: 0, back: 1, square: 2, triangle: 3, previous: 4, next: 5, aim: 6, fire: 7, map: 8,
   pause: 9, sprint: 10, lock: 11, up: 12, down: 13, left: 14, right: 15,
 }
 

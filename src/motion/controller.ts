@@ -89,16 +89,19 @@ export class MotionController implements MotionState {
     return this.airDash && !this.dashCooldown && this.mode !== 'mantle' && this.mode !== 'slam'
   }
 
-  teleport(pos: Vector3) {
+  teleport(pos: Vector3,wireId?:number,yaw=0) {
     this.events.length = 0
     this.pos.copy(pos)
     this.vel.set(0, 0, 0)
-    this.facing.set(0, 0, -1)
+    this.facing.set(Math.sin(yaw),0,-Math.cos(yaw))
     this.coyote = this.buffered = this.avoid = this.dashCooldown = 0
     this.launchPressed = false
     this.airDash = true
     this.detach()
-    if (this.snapDown(0.04)) this.ground()
+    if (wireId!==undefined && this.ride.mount(pos,wireId,this.facing)) {
+      this.mode='wire'
+      this.applyRide()
+    } else if (this.snapDown(0.04)) this.ground()
     this.peakY = this.pos.y
     this.slamDrop = 0
   }

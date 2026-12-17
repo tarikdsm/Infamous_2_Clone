@@ -45,9 +45,9 @@ export const topics = [
   },
   {
     name: 'Exploração',
-    tip: 'Explore sem cronômetro. Deslize pela baía, suba nos guindastes ou chame máquinas onde estiver. Provas e arenas são opcionais.',
+    tip: 'Abra o mapa e escolha Ponto livre. Quando houver apoios sobrepostos, mude de nível para viajar ao fio, à rua ou à água. Provas e arenas são opcionais.',
     rows: [
-      ['map','Mapa e viagem rápida'],['spar','Chamar ou dispensar máquinas'],['trial','Iniciar ou encerrar prova'],['cursor','Ponto livre no mapa'],
+      ['map','Mapa e viagem rápida'],['spar','Chamar ou dispensar máquinas'],['trial','Iniciar ou encerrar prova'],['cursor','Ponto livre no mapa'],['drain','Mudar nível no mapa'],
       ['pause','Pausar'],['help','Consultar controles'],['photo','Modo foto'],['hud','Mostrar ou ocultar interface'],['stats','Desempenho'],
     ],
   },

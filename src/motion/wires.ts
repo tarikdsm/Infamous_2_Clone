@@ -155,6 +155,23 @@ export class Ride {
     this.tangent.normalize().multiplyScalar(this.sign)
   }
 
+  /** Restore an exact standing position, even where two lines intersect. */
+  mount(position:Vector3,id:number,look:Vector3) {
+    for(const track of this.network.query(position.x,position.z,.02)){
+      if(track.id!==id)continue
+      const t=track.project(position)
+      if(sample(track,t,this.scratch).distanceToSquared(position)>.0001)continue
+      this.track=track
+      this.t=t
+      this.speed=0
+      this.sign=track.along.dot(look)<0?-1:1
+      this.atExit=false
+      this.updatePose(track)
+      return true
+    }
+    return false
+  }
+
   catch(p: Vector3, velocity: Vector3, move: Vector3, grounded: boolean) {
     let best = Infinity
     const reach = grounded ? 0.62 : 0.58

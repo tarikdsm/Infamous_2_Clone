@@ -197,14 +197,19 @@ body[data-screen=map] #menu { background:radial-gradient(ellipse at 77% 48%,#164
 .places { width:min(36vw,29em); flex-shrink:0 }
 .places h2 { font-size:3.59em; white-space:nowrap }
 .scout { padding:.92em .55em 0 }
-.scout h3 { color:var(--gold); margin:0 0 .83em }
+.scout-head { display:flex; align-items:center; justify-content:space-between; min-height:2.14em; margin:0 0 .4em }
+.scout h3 { color:var(--gold); margin:0 }
+.scout-head button { display:flex; align-items:center; padding:.22em .46em; gap:.62em; background:#d4edf11a; font-weight:600 }
+.scout-head button:hover { background:#d4edf132 }
+.scout-head b { color:var(--gold); font-variant-numeric:tabular-nums }
 .scout canvas { display:block; width:100%; max-height:23vh; object-fit:cover; border:1px solid #87b7c64a }
 #landing { margin:.5em 0 .25em; font:700 1.5em/1.2 var(--display); text-transform:uppercase }
 #move-pin { font-size:.93em; color:#bed6d8 }
 #legend [data-action=cursor][aria-pressed=true] { color:var(--gold) }
 @media(max-aspect-ratio:1/1) {
   .scout { padding-top:.36em }
-  .scout h3 { display:none }
+  .scout-head { font-size:.86em }
+  .scout h3 { font-size:1.1em }
   .scout canvas { max-height:10vh }
   #landing { font-size:1.16em }
 }

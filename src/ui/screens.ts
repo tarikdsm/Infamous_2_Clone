@@ -140,9 +140,11 @@ export function map(g: Game,page: number,cells:Cell[]=[]) {
       ${tabs(['Destinos','Provas','Arenas','Células'],page)}
       <div class="place-list">${page===3?cellList(g,cells):page===2?arenas:page?routes:destinations}</div>
       ${page===0?`<div class="scout" hidden>
-        <h3>Ponto livre</h3>
+        <div class="scout-head"><h3>Ponto livre</h3>
+          <button data-action="level" hidden><span></span> Mudar nível <b></b></button>
+        </div>
         <canvas width="768" height="296" aria-label="Área de chegada ampliada"></canvas>
-        <p id="landing"></p><p id="move-pin"></p>
+        <p id="landing" aria-live="polite"></p><p id="move-pin"></p>
       </div>`:''}
       <div class="travel-info"></div>
       <div class="map-actions">

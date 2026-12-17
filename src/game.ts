@@ -6,7 +6,7 @@ import type { City, Hero, Landmark, MotionEvent, MotionInput } from './contracts
 import { AudioEngine } from './audio/index.ts'
 import { Activities, timeString, splitString, type Route } from './activities.ts'
 import { bayRadius, skimHeight } from './city/port.ts'
-import { arrival, canPlaceReturn, overBridge, type ReturnPoint } from './free.ts'
+import { arrival, canPlaceReturn, landingYaw, overBridge, type Landing, type ReturnPoint } from './free.ts'
 import { createCity } from './city/index.ts'
 import { createHero } from './hero/index.ts'
 import { approach } from './hero/approach.ts'
@@ -53,6 +53,7 @@ export class Game {
   readonly storm = new DistantStorm()
   readonly opponents = new Opponents()
   returnPoint?: ReturnPoint
+  private checkpointWire?: number
   readonly checkpoint = this.city.spawn.clone()
   readonly checkpointLook = new Vector3(0,0,-1)
   readonly hurtDirection = new Vector3()
@@ -174,13 +175,12 @@ export class Game {
   }
   placeReturn() {
     if (!this.canSetReturn) return false
-    this.returnPoint={pos:this.player.pos.clone(),yaw:this.camera.yaw,pitch:this.camera.pitch,name:this.location}
+    this.returnPoint={pos:this.player.pos.clone(),wireId:this.player.wireId??undefined,yaw:this.camera.yaw,pitch:this.camera.pitch,name:this.location}
     return true
   }
-  private warp(requested: Vector3, yaw: number, savePoint = true, pitch?: number) {
+  private warp(requested: Vector3, yaw: number, savePoint = true, pitch?: number, wireId?:number) {
     const p=this.landingAt(requested) ?? this.city.spawn
-    this.player.teleport(p)
-    worldMove(this.player.facing,0,-1,yaw)
+    this.player.teleport(p,p===requested?wireId:undefined,yaw)
     this.view.reset()
     const g=this.graphics
     this.traffic.update(0,this.time,p,this.player,g.quality,g.atmosphere.storm,g.atmosphere.night)
@@ -202,20 +202,21 @@ export class Game {
     this.input.clear()
     this.notice.expires = 0
     if (savePoint) {
+      this.checkpointWire=this.player.wireId??undefined
       this.checkpoint.copy(p)
       worldMove(this.checkpointLook,0,-1,yaw)
     }
     for(const a of this.battle.arenas) a.distance = a.mark.pos.distanceTo(this.player.pos)
   }
-  travel(p: Landmark) {
+  travel(p: Landing) {
     this.activities.cancel()
     this.ghost.cancel()
     this.activities.waypoint = null
     this.battle.disabled = false
-    const yaw = p.kind==='arena' ? .52 : p.id==='livre' ? this.camera.yaw : p.id==='mirante' ? 2.05 :
+    const yaw = p.kind==='arena' ? .52 : p.id==='livre' ? landingYaw(this.city,p,this.camera.yaw) : p.id==='mirante' ? 2.05 :
       p.id==='guindaste' ? 2.6 : p.id==='cargueiro' ? -1.64 : p.id==='terminal' ? .42 :
       p.id==='silos' ? 1.94 : p.id==='ponte' ? .29 : 0
-    this.warp(p.pos,yaw,true,p.id==='ponte'?-.352:undefined)
+    this.warp(p.pos,yaw,true,p.id==='ponte'?-.352:undefined,p.wireId)
     this.battle.selectArena(null)
     this.message(p.name,'Exploração livre')
   }
@@ -271,11 +272,11 @@ export class Game {
     const mark=this.returnPoint
     const atMark=!water && mark && !this.battle.active ? this.landingAt(mark.pos) : null
     if (mark && atMark) {
-      this.warp(atMark,mark.yaw,false,mark.pitch)
+      this.warp(atMark,mark.yaw,false,mark.pitch,mark.wireId)
       this.message('Ponto de retorno',mark.name+(atMark===mark.pos?'':'   /   Rua ocupada, chegada ao lado.'),'blue',1.75)
       return
     }
-    this.warp(this.checkpoint,Math.atan2(this.checkpointLook.x,-this.checkpointLook.z),false)
+    this.warp(this.checkpoint,Math.atan2(this.checkpointLook.x,-this.checkpointLook.z),false,undefined,this.checkpointWire)
     this.message(water ? 'Resgate na baía' : 'Posição recuperada','Você voltou ao último apoio seguro.','blue',1.95)
   }
   private motionEvent(event: MotionEvent) {
@@ -438,6 +439,7 @@ export class Game {
           this.world.canStand(p.pos,.34,1.78)) {
         const safe = this.world.groundAt(p.pos.x,p.pos.z,p.pos.y+.08)
         if (safe && safe.solidId >= 0 && Math.abs(safe.y-p.pos.y)<.09) {
+          this.checkpointWire=undefined
           this.checkpoint.copy(p.pos)
           this.checkpointLook.copy(m.look)
         }

@@ -12,7 +12,7 @@ import { Photography } from './photo.ts'
 import { Calibration } from './calibration.ts'
 import { downloadProgress, openProgress, transferHints } from './transfer.ts'
 import { icon } from './art.ts'
-import { commandTable } from './bindings.ts'
+import { commandTable, key } from './bindings.ts'
 import { modify, options, settingsTabs, valueWidget, qualityNames } from './options.ts'
 import { home, pause, settings, guide, map, footer, gear, type Screen } from './screens.ts'
 
@@ -229,6 +229,7 @@ export class Menus {
     const toggle=get('[data-action="cursor"]',this.legend)
     toggle.setAttribute('aria-pressed',String(!!this.cursor))
     if(!this.cursor) return
+    get('[data-action="level"] span',this.content).innerHTML=key(this.device,'drain')
     get('#move-pin').textContent=this.c.device==='keys' ? 'Clique ou use WASD para mover. Shift acelera.' :
       'Mova com os analógicos. Use o direcional para ajustar.'
   }
@@ -258,6 +259,9 @@ export class Menus {
     if(this.cursor) {
       const take=get<HTMLButtonElement>('[data-action="take"]',this.content)
       const pin=get<HTMLButtonElement>('[data-action="pin"]',this.content)
+      const level=get<HTMLButtonElement>('[data-action="level"]',this.content)
+      level.hidden=this.cursor.count<2
+      get('b',level).textContent=String(this.cursor.level+1)+' / '+this.cursor.count
       take.disabled=pin.disabled=!target
       if(!target || target.kind==='cell') {
         info.textContent='Escolha outro ponto'
@@ -404,6 +408,13 @@ export class Menus {
         return
       case 'pick': this.show('map');this.plot(true);return
       case 'cursor': this.plot(!this.cursor);return
+      case 'level':
+        if(this.cursor && this.cursor.count>1){
+          this.cursor.cycle()
+          get('[data-action="level"]',this.content).blur()
+          this.chart()
+        }
+        return
       case 'markReturn':
         if(!g.placeReturn()) return
         this.show('explore',this.index)
@@ -515,6 +526,7 @@ export class Menus {
       if(active?.matches('button:focus-visible')) active.blur()
       this.plot(!this.cursor)
     }
+    else if(this.cursor && c.press('drain')) this.activate('level')
     else if(c.press('accept') || c.press('jump')) {
       if(c.device==='keys' && active?.matches('button:focus-visible') && (!active.hasAttribute('data-row') || active.hasAttribute('data-tab'))) active.click()
       else this.activate(this.rows[this.index]?.dataset.action)
