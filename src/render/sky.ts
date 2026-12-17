@@ -70,9 +70,17 @@ export class Atmosphere {
         uniform vec3 lightDirection, strike;
         varying vec3 ray;
         vec3 pano(sampler2D source, float u, float v) {
-          vec3 c=texture2D(source,vec2(clamp(u,.002,.998),clamp(v,.02,.997))).rgb;
+          // The azimuth wraps once per turn. Implicit derivatives crossing
+          // that meridian would select a mip covering the entire panorama.
+          // Measure the short arc for both samples at the join.
+          vec2 uv=vec2(u,v), dx=dFdx(uv), dy=dFdy(uv);
+          dx.x-=round(dx.x);
+          dy.x-=round(dy.x);
+          uv=clamp(uv,vec2(.002,.02),vec2(.998,.997));
+          vec3 c=textureGrad(source,uv,dx,dy).rgb;
           float seam = min(u,1.-u);
-          vec3 other=texture2D(source,vec2(1.-u, v)).rgb;
+          vec2 flip=vec2(-1.,1.);
+          vec3 other=textureGrad(source,vec2(1.-uv.x,uv.y),dx*flip,dy*flip).rgb;
           return mix(c,other,.5*(1.-smoothstep(.0,.045,seam)));
         }
         void main(){
