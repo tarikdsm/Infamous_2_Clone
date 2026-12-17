@@ -3,6 +3,7 @@ import type { CityLayout, HeroAction, MotionState, Queries, Solid } from '../con
 import { HERO_HEIGHT, HERO_RADIUS } from '../motion/index.ts'
 import { Arena, stepUnit, Unit, visible, type Projectile } from './arena.ts'
 import { Sparring, type PracticeGroup } from './sparring.ts'
+import { contact, durations } from './timing.ts'
 import { GridTarget, shockRange } from './grid.ts'
 
 export interface BattleInput {
@@ -34,7 +35,6 @@ export type BattleEvent = {
 const F = new Vector3(), A = new Vector3(), B = new Vector3()
 const range = 58
 const attackRange = 3.1
-const contact = .42
 const strikingDistance = 1.33
 function stride(progress: number) {
   const x = Math.min(progress / contact, 1)
@@ -42,9 +42,6 @@ function stride(progress: number) {
 }
 const pulseCost = 35
 export const launchCost = 25
-export const durations: Readonly<Record<HeroAction, number>> = {
-  punch: .345, kick: .49, shoot: .208, pulse: .52, land: .26, hit: .27, drain: .65,
-}
 
 /** Fixed-step arena simulation. Rendering and audio consume snapshots of the tick's events. */
 export class Combat {

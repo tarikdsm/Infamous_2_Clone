@@ -1,6 +1,7 @@
 import { Euler, Quaternion, Vector3 } from 'three'
 import type { Color } from 'three'
 import type { HeroPose } from '../contracts.ts'
+import { Striking } from './striking.ts'
 import { Rest } from './rest.ts'
 import { Flight } from './flight.ts'
 import { Footwork } from './footwork.ts'
@@ -32,6 +33,7 @@ export function animate(rig: Rig, energy: Color) {
   const feet = new Footwork()
   const flight = new Flight()
   const idle = new Rest()
+  const strike = new Striking()
   const surf = new Surf()
   const grip = new Grip()
   const wall = new WallStride()
@@ -171,8 +173,8 @@ export function animate(rig: Rig, energy: Color) {
     const land = action==='land' ? (1-smooth(.16,1,phase)) : 0
     const hit = action==='hit' ? 1-smooth(.08,1,phase) : 0
     const active = action==='punch' || action==='kick'
-    const anticipation = active ? Math.sin(sat(phase/.3)*Math.PI) : 0
-    const reach = active ? smooth(.17,.42,phase)*(1-smooth(.5,.93,phase)) : 0
+    strike.prepare(dt,pose)
+    const {wind:anticipation,extend:reach}=strike
     const punch = action==='punch' ? reach : 0, kick = action==='kick' ? reach : 0
     const pulse = action==='pulse' ? 1-smooth(.23,.91,phase) : 0
     const drain = action==='drain' ? 1-launch : 0
@@ -201,13 +203,15 @@ export function animate(rig: Rig, energy: Color) {
       tilt=.028+.074*weight-.318*bank+.042*sway-kick*.21
       hipTwist=(-.255-.765*weight-.092*bank)*(1-.64*reach)+side*punch*.31+kick*.23
     } else if (ground) {
-      h += walk*lerp(-.032-.024*bounce,-.094+.039*bounce,run) - land*.275 - hit*.15 - pulse*.113 - drain*.08 - anticipation*.077 - punch*.047
+      h += walk*lerp(-.032-.024*bounce,-.094+.039*bounce,run) - land*.275 - hit*.15 - pulse*.113 - drain*.08 - anticipation*.034 - punch*.022
+      h-=.044*strike.guard+.03*strike.brace+.025*strike.recoil
       lean -= walk*(.036+run*.21+.061*smooth(6.5,10.8,speed)) + land*.79 - hit*.34 + punch*.16 - kick*.28 + pulse*.23
-      x = lerp(x,weight*(.036-.017*run),walk) - kick*.115
-      z = .012*walk + .11*land
-      turn = lerp(turn,swing*(.129+.117*run),walk) - anticipation*side*.51 + side*punch*.74 + kick*.51 + hit*.47
-      tilt += walk*(-weight*.04+velocity.x*.014) - kick*.21
-      hipTwist = lerp(hipTwist,-.171*swing,walk) + side*punch*.31 + kick*.23
+      x = lerp(x,weight*(.036-.017*run),walk) - strike.brace*.119
+      z = .012*walk + .11*land-.066*punch+.015*anticipation
+      turn = lerp(turn,swing*(.129+.117*run),walk) - anticipation*side*.329 + side*punch*.746 + kick*.478 + hit*.47
+      turn+=.069*side*strike.recoil+.051*strike.brace
+      tilt += walk*(-weight*.04+velocity.x*.014) - strike.brace*.156 - side*.094*punch
+      hipTwist = lerp(hipTwist,-.171*swing,walk) - side*.151*anticipation + side*strike.drive*.362
       const loose=1-Math.max(reach,anticipation,hit,land)
       const awake=smooth(1.8,4.6,feet.still)
       const restShift=awake*(Math.sin(.96*time)*.022+.012*Math.sin(1.54*time))
@@ -325,7 +329,7 @@ export function animate(rig: Rig, energy: Color) {
     previous = mode
     previousAction = action
     transition = Math.max(0,transition-dt)
-    let blend = reset || transition <= 0 || active || shoot || pulse || drain || down ? 1 : 1-Math.exp(-dt*29)
+    let blend = reset || transition <= 0 || active || strike.guard || shoot || pulse || drain || down ? 1 : 1-Math.exp(-dt*29)
     if (runningWall || (mantle || climb && grip.guarded) && pose.grip) blend=1
     const releasing=recovery<recoveryTime
     let arcOut=0
@@ -421,7 +425,7 @@ export function animate(rig: Rig, energy: Color) {
         const step=feet.legs[i]
         goal.pitch=step.pitch
         const ankle=.09*Math.cos(step.pitch)+Math.max(.085*Math.sin(step.pitch),-.187*Math.sin(step.pitch))
-        foot.lerp(temp.set(step.x,ankle+step.lift+step.level,step.z),1-kick)
+        foot.set(step.x,ankle+step.lift+step.level,step.z)
         goal.yaw=step.yaw
         const arm = Math.cos(tau*gait+.214)
         const armArc=Math.sin(tau*gait-.17)
@@ -534,20 +538,9 @@ export function animate(rig: Rig, energy: Color) {
       }
 
       if (ground && (land || hit)) palm.lerp(temp.set(s*.23,-.36,-.29),land+hit)
-      if (ground && kick && s===1) {
-        foot.lerp(temp.set(.104,1.049,-.79),kick)
-        goal.pitch = .61*kick
-        if (skimming) goal.yaw=lerp(goal.yaw,-.14,kick)
-      }
-      if (active) {
-        palm.lerp(temp.set(.024*s,-.022,-.317),.74)
-        pole.set(.53*s,-.91,.31)
-        goal.grip = 1.61
-        if (action==='punch' && s===side) {
-          palm.lerp(temp.set(.09*s,-.14,-.16),anticipation)
-          palm.lerp(temp.set(-.075*s,-.031,-.551),reach)
-        }
-      }
+      if(ground && action==='kick')strike.boot(s,goal,skimming || feet.onParked,velocity,feet.legs[i].level)
+      if(ground && action==='kick' && s===1 && feet.onParked)feet.stopKick(goal)
+      strike.hand(s,goal,action==='punch')
       if (drain || pulse) {
         palm.lerp(temp.set((drain ? .171 : .47)*s,drain ? .151 : .03,drain ? -.476 : -.206),Math.max(drain,pulse))
         pole.lerp(temp.set(s*.49,-.74,.78),launch ? drain : 1)
@@ -590,7 +583,7 @@ export function animate(rig: Rig, energy: Color) {
         grip.detach(shoulder,now.hand,root.position,inverse)
       }
       origin.copy(thigh.position).applyQuaternion(hip.quaternion).add(hip.position)
-      if (skimming && !(kick && s===1)) {
+      if (skimming && !(strike.chamber && s===1)) {
         // During touchdown the airborne pelvis may still be above its
         // surfing height. Plant each boot within the available leg reach.
         now.pitch=now.toe=0

@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { durations } from '../combat/index.ts'
+import { durations } from '../combat/timing.ts'
 import { GRAVITY, JUMP } from '../motion/controller.ts'
 import type { HeroPose, HeroTerrain } from '../contracts.ts'
 
