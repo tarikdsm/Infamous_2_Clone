@@ -96,6 +96,17 @@ export class MotionController implements MotionState {
     return this.airDash && !this.dashCooldown && this.mode !== 'mantle' && this.mode !== 'slam'
   }
 
+  /** Apply a swept displacement of the support. During a pull-up the
+   * validated path belongs to the same moving frame as the player's hands. */
+  carry(delta: Vector3) {
+    this.pos.add(delta)
+    if (this.mode === 'mantle' || this.joint) {
+      this.mantleFrom.add(delta)
+      this.mantleOver.add(delta)
+      this.mantleTo.add(delta)
+    }
+  }
+
   teleport(pos: Vector3,wireId?:number,yaw=0) {
     this.events.length = 0
     this.pos.copy(pos)
@@ -734,19 +745,20 @@ export class MotionController implements MotionState {
     else this.detach(.1)
   }
 
-  /** Co-planar slices of a stepped roof or handrail share the same exposed
-   * face. A shoulder can reach the next tread even with feet over the lower
-   * one. Only use the ordinary step allowance, never round a corner here. */
-  private sharedStep(wall: Collider, next: Collider) {
-    if (wall.kind !== 'bridge' || next.kind !== 'bridge' || next.max.y - wall.max.y > STEP) return false
+  /** A shoulder can reach the next tread while the feet are over the lower
+   * one. Only a coplanar seam permits a correction, never a corner. */
+  private sharedEdge(wall: Collider, next: Collider) {
+    const hull = wall.kind === 'vehicle' && next.kind === 'vehicle' &&
+      !wall.local && wall.id < 0 && next.id < 0
+    if (!hull && (wall.kind !== 'bridge' || next.kind !== 'bridge' || next.max.y - wall.max.y > STEP)) return
     const axis = Math.abs(this.support.x) > .99999 ? 'x' : 'z'
-    if (Math.abs(this.support[axis]) < .99999) return false
+    if (Math.abs(this.support[axis]) < .99999) return
     const edge = this.support[axis] > 0 ? 'max' : 'min'
     const side = axis === 'x' ? 'z' : 'x'
     // A cut around a skylight can split a tread into two coplanar pieces.
     // The centre stays over the original tread, only a shoulder reaches past it.
     const gap = Math.max(wall.min[side] - next.max[side], next.min[side] - wall.max[side])
-    return Math.abs(wall[edge][axis] - next[edge][axis]) < 1e-6 && gap >= -1e-6 && gap < HERO_RADIUS
+    if (Math.abs(wall[edge][axis] - next[edge][axis]) < 1e-6 && gap >= -1e-6 && gap < HERO_RADIUS) return side
   }
 
   private beginMantle(wall: Collider) {
@@ -780,9 +792,18 @@ export class MotionController implements MotionState {
         HERO_RADIUS, HERO_HEIGHT, this.contacts.normal)
       if (!next?.climbable || next.local || next.radius || next.kind === 'tree' || column(wall) ||
         next.max.y <= wall.max.y + .04) return false
-      if (this.sharedStep(wall, next)) {
-        if (next.max.y - this.pos.y > LEDGE_REACH) return false
-        this.mantleOver.y = this.mantleTo.y = next.max.y
+      const side = this.sharedEdge(wall, next)
+      if (side) {
+        if (next.max.y - wall.max.y <= STEP) {
+          if (next.max.y - this.pos.y > LEDGE_REACH) return false
+          this.mantleOver.y = this.mantleTo.y = next.max.y
+        } else {
+          // At a high cabin wall, move one shoulder clear of the seam and
+          // land on the *lower* deck. Sweep both legs of the adjusted path.
+          const landing = next.min[side] > wall.min[side] ? next.min[side] - HERO_RADIUS : next.max[side] + HERO_RADIUS
+          if (Math.abs(landing - this.pos[side]) > HERO_RADIUS + 1e-6) return false
+          this.mantleOver[side] = this.mantleTo[side] = landing
+        }
         if (!this.clear(this.mantleFrom, this.mantleOver) || !this.clear(this.mantleOver, this.mantleTo)) return false
       } else {
         if (this.support.dot(this.contacts.normal) < .95) return false

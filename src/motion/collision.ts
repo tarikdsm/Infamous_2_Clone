@@ -147,6 +147,15 @@ export class CollisionWorld implements Queries {
   readonly wires: WireNetwork
   /** The traffic simulation owns this small list and culls it around the player. */
   dynamic: readonly Collider[] = []
+  /** Floating structures move independently of the traffic's visibility list. */
+  floating: readonly Collider[] = []
+  private floatingBounds?: {
+    list: readonly Collider[]
+    minX: number
+    maxX: number
+    minZ: number
+    maxZ: number
+  }
   private readonly solids = new Grid<Collider>()
   private readonly direction = new Vector3()
   private readonly normal = new Vector3()
@@ -169,13 +178,26 @@ export class CollisionWorld implements Queries {
     }
   }
 
+  /** Optional envelope of the full route. Replacing the collider list
+   * bypasses the old envelope, including during a passenger sweep. */
+  boundFloating(minX: number, maxX: number, minZ: number, maxZ: number) {
+    this.floatingBounds = { list: this.floating, minX, maxX, minZ, maxZ }
+  }
+
   private nearby(x: number, z: number, r: number, dx=0, dz=0) {
     const list = this.solids.query(x, z, r, dx, dz)
-    if (this.dynamic.length) {
+    if (this.dynamic.length || this.floating.length) {
       const x0=x+Math.min(0,dx)-r, x1=x+Math.max(0,dx)+r
       const z0=z+Math.min(0,dz)-r, z1=z+Math.max(0,dz)+r
       for (const c of this.dynamic) {
         if (c.max.x>=x0 && c.min.x<=x1 && c.max.z>=z0 && c.min.z<=z1) list.push(c)
+      }
+      const b = this.floatingBounds
+      if (this.floating.length && (!b || b.list !== this.floating ||
+          (b.maxZ >= z0 && b.minZ <= z1 && b.maxX >= x0 && b.minX <= x1))) {
+        for (const c of this.floating) {
+          if (c.max.z>=z0 && c.min.z<=z1 && c.max.x>=x0 && c.min.x<=x1) list.push(c)
+        }
       }
     }
     return list
