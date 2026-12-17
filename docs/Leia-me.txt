@@ -20,6 +20,8 @@ EXPLORAÇÃO LIVRE
 Selecione Jogar. Siga a faixa com W e acelere no cabo com Shift. Aponte para
 a saída antes de cruzar o poste. Pressione Espaço para saltar. Segure no ar
 para planar. Corra em direção a fachadas e postes para subir.
+Na fachada, aponte para o lado e toque Q para correr pela parede.
+Salte para a parede oposta na viela ou use o impulso para chegar a um fio.
 
 Para usar a Tração, mire num cabo com o botão direito do mouse. Ao ver o
 losango azul, pressione Q. Custa 15 de carga e alcança até 32 metros.
@@ -47,6 +49,9 @@ Na Estação das Marés, use a Ascensão sobre o círculo azul da água.
 Mantenha a corrida para o norte para alcançar o mezanino. Outros dois
 círculos na margem do salão dão acesso à cobertura pela claraboia.
 
+Em Personagem, troque a cor e a estampa da jaqueta de Íris e escolha entre
+capuz, tranças, lenço e visor. Use Q e E para alternar as abas.
+
 Esc ou P pausa. Em Exploração livre, guarde uma posição e a câmera para
 repetir manobras com V. Sem marca, V recupera o último apoio seguro.
 Escolha um dos cinco grupos de máquinas e se eles atacam ou servem de alvos.
@@ -58,7 +63,8 @@ F2 abre o modo foto. H oculta a interface. K mostra todos os comandos.
 CONTROLE
 
 Conecte o controle e pressione um botão com o jogo em foco. Use o analógico
-esquerdo para andar e o direito para a câmera. L3 alterna a corrida. Use
+esquerdo para andar e o direito para a câmera. L3 alterna a corrida. Na
+fachada, aponte para o lado e toque círculo ou B para correr nela. Use
 triângulo e L1 ou Y e LB para a Ascensão. Use L2 e círculo ou LT e B para a
 Tração até o cabo. R3 ou RS ativa o cursor no mapa. Triângulo ou Y muda o nível.
 Chame máquinas pelo menu de pausa. Em Opções > Controles é possível
