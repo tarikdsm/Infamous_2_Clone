@@ -125,7 +125,7 @@ Foram 14.724 verificações válidas e nenhuma falha. Outras 704 posições de p
 
 **Detalhes visuais.** A auditoria mede a maior projeção de vértices além da caixa principal do prédio em cada camada visual. Na planta atual foram 28,2 cm em `solid`, 74,6 cm em `nearby` e 67,8 cm em `detail`. As duas últimas medidas incluem coberturas e seus suportes, agora representados por uma caixa comum. As 104 placas comerciais perpendiculares, antes com haste de até 1,187 m, ficaram paralelas à parede, com moldura de até 20,2 cm.
 
-**Limites.** As folhas, floreiras, grades de janela, bandeirolas, arandelas e aparelhos de ar-condicionado continuam sem apoio individual. Partes do corpo podem cruzar esses detalhes na escalada. Ao subir em linha reta, os pontos de referência da cabeça e do peito do modelo ficam a aproximadamente 35 e 37 cm da parede. Uma floreira de até 39,4 cm pode atingir o tronco. Grades de 24,5 cm e aparelhos de 28 cm afetam principalmente braços e pernas. Essas distâncias vêm da geometria e dos pontos da pose medidos por CPU. O contorno exato das mãos e dos tecidos varia com a animação. Para esses objetos rasos, priorizar ajustes de pose e de profundidade visual evita uma sequência de pequenos obstáculos em cada andar.
+**Relevo das fachadas.** Íris ajusta o tronco, o olhar, as mãos e os pés ao passar pelas floreiras, grades, arandelas e aparelhos de ar-condicionado. A [animação na fachada](relevo.md) usa as dimensões das peças para preparar cada contato. As saliências rasas não quebram o percurso de subida contínua. Toldos e marquises aceitam apoio físico e permitem parar em cima. Folhas, bandeirolas, cabos decorativos e ferragens pequenas podem atravessar o tecido da roupa.
 
 ### Revisão no Chrome
 

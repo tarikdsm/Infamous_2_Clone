@@ -1,14 +1,38 @@
 # Linha Viva
 
-**[Jogar agora no navegador](https://tarikdsm.github.io/Infamous_2_Clone/)** · [Controles](#controles) · [Executar no computador](#como-jogar-localmente)
+**[Jogar agora](https://tarikdsm.github.io/Infamous_2_Clone/)** · [Baixar para Windows](https://github.com/tarikdsm/Infamous_2_Clone/releases/latest/download/Linha-Viva-Windows.zip) · [Vídeo de jogo](https://github.com/tarikdsm/Infamous_2_Clone/releases/latest/download/Linha-Viva-Gameplay.mp4) · [Controles](#controles) · [Desempenho](docs/desempenho.md)
 
-![Íris sobre os fios de Porto Âmbar](public/art/porto.webp)
+[![Íris atravessa a avenida pelos cabos, entre a torre do relógio e o Mercado da Maré](docs/galeria/avenida.webp)](https://tarikdsm.github.io/Infamous_2_Clone/)
 
-**Jogar** coloca Íris na cobertura da Gráfica Estrela, em exploração livre. Atravesse Porto Âmbar pelos fios, escale os prédios e os guindastes, pegue carona no trânsito ou surfe na água até o convés dos navios. Você escolhe o que fazer e onde lutar.
+**Linha Viva** é um jogo de ação em terceira pessoa para navegador. Corra pelos fios de Porto Âmbar, pegue carona no teto de um furgão e salte do alto da ponte para surfar na baía. A cidade, a protagonista e os poderes foram criados para esta primeira área de testes. A campanha fica para uma fase posterior.
 
-Este primeiro distrito é uma área livre para testar a movimentação, a câmera e o combate. O cenário, a protagonista e a identidade visual são originais. A campanha fica para uma fase posterior.
+**Jogar** começa em exploração livre na cobertura da Gráfica Estrela. Você pode atravessar uma praça de combate ou passar por uma largada à vontade. As provas e arenas só começam quando você as escolhe no mapa.
 
 ## Primeiros passos
+
+| Para experimentar | No teclado | No controle |
+| --- | --- | --- |
+| Siga a faixa amarela até o fio | W + Shift | Analógico esquerdo para a frente + clique em L3 ou LS |
+| Salte e mantenha o salto para planar | Espaço | ✕ ou A |
+| Suba em uma parede ou poste | Avance contra o apoio | Avance contra o apoio |
+| Pegue carona num veículo em movimento | Encoste na cabine e segure Espaço | Encoste na cabine e segure ✕ ou A |
+| Escolha onde chegar, até em um fio ou na água | M, depois G para o cursor livre | Create ou View, depois R3 ou RS |
+| Chame adversários na rua | B | Pausa → Chamar máquinas |
+
+Em **Pausa → Exploração livre**, guarde a posição para repetir a manobra, escolha os adversários ou ative carga e vida ilimitadas para a sessão. Em **Personagem**, escolha a roupa e experimente nove movimentos. A prévia permite pausar, aproximar e girar a câmera.
+
+| Íris na Gráfica Estrela | Carona na tempestade |
+| --- | --- |
+| ![Tranças, lenço e condutores da manopla de Íris](docs/galeria/iris.webp) | ![Íris no teto do furgão de gelo durante uma curva na chuva](docs/galeria/carona.webp) |
+| **Ascensão no cabo** | **Rolamento no Mercado** |
+| ![Íris se lança da rede com a mão direita erguida](docs/galeria/ascensao.webp) | ![Rolamento diagonal depois do pouso na avenida](docs/galeria/rolamento.webp) |
+| **Confronto nas Docas** | **Surfe na baía** |
+| ![Disparo de Íris contra uma máquina nas Docas à noite](docs/galeria/docas.webp) | ![Íris surfa na água ao pôr do sol](docs/galeria/baia.webp) |
+
+As imagens acima foram capturadas no jogo com a interface oculta. O vídeo usa a câmera do modo foto, cortes e câmera lenta em algumas manobras.
+
+<details>
+<summary><strong>Guia de exploração, poderes e desafios</strong></summary>
 
 - Na cobertura da Gráfica Estrela, siga a faixa amarela para entrar no primeiro cabo. Acelere e aponte para a rua que deseja seguir antes do cruzamento. Solte a direção para parar. Use o impulso na direção do cabo para ganhar velocidade ou aponte para o lado para sair.
 - Corra em direção a um prédio ou poste para subir. Mantenha o salto pressionado durante a descida para planar. Para descer sem se prender a novos apoios, segure **C** ou **L1**.
@@ -30,11 +54,15 @@ Este primeiro distrito é uma área livre para testar a movimentação, a câmer
 - Para levar seus recordes, conquistas e fantasmas entre o jogo online e o portátil, use **Opções → Progresso**.
 - Volte à prova para correr com o fantasma de sua melhor volta. Cada arco mostra a diferença de tempo. Em **Opções → Controles** você pode ocultá-lo. Só ficam gravadas as trajetórias de até três minutos.
 
+</details>
+
 ## Como jogar localmente
+
+**[Baixe o pacote do Windows](https://github.com/tarikdsm/Infamous_2_Clone/releases/latest/download/Linha-Viva-Windows.zip)**, extraia os quatro arquivos juntos e abra `Jogar-Online-RTX.cmd` para jogar no GitHub Pages ou `Jogar-RTX.cmd` para jogar offline. A versão pronta dispensa Node.js. Confira a placa em uso no canto inferior direito do menu ou pressione **F3** durante a partida.
 
 Use um navegador de computador com WebGL 2 e aceleração gráfica. Para construir a partir do código, use Node.js 24 ou posterior com npm.
 
-**Windows com GPU dedicada.** Abra [Jogar.cmd](Jogar.cmd) na pasta do projeto. Na primeira execução ele instala as dependências. A cada partida, prepara a versão portátil e abre o jogo em uma janela do Chrome ou do Edge. O lançador pede a GPU de alto desempenho e usa um perfil do jogo em `%LOCALAPPDATA%\Linha Viva`. Ele mantém o perfil normal e as configurações do Windows intactos. O canto inferior direito do menu inicial identifica a GPU que o navegador disponibilizou e o nível de qualidade. Na GeForce RTX 3070 o modo automático escolhe Ultra.
+**A partir do código no Windows.** Abra [Jogar.cmd](Jogar.cmd) na pasta do projeto. Na primeira execução ele instala as dependências. A cada partida, prepara a versão portátil e abre o jogo em uma janela do Chrome ou do Edge. O lançador pede a GPU de alto desempenho e usa um perfil do jogo em `%LOCALAPPDATA%\Linha Viva`. Ele mantém o perfil normal e as configurações do Windows intactos. O canto inferior direito do menu inicial identifica a GPU que o navegador disponibilizou e o nível de qualidade. Na GeForce RTX 3070 o modo automático escolhe Ultra.
 
 **GitHub Pages na placa dedicada.** O atalho `output/Jogar-Online-RTX.cmd` abre o endereço público no mesmo perfil dedicado e solicita a placa de alto desempenho. Ele pode ser usado sozinho. A edição online e o arquivo local guardam os dados separadamente. Use **Opções → Progresso** para transferir a partida.
 
@@ -116,11 +144,11 @@ O jogo usa TypeScript, Three.js, WebGL 2 e Web Audio. A simulação avança com 
 - [Projeto](docs/projeto.md) e [plano de entrega](docs/superpowers/plans/2026-12-17-linha-viva.md)
 - [Cidade](docs/cidade.md), [pedestres e aves](docs/vida.md), [trânsito](docs/transito.md), [frota](docs/frota.md) e [veículos estacionados](docs/estacionados.md)
 - [Estação das Marés](docs/estacao.md), [Ponte das Velas](docs/ponte.md), [rede elétrica](docs/rede.md) e [tempestade](docs/chuva.md)
-- [Íris](docs/iris.md), [animações](docs/heroina.md), [movimentação](docs/movimento.md), [corrida nas paredes](docs/parede.md) e [máquinas](docs/maquinas.md)
+- [Íris](docs/iris.md), [animações](docs/heroina.md), [apoios na fachada](docs/relevo.md), [movimentação](docs/movimento.md), [corrida nas paredes](docs/parede.md) e [máquinas](docs/maquinas.md)
 - [Repetição da melhor volta e tempos parciais](docs/fantasma.md)
 - [Revisão de combate e câmera](docs/revisao-jogavel.md)
 - [Validação dos controles no navegador](docs/qa-controles.md)
-- [Oclusão de ambiente em Ultra](docs/oclusao.md)
+- [Desempenho e medições na RTX](docs/desempenho.md), [oclusão de ambiente em Ultra](docs/oclusao.md) e [iluminação](docs/luz.md)
 - [Som e acústica dos abrigos](docs/som.md)
 - [Origem das imagens e músicas, créditos e licenças](docs/arte.md)
 
