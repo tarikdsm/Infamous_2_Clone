@@ -6,6 +6,7 @@ import { ocean, skyline } from './bay.ts'
 import { leafAtlas } from './botany.ts'
 import { architecture } from './buildings.ts'
 import { drawBridge } from './bridge.ts'
+import { clipStaticBatch } from './culling.ts'
 import { drawStation } from './estacao.ts'
 import { ferryPlan } from '../ferry/plan.ts'
 import { createFerryView } from './ferry.ts'
@@ -106,6 +107,8 @@ export function createCity(): City {
     sectors.push({x,z, nearby: mount(layers.nearby, 'Rua ' + region),
       detail: mount(layers.detail, 'Detalhes ' + region)})
   }
+  for (const mesh of statics) clipStaticBatch(mesh)
+  for (const mesh of distant) clipStaticBatch(mesh)
   return {
     ...layout,
     root,sight,ferryX:ferryPlan.east,ferrySpeed:0,

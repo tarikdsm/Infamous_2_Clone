@@ -30,6 +30,9 @@ try {
     const frame=()=>new Promise(requestAnimationFrame)
     const result={gpu:gfx.gpu,quality:gfx.quality,width:gfx.width,height:gfx.height}
     const full=gfx.film.draw.bind(gfx.film)
+    // Film uses the presence of the city shadow to select local occlusion.
+    // Only remove its texture, so both bins keep the same contact pass.
+    const noShafts={map:null}
     const stats=data=>{
       data.sort((a,b)=>a-b)
       const at=p=>Number(data[Math.floor((data.length-1)*p)]?.toFixed(3))
@@ -43,8 +46,9 @@ try {
         // Isolate just the wet-surface reflection or the integration along
         // the sun ray without changing any scene materials or lights.
         if(enabled) return full(scene,camera,state,shadow)
-        if(sunlight) return full(scene,camera,state)
-        return full(scene,camera,{...state,night:0,storm:0})
+        // Clearing rainNight also makes Film infer daylight. Keep shafts off
+        // when isolating wet reflections at night or in the storm.
+        return full(scene,camera,sunlight?state:{...state,night:0,storm:0},noShafts)
       }
       game.save.settings.weather=weather
       gfx.atmosphere.weather(weather,20,game.time)
