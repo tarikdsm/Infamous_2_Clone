@@ -100,7 +100,7 @@ export class Combat {
   get encounter() { return this.sparring ?? this.active }
   get encounters() { return this.groups }
   // Gate on selection, including the frames before a formal arena activates.
-  private get training() { return !this.disabled && (!this.groups.length || !!this.mobile) }
+  get training() { return !this.disabled && (!this.groups.length || !!this.mobile) }
   get energy() { return this.unlimitedCharge && this.training ? 100 : this.charge }
   set energy(value: number) { this.charge = this.unlimitedCharge && this.training ? 100 : value }
   get health() { return this.invulnerableTraining && this.training ? 100 : this.life }
@@ -150,10 +150,10 @@ export class Combat {
     return this.canLaunch(body.mode)
   }
   /** Motion emits launch only after clearance. A blocked takeoff costs nothing. */
-  launched() {
+  launched(cost=launchCost) {
     this.action=undefined
     this.clearQueuedAttacks()
-    this.pay(launchCost)
+    this.pay(cost)
   }
 
   clearQueuedAttacks() {

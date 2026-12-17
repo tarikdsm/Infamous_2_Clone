@@ -3,6 +3,7 @@ import type { Device } from '../input.ts'
 const names = {
   move: ['WASD','L','L'], forward: ['W','L ↑','L ↑'], look: ['Mouse','R','R'],
   sprint: ['Shift','L3','LS'], jump: ['Espaço','✕','A'], dash: ['Q','○','B'],
+  link:['Mouse dir. + Q','L2 + ○','LT + B'],
   ascent: ['R + Espaço','△ + L1','Y + LB'],
   drop: ['C','L1','LB'], melee: ['F','□','X'], pulse: ['E','R1','RB'], drain: ['R','△','Y'],
   aim: ['Mouse dir.','L2','LT'], shoot: ['Mouse esq.','R2','RT'], lock: ['X','R3','RS'],
@@ -25,11 +26,11 @@ export function key(d: Device, which: Command) {
 export const topics = [
   {
     name: 'Movimento',
-    tip: 'Corra contra a parede para subir. No fio, aponte a saída antes do cruzamento. Na exploração livre, segure Absorver e salte perto de uma fonte. Custa 25 de carga.',
+    tip: 'Avance contra a parede para escalar. Na exploração livre, mire num fio e use o impulso para alcançá-lo por 15 de carga. A Ascensão usa 25 perto de uma fonte.',
     rows: [
       ['move','Andar ou subir'],['look','Girar câmera'],['sprint','Correr e acelerar nos fios'],
-      ['jump','Saltar e transpor bordas'],['jump','Planar segurando no ar'],['dash','Impulso ou esquiva'],
-      ['ascent','Ascensão elétrica'],['drop','Soltar ou evitar um apoio'],['reset','Voltar ao último apoio seguro'],
+      ['jump','Saltar e planar segurando'],['dash','Impulso ou esquiva'],['link','Tração até o fio'],
+      ['ascent','Ascensão elétrica'],['drop','Soltar ou evitar um apoio'],['reset','Voltar à marca ou apoio'],
     ],
   },
   {

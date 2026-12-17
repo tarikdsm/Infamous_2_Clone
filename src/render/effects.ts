@@ -1,5 +1,5 @@
 import {
-  Group, InstancedMesh, Matrix4, PlaneGeometry, PointLight, ShaderMaterial, Vector3,
+  Group, InstancedMesh, MathUtils, Matrix4, PlaneGeometry, PointLight, ShaderMaterial, Vector3,
 } from 'three'
 import type { Hero, MotionEvent, MotionState, Queries } from '../contracts.ts'
 import type { BattleEvent, Combat } from '../combat/index.ts'
@@ -22,6 +22,7 @@ interface Trace {
 interface Ring { pos: Vector3; color: LightColor; life: number; radius: number; duration: number }
 const V = new Vector3(), B = new Vector3(), C = new Vector3()
 const rightHand = new Vector3(), leftHand = new Vector3()
+const linkNormal = new Vector3(), linkBinormal = new Vector3()
 const MAX_SHADOWS = 22
 
 /** Local occlusion on the ground and on the face currently being climbed. */
@@ -153,6 +154,11 @@ export class Effects {
       if(event==='land') return
     }
     switch(event) {
+      case 'link':
+        this.ripple(p,1.85,CYAN,.32)
+        this.motes.burst(p,36,6.7,ICE,.27,.086,3)
+        this.flash(p,6.7)
+        break
       case 'launch':
         this.takeoff.copy(p).addScaledVector(body.vel,-1/120)
         this.ripple(this.takeoff,3.25,CYAN,.49)
@@ -270,7 +276,37 @@ export class Effects {
     }
   }
 
-  private trails(dt: number, clock: number, body: DisplayMotion, hero: Hero, combat: Combat) {
+  /** The hand is posed before the current is drawn. Its other end stays
+   * attached to the exact physical foothold as the character approaches. */
+  link(anchor:Vector3,progress:number,clock:number) {
+    V.subVectors(anchor,rightHand)
+    const distance=V.length()
+    if(distance<.03)return
+    const strength=1-MathUtils.smoothstep(progress,.83,1)
+    V.multiplyScalar(1/distance)
+    if(Math.abs(V.y)<.94)linkNormal.set(-V.z,0,V.x).normalize()
+    else linkNormal.set(V.y,-V.x,0).normalize()
+    linkBinormal.crossVectors(V,linkNormal)
+    this.lines.segment(rightHand,anchor,.085,ICE,.75*strength,.53)
+    this.lines.bolt(rightHand,anchor,.059,.39*strength,CYAN,2374+Math.floor(clock*29),false)
+    this.motes.light(anchor,1.02,CYAN,1.32*strength)
+    this.motes.light(rightHand,.45,ICE,.82*strength)
+    if(this.lines.brightness<.5)return
+    const turns=Math.min(5,1.7+distance*.14)
+    const n=Math.ceil(12*turns)
+    for (let strand=0;strand<2;strand++){
+      C.copy(rightHand)
+      for(let i=1;i<=n;i++){
+        const t=i/n,a=(turns*t+progress*2.26)*Math.PI*2+strand*Math.PI
+        const r=Math.min(1,distance/4)*(.062+.22*(1-progress))*Math.sin(Math.PI*t)**.65
+        B.lerpVectors(rightHand,anchor,t).addScaledVector(linkNormal,r*Math.sin(a)).addScaledVector(linkBinormal,r*Math.cos(a))
+        this.lines.segment(C,B,.045,CYAN,(.52+.38*Math.sin(a*.5))*strength)
+        C.copy(B)
+      }
+    }
+  }
+
+  private trails(dt: number, clock: number, body: DisplayMotion, hero: Hero, combat: Combat, linking=false) {
     const { pos, vel, mode } = body
     this.wireWait -= dt
     this.boostWait -= dt
@@ -306,16 +342,16 @@ export class Effects {
       if (this.wireWait <= 0) {
         this.wireWait = 1/44
         V.copy(vel).multiplyScalar(-.42).setY(1.8)
-        this.motes.burst(pos,wire ? 4 : 7,3.2,CYAN,.34,.106,9,V)
+        this.motes.burst(pos,linking ? 3 : wire ? 4 : 7,3.2,CYAN,linking?.21:.34,linking?.064:.106,9,V)
         if (wire && speed > 5) this.motes.burst(pos,2,5,GOLD,.235,.083,10,V)
       }
-      this.motes.light(pos,wire ? .89 : 1.28,ICE,1.2)
+      this.motes.light(pos,linking ? .51 : wire ? .89 : 1.28,ICE,linking?.52:1.2)
       if (wire && speed > .1) {
         V.copy(pos).addScaledVector(body.support,-Math.min(2.4,speed*.21))
         this.lines.bolt(pos,V,.098,1,CYAN,Math.floor(clock*32))
       }
     }
-    const thrust = mode === 'dash' || mode === 'glide' || mode === 'slam'
+    const thrust = (mode === 'dash' && !linking) || mode === 'glide' || mode === 'slam'
     const emitting = combat.action === 'shoot' || combat.action === 'drain'
     const melee = combat.action === 'punch' || combat.action === 'kick'
     const burst = thrust && this.boostWait <= 0
@@ -391,7 +427,7 @@ export class Effects {
       this.lines.segment(p.pos,B,p.heavy ? .37 : .21,RED,1.62,.05)
     }
   }
-  update(dt: number, clock: number, height: number, eye: Vector3, body: DisplayMotion, hero: Hero, combat: Combat, launch?:number) {
+  update(dt: number, clock: number, height: number, eye: Vector3, body: DisplayMotion, hero: Hero, combat: Combat, launch?:number, linking=false) {
     hero.sockets.rightHand.getWorldPosition(rightHand)
     hero.sockets.leftHand.getWorldPosition(leftHand)
     this.lines.begin(eye)
@@ -399,7 +435,7 @@ export class Effects {
     this.shadows.begin()
     this.light.intensity *= Math.exp(-13 * dt)
     if (!this.first && this.light.intensity < .1 && (body.mode === 'wire' || body.mode === 'glide')) this.flash(body.pos,.94)
-    this.trails(dt,clock,body,hero,combat)
+    this.trails(dt,clock,body,hero,combat,linking)
     if(launch!==undefined) this.ascent(launch,hero)
     this.weapons(clock,combat)
     for (let i = this.arcs.length-1; i >= 0; i--) {

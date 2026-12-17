@@ -262,6 +262,13 @@ export class AudioEngine {
     }
     switch(event) {
       case 'jump': this.sound('noise',300,1200,.23,.32,.01,.032); this.thud(.31); break
+      case 'link':
+        this.discharge(.34)
+        this.sound('noise',4800,1720,.31,.22,0,.021)
+        this.sound('sine',212,652,.144,.32,0,.043)
+        this.sound('triangle',138,554,.061,.37,.016,.066)
+        this.sound('noise',780,3200,.34,.47,.02,.057)
+        break
       case 'launch':
         this.discharge(.63)
         this.thud(.52)

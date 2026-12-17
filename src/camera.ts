@@ -34,6 +34,7 @@ export class FollowCamera {
   private wallNormal = new Vector3()
   private followingBend = false
   private manualYaw = false
+  private landingView = 0
 
   constructor(private world: Queries) {}
 
@@ -43,7 +44,7 @@ export class FollowCamera {
     this.distance = 3.85
     this.y = feet.y
     this.offset = this.shoulder * .49
-    this.idle = this.zoom = this.trauma = this.boost = 0
+    this.landingView = this.idle = this.zoom = this.trauma = this.boost = 0
     this.manualYaw = false
     this.frame({ pos: feet, vel: this.temp.set(0,0,0), mode: 'ground' }, 0, false, null, 0)
   }
@@ -68,10 +69,16 @@ export class FollowCamera {
       y = controls.padLookY * speed * .76
     }
     controls.mouseX = controls.mouseY = 0
+    if (x || y || targetLocked) this.landingView = 0
     this.manualYaw = x !== 0
     this.yaw += x * zoomFactor
     this.pitch = clamp(this.pitch + (settings.invert ? y : -y) * zoomFactor, -1.36, 1.22)
     this.idle = (x || y || aiming) ? 0 : this.idle + dt
+  }
+  /** A steeply aimed transfer may leave only sky or pavement in view.
+   * Give the camera a short chance to reveal the landing, never steal a turn. */
+  followLink() {
+    if (this.pitch > .24 || this.pitch < -.53) this.landingView = 1.08
   }
   impact(amount: number) {
     this.trauma = Math.min(this.trauma + amount, 1)
@@ -164,6 +171,7 @@ export class FollowCamera {
     this.focus.copy(view.focus)
     this.offset = view.offset
     this.orbitWall(climb && !aiming && !lock ? body.support : undefined, dt)
+    this.landingView = mode === 'wire' || mode === 'dash' ? Math.max(0, this.landingView - dt) : 0
     if (lock) {
       const to = this.temp.subVectors(lock, this.focus)
       const d = Math.max(.1, Math.hypot(to.x, to.z))
@@ -172,6 +180,8 @@ export class FollowCamera {
       const targetYaw = Math.atan2(to.x, -to.z) - Math.asin(clamp(offset / d, -.74, .74))
       this.yaw += angleDelta(this.yaw, targetYaw) * (1 - Math.exp(-12 * dt))
       this.pitch = damp(this.pitch, Math.atan2(to.y, Math.sqrt(Math.max(.25, d*d - offset**2))), 13, dt)
+    } else if (this.landingView && this.idle > .09 && !aiming) {
+      this.pitch += clamp((initialPitch - this.pitch) * (1 - Math.exp(-6.5 * dt)), -3.4*dt, 3.4*dt)
     } else if (this.idle > .65 && !aiming) {
       if (climb && vel.y > 1) this.pitch = damp(this.pitch, .19, 2.7, dt)
       else if (mode === 'slam') this.pitch = damp(this.pitch, -.89, 4, dt)

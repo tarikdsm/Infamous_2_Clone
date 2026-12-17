@@ -7,6 +7,31 @@ import { box, layout, v } from './motion.fixtures.ts'
 import { Controls } from '../src/input.ts'
 import { defaults } from '../src/save.ts'
 
+test('a vista da Tração volta ao horizonte suavemente e cede a movimentos da câmera', () => {
+  for (const pitch of [1.03, -.95]) for (const hz of [30, 60, 120, 144]) {
+    for (const input of ['mouse', 'analógico', 'mira', 'livre']) {
+      const ctl = new Controls(), rig = new FollowCamera(world)
+      rig.snap(v(0, 4, -20), .46, pitch)
+      rig.followLink()
+      for (let n=0; n<hz; n++) {
+        if (n === 2) {
+          if (input === 'mouse') ctl.mouseY = 9
+          if (input === 'analógico') { ctl.device = 'ps'; ctl.padLookX = .1 }
+        }
+        const aiming = input === 'mira'
+        rig.input(ctl, 1/hz, defaults, aiming)
+        const before = rig.pitch
+        rig.frame({ ...body, mode:n<hz*.5?'dash':'wire' },1/hz,aiming,null,0)
+        assert.ok(Math.abs(rig.pitch-before)<=3.401/hz)
+      }
+      if (input === 'livre') {
+        assert.equal(rig.yaw,.46)
+        assert.ok(Math.abs(rig.pitch+.156)<.022)
+      } else assert.ok(Math.abs(rig.pitch-pitch)<.04)
+    }
+  }
+})
+
 const wall = box(1, v(-2, 0, 1.4), v(2, 8, 1.55))
 const world = new CollisionWorld(layout([wall]))
 const body = { pos: v(), vel: v(), mode: 'ground' as const }

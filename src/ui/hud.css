@@ -116,6 +116,13 @@ body:is([data-screen=loading],[data-screen=home]) #hud[hidden][aria-hidden=true]
 #reticle i:nth-child(3) { transform:rotate(180deg) }
 #reticle i:nth-child(4) { transform:rotate(270deg) }
 #reticle.focus { opacity:1; transform:translate(-50%,-50%) scale(.86) }
+#reticle.linking { opacity:.56; color:#ccfaf9 }
+#conductor { position:absolute; top:0; left:0; color:var(--ice); filter:drop-shadow(0 2px 3px #071822b3); z-index:1 }
+#conductor.empty { color:var(--gold) }
+#conductor i { display:block; width:1.46em; height:1.46em; position:absolute; transform:translate(-50%,-50%) rotate(45deg); border:.17em solid currentColor; background:#08233160; box-shadow:0 0 .33em currentColor,inset 0 0 .53em #30e5ff80 }
+#conductor i::before { content:''; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:.31em; height:.31em; background:currentColor }
+#grapple { position:absolute; left:1.96em; top:0; transform:translateY(-50%); display:flex; align-items:center; gap:.52em; font-size:.94em; padding:.33em .65em; white-space:nowrap; border-left:.19em solid currentColor; background:#051f2be3 }
+#grapple em { font-size:.9em; font-style:normal; color:#f3f8f6 }
 #reticle.target { opacity:1; color:var(--gold) }
 #reticle.hit { transform:translate(-50%,-50%) rotate(45deg) scale(1.19); opacity:1; color:#fff }
 @media(max-aspect-ratio: 8/5) {

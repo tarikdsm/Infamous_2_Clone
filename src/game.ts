@@ -10,6 +10,7 @@ import { arrival, canPlaceReturn, type ReturnPoint } from './free.ts'
 import { createCity } from './city/index.ts'
 import { createHero } from './hero/index.ts'
 import { RaceGhost } from './ghost/index.ts'
+import { linkCost } from './motion/link.ts'
 import { CollisionWorld, MotionController } from './motion/index.ts'
 import { createLife } from './life/index.ts'
 import { createTraffic } from './traffic/index.ts'
@@ -272,6 +273,13 @@ export class Game {
   private motionEvent(event: MotionEvent) {
     this.effects.motion(event,this.player)
     this.audio.motion(event,this.skimming)
+    if(event==='link'){
+      this.battle.launched(linkCost)
+      this.camera.followLink()
+      this.lastLand=0
+      this.rumble(157,.52,.67)
+      this.camera.impact(.23)
+    }
     if(event==='launch') {
       this.battle.launched()
       this.launchedAt=this.time
@@ -332,6 +340,10 @@ export class Game {
       }
     }
   }
+  private get canLink(){
+    return this.aiming && !this.activities.running && this.battle.training && !this.battle.target && !this.battle.locked &&
+      !this.down && this.player.canDash && this.player.mode!=='dash' && !this.input.held('drop')
+  }
   private advance(dt: number, frameDt: number) {
     const { input:c, camera, player:p, battle:b, activities:a, moveInput:m, battleInput:actions } = this
     const melee = c.press('melee')
@@ -344,6 +356,20 @@ export class Game {
     const shortcut=c.device!=='keys' && c.press('drop')
     m.launchPressed=(m.jumpPressed||shortcut) && c.held('drain') && b.requestLaunch(p)
     m.dashPressed=c.press('dash')
+    m.linkPressed=false
+    if(m.dashPressed && this.canLink && !melee && !m.launchPressed) {
+      if(!p.link.target){
+        camera.aimRay(this.view.sample(1),frameDt,true,actions.origin,actions.direction)
+        p.link.find(p.pos,actions.origin,actions.direction,c.device!=='keys')
+      }
+      if(p.link.target){
+        if(b.energy>=linkCost)m.linkPressed=true
+        else {
+          m.dashPressed=false
+          this.message('Pouca carga','São necessários '+linkCost+' para alcançar o fio.','danger',1.6)
+        }
+      }
+    }
     m.slamPressed=melee && !ground
     m.sprint=c.held('sprint')
     m.drop=c.held('drop') && !m.launchPressed
@@ -475,14 +501,16 @@ export class Game {
       }
     }
     for (let i=this.hitNumbers.length-1; i>=0; i--) if (this.time-this.hitNumbers[i].start>.6) this.hitNumbers.splice(i,1)
-    camera.frame(this.view.sample(this.accumulator/step), dt, this.aiming, b.locked?.center() ?? null, this.save.settings.shake)
+    camera.frame(this.view.sample(this.accumulator/step), dt, this.aiming && !p.link.active, b.locked?.center() ?? null, this.save.settings.shake)
+    if(this.canLink) p.link.find(p.pos,camera.camera.position,camera.front,c.device!=='keys')
+    else p.link.hide()
     this.draw(dt)
   }
   draw(dt: number) {
     const { battle:b, player:p, camera, hero, graphics:g, activities:a, effects }=this
     const shown=this.view.sample(this.accumulator/step)
     const cam = camera.camera
-    const constrained = p.mode==='pole' || p.mode==='climb' || p.mode==='mantle' || p.mode==='wire'
+    const constrained = p.link.active || p.mode==='pole' || p.mode==='climb' || p.mode==='mantle' || p.mode==='wire'
     const locked = !b.disabled && !constrained && (this.aiming || b.locked || b.action==='shoot')
     const melee = b.action==='punch'||b.action==='kick'
     if (this.lastMode !== p.mode) this.turn = .08
@@ -501,7 +529,7 @@ export class Game {
     g.atmosphere.weather(this.save.settings.weather,dt,this.time)
     hero.update(dt,{
       mode:this.down>0 ? 'down' : p.mode, velocity:p.vel,
-      launch, skimming:this.skimming,
+      launch, skimming:this.skimming, grip:p.grip, link:p.link.active?p.link.direction:undefined,
       rideVelocity:this.traffic.rideVelocity,
       aim: locked || b.action==='shoot' ? b.aimDirection : undefined,
       action: this.down ? undefined : landing ? 'land' : b.action,
@@ -518,7 +546,8 @@ export class Game {
     this.life.update(dt,this.time,cam,shown.pos,!!b.encounter,g.quality)
     this.traffic.present(this.time,cam.position,g.quality,g.atmosphere.storm,g.atmosphere.night,this.accumulator/step)
     this.opponents.update(dt,b)
-    effects.update(dt,this.time,g.height,cam.position,shown,hero,b,launch)
+    effects.update(dt,this.time,g.height,cam.position,shown,hero,b,launch,p.link.active)
+    if(p.link.anchor) effects.link(p.link.anchor,p.link.progress,this.time)
     this.markers.update(a,effects,shown.pos,this.time)
     this.ghost.draw(a,shown.pos,cam.position,this.save.settings.ghost)
     if(!reduced) this.storm.draw(effects.lines)

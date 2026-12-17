@@ -1,5 +1,6 @@
 import { Vector3 } from 'three'
 import type { Game } from '../game.ts'
+import { linkCost } from '../motion/link.ts'
 import { splitString, timeString } from '../activities.ts'
 import { key } from './bindings.ts'
 import { Hints } from './hints.ts'
@@ -63,6 +64,7 @@ export class Hud {
       <div id="powers"><div id="drain"></div><div id="wave"></div><div id="strike"></div></div>
       <div id="prompt" role="status"><b id="notice"></b><span id="detail"></span></div>
       <div id="marker"><i></i><b id="distance"></b></div>
+      <div id="conductor" hidden><i></i><span id="grapple"></span></div>
       <div id="reticle"><i></i><i></i><i></i><i></i><b></b></div>
       <div id="loss"><b>Descarga total</b><span>Voltando à cidade…</span></div>
       <div id="stats"><strong id="adapter"></strong><b id="rate"></b><span id="cost"></span></div>
@@ -119,7 +121,7 @@ export class Hud {
     p.drain.classList.toggle('live',b.canDrain && (b.energy<95||b.health<85))
     p.wave.classList.toggle('idle',b.cooldown>0 || b.energy<35)
     p.strike.classList.toggle('idle',!g.player.canDash)
-    const hint = this.hints.frame(g, dt)
+    const hint = g.player.link.target ? '' : this.hints.frame(g, dt)
     show(p.hint,!!hint)
     if(hint) html(p.hint,hint)
   }
@@ -211,10 +213,22 @@ export class Hud {
       label(el,String(hit.damage))
     }
     for(;n<this.scores.length;n++) show(this.scores[n],false)
-    show(p.reticle,!!(g.aiming || b.action==='shoot' || b.encounter || b.lastHit) && !g.isDown)
+    const target=g.player.link.target
+    show(p.conductor,!!target)
+    if(target) {
+      projected.copy(target).project(camera)
+      const x=(1+projected.x)*.5*innerWidth, y=(1-projected.y)*.5*innerHeight
+      p.conductor.style.transform=`translate3d(${x}px,${y}px,0)`
+      const ready=b.energy>=linkCost
+      p.conductor.classList.toggle('empty',!ready)
+      const action=ready ? key(g.input.device,'dash')+' Alcançar fio' : 'Falta carga'
+      html(p.grapple,action+' <em>'+Math.round(target.distanceTo(g.player.pos))+' m</em>')
+    }
+    show(p.reticle,!!(g.aiming || b.action==='shoot' || b.encounter || b.lastHit) && !g.isDown && !g.player.link.active)
     p.reticle.classList.toggle('hit',b.lastHit>0)
     p.reticle.classList.toggle('target',!!b.target)
     p.reticle.classList.toggle('focus',!!g.aiming)
+    p.reticle.classList.toggle('linking',!!target)
   }
 
   private paint(dt = 0) {

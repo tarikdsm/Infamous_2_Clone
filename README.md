@@ -12,6 +12,7 @@ Este primeiro distrito é uma área livre para testar a movimentação, a câmer
 
 - Na cobertura da Gráfica Estrela, siga a faixa amarela para entrar no primeiro cabo. Acelere e aponte para a rua que deseja seguir antes do cruzamento. Solte a direção para parar. Use o impulso na direção do cabo para ganhar velocidade ou aponte para o lado para sair.
 - Corra em direção a um prédio ou poste para subir. Mantenha o salto pressionado durante a descida para planar. Para descer sem se prender a novos apoios, segure **C** ou **L1**.
+- No jogo livre, mire em um cabo a até 32 metros. Quando aparecer o losango azul, use **Q** com o botão direito pressionado para saltar até o ponto indicado. A Tração custa 15 de carga. Use **C** para interromper o voo se precisar descer.
 - No fio, no poste ou ao lado de uma das 32 caixas elétricas, segure **R** e toque **Espaço**. A Ascensão elétrica gasta 25 de carga. Continue segurando o salto para planar depois da subida.
 - Use **M** para visitar os 14 destinos. Todos mantêm o jogo livre. Com o mapa aberto, clique em outro ponto ou use **G** e mova o cursor. **Enter** viaja para a superfície indicada e **F** cria uma marca para chegar por conta própria.
 - Em **Pausa → Exploração livre**, guarde sua posição e câmera para repetir uma manobra com **V**, até em cima de um fio. Se quiser experimentar os poderes sem limites de energia ou vida, ative as opções da sessão nesse menu.
@@ -52,6 +53,7 @@ Conecte um controle compatível com o mapeamento padrão de Gamepad e pressione 
 | Ascensão na rede | R + Espaço | △ + L1 | Y + LB |
 | Soltar ou ignorar apoio | C ou Ctrl | L1 | LB |
 | Impulso e esquiva | Q | ○ | B |
+| Tração até o fio | Botão direito + Q | L2 + ○ | LT + B |
 | Golpe ou mergulho aéreo | F ou botão central | □ | X |
 | Onda elétrica | E | R1 | RB |
 | Absorver carga | Segurar R | △ | Y |
@@ -78,10 +80,11 @@ npm run dev
 npm run check
 npm test
 node tools/qa-free.mjs
+node tools/qa-link.mjs
 node tools/qa-controls.mjs
 ```
 
-Os dois últimos comandos abrem o Chrome em segundo plano e simulam entradas de controle pela Gamepad API. Também aceitam uma URL como argumento para verificar uma versão publicada.
+Os três últimos comandos abrem o Chrome em segundo plano e simulam entradas de controle pela Gamepad API. Também aceitam uma URL como argumento para verificar uma versão publicada.
 
 O jogo usa TypeScript, Three.js, WebGL 2 e Web Audio. A simulação avança com passos de 1/120 s. O modo automático escolhe a qualidade de partida e a resolução dinâmica reage ao custo dos quadros. Em **Opções** é possível ajustar o clima, a qualidade, as sensibilidades, a quantidade de tremor e o som.
 

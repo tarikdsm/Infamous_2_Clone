@@ -8,13 +8,13 @@ const JUNCTION = 0.08
 const END_ASSIST = 3.3
 const topSpeed = (sprint: boolean) => sprint ? 17.5 : 8
 
-function sample(wire: Wire, t: number, out: Vector3) {
+export function sample(wire: Wire, t: number, out: Vector3) {
   out.lerpVectors(wire.a, wire.b, t)
   out.y -= 4 * wire.sag * t * (1 - t)
   return out
 }
 
-class Track implements Wire {
+export class Track implements Wire {
   readonly along: Vector3
   readonly lengthXZ: number
   readonly ends: [Track[], Track[]] = [[], []]

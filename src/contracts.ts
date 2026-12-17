@@ -58,12 +58,13 @@ export interface MotionInput {
   launchPressed?: boolean
   jumpHeld: boolean
   dashPressed: boolean
+  linkPressed?: boolean
   slamPressed: boolean
   sprint: boolean
   /** Hold to drop from or avoid grabbing vertical surfaces and wires. */
   drop: boolean
 }
-export type MotionEvent = 'jump' | 'launch' | 'dash' | 'land' | 'slam' | 'wire' | 'wireSwitch' | 'climb' | 'mantle' | 'glide' | 'pole'
+export type MotionEvent = 'jump' | 'link' | 'launch' | 'dash' | 'land' | 'slam' | 'wire' | 'wireSwitch' | 'climb' | 'mantle' | 'glide' | 'pole'
 export interface MotionState {
   pos: Vector3
   vel: Vector3
@@ -108,6 +109,10 @@ export interface HeroPose {
   rideVelocity?: Vector3
   /** Boots skim the surface on contact with the bay. */
   skimming?: boolean
+  /** Climbing support in world space. Borrowed, read-only for this frame. */
+  grip?: { min: Vector3; max: Vector3; radius: number; kind?: SolidKind } | null
+  /** Unit direction from the body towards the selected wire during a magnetic dash. */
+  link?: Vector3
   aim?: Vector3
   action?: HeroAction
   /** Current action phase, otherwise motion phase (mantle/dash). */

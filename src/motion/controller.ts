@@ -1,6 +1,7 @@
 import { Vector3 } from 'three'
 import type { MotionEvent, MotionInput, MotionMode, MotionState } from '../contracts.ts'
 import { CollisionWorld, Contacts, POLE_GAP, type Collider } from './collision.ts'
+import { WireLink } from './link.ts'
 import { Ride } from './wires.ts'
 
 export const HERO_RADIUS = 0.32
@@ -48,6 +49,7 @@ export class MotionController implements MotionState {
   private readonly probe = new Vector3()
   private readonly offset = new Vector3()
   private readonly contacts = new Contacts()
+  readonly link: WireLink
   private readonly ride: Ride
   private readonly mantleFrom = new Vector3()
   private readonly mantleOver = new Vector3()
@@ -76,6 +78,7 @@ export class MotionController implements MotionState {
   private ascending = false
 
   constructor(private readonly world: CollisionWorld) {
+    this.link = new WireLink(world,HERO_RADIUS,HERO_HEIGHT)
     this.ride = new Ride(world.wires)
     this.teleport(world.layout.spawn)
   }
@@ -106,7 +109,8 @@ export class MotionController implements MotionState {
     this.vel.add(impulse)
   }
 
-  private detach(lock = 0) {
+  private detach(lock = 0, keepLink=false) {
+    if(!keepLink)this.link.reset()
     this.mode = 'air'
     this.ascending = false
     this.progress = 0
@@ -173,6 +177,31 @@ export class MotionController implements MotionState {
     this.avoid = Math.max(0, this.avoid - dt)
     this.dashCooldown = Math.max(0, this.dashCooldown - dt)
 
+    if(this.link.active) {
+      if(!input.drop && !input.jumpPressed && !input.slamPressed) {
+        this.followLink(input,dt)
+        return
+      }
+      this.detach(.19)
+      this.buffered=0
+      this.vel.clampLength(0,10)
+      if(input.drop)this.vel.y=-2.8
+    }
+    if(input.linkPressed && this.canDash && !input.drop && !input.slamPressed) {
+      if (this.link.begin(this.pos)) {
+        this.detach(0,true)
+        this.mode='dash'
+        this.dashOnFloor=false
+        this.airDash=false
+        this.dashCooldown=.46
+        this.coyote=this.buffered=0
+        this.delta.copy(this.link.direction).setY(0)
+        if(this.delta.lengthSq()>.0001)this.facing.copy(this.delta).normalize()
+        this.events.push('link')
+        this.followLink(input,dt)
+        return
+      }
+    }
     if (input.drop) {
       this.avoid = 0.16
       if (this.wall || this.ride.id !== null) {
@@ -191,7 +220,7 @@ export class MotionController implements MotionState {
       this.mode = 'slam'
       this.vel.set(this.move.x * 2.5, -30, this.move.z * 2.5)
       this.buffered = this.coyote = 0
-    } else if (input.dashPressed && this.canDash) {
+    } else if (input.dashPressed && !input.linkPressed && this.canDash) {
       this.dashOnFloor = this.mode === 'ground'
       const alongWire = this.mode === 'wire' && this.move.lengthSq() > 0.04 &&
         Math.abs(this.support.dot(this.move)) > .91 * this.move.length() * Math.hypot(this.support.x, this.support.z)
@@ -366,6 +395,24 @@ export class MotionController implements MotionState {
     this.pos.copy(this.mantleTo)
     this.ground()
     return true
+  }
+
+  private followLink(input:MotionInput,dt:number) {
+    const result=this.link.advance(this.pos,this.vel,dt)
+    this.progress=this.link.progress
+    if(result==='flight')return
+    if(result==='arrived'){
+      // Neutral arrives at rest. A held direction is projected onto the
+      // conductor so the player can turn either way before touching it.
+      this.vel.copy(this.move).multiplyScalar(input.sprint?17.5:8)
+      if(this.move.lengthSq()<.001)this.move.copy(input.look)
+      if(this.catchWire(false)){
+        this.link.reset()
+        return
+      }
+    }
+    this.detach(.16)
+    this.vel.set(0,0,0)
   }
 
   private dash(input: MotionInput, dt: number) {
