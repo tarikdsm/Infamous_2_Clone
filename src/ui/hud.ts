@@ -6,6 +6,7 @@ import { Hints } from './hints.ts'
 import { icon } from './art.ts'
 import { Radar } from './radar.ts'
 import { Threats } from './threats.ts'
+import { qualityNames } from './options.ts'
 import { visible } from '../combat/arena.ts'
 
 function label(el: HTMLElement, text: string) {
@@ -34,6 +35,7 @@ export class Hud {
   private lastEnergy = -1
   private fpsAge = 0
   private frames = 0
+  private timings = new Float32Array(256)
   private warmup: 'cold' | 'painting' | 'done' = 'cold'
   private pieces: Record<string, HTMLElement> = {}
   private targets: HTMLElement[] = []
@@ -63,7 +65,7 @@ export class Hud {
       <div id="marker"><i></i><b id="distance"></b></div>
       <div id="reticle"><i></i><i></i><i></i><i></i><b></b></div>
       <div id="loss"><b>Descarga total</b><span>Voltando à cidade…</span></div>
-      <div id="stats"></div>
+      <div id="stats"><strong id="adapter"></strong><b id="rate"></b><span id="cost"></span></div>
     `
     for (const el of root.querySelectorAll<HTMLElement>('[id]')) this.pieces[el.id]=el
     for(let i=0;i<6;i++) {
@@ -240,11 +242,19 @@ export class Hud {
     show(this.root,!g.hideHud)
     if(g.hideHud) return
     this.paint(dt)
-    this.frames++
+    if(!g.save.settings.fps) {
+      this.fpsAge=this.frames=0
+      return
+    }
+    const r=g.graphics
+    if(!this.frames) label(p.adapter,r.gpu+'  ·  '+qualityNames[r.quality])
+    if(dt<=0) return
+    this.timings[this.frames++]=dt*1000
     this.fpsAge+=dt
-    if(this.fpsAge>.45) {
-      const r=g.graphics
-      label(p.stats,Math.round(this.frames/this.fpsAge)+' FPS   ·   '+r.width+' × '+r.height+'   ·   '+r.renderer.info.render.calls+' envios')
+    if(this.fpsAge>.5 || this.frames===this.timings.length) {
+      const ms=this.timings.subarray(0,this.frames).sort()[Math.ceil(this.frames*.95)-1]
+      label(p.rate,Math.round(this.frames/this.fpsAge)+' FPS')
+      label(p.cost,r.width+' × '+r.height+'   ·   P95 '+ms.toFixed(1).replace('.',',')+' ms   ·   '+r.renderer.info.render.calls+' envios')
       this.fpsAge=this.frames=0
     }
   }

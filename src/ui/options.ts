@@ -20,7 +20,7 @@ export const options: Choice[][] = [
     { name:'Tremor de câmera', field:'shake',description:'Intensidade dos impactos durante golpes, impulsos e explosões.',step:.05 },
     { name:'Efeitos reduzidos', field:'reduced',description:'Suaviza descargas e avisos de dano. Desliga o borrão do impulso e os relâmpagos da tempestade.' },
     { name:'Dicas na tela', field:'hints',description:'Mostra sugestões de movimento e combate durante a exploração.' },
-    { name:'Desempenho', field:'fps',description:'Mostra quadros por segundo, resolução de desenho e chamadas gráficas.' },
+    { name:'Desempenho', field:'fps',description:'Mostra a GPU, qualidade, FPS, resolução e envios à GPU. P95 indica o tempo máximo de 95% dos quadros recentes.' },
   ],
   [
     { name:'Sensibilidade do mouse', field:'camera',description:'Velocidade de rotação da câmera com o mouse.',step:.1 },

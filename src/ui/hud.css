@@ -80,7 +80,17 @@ body:is([data-screen=loading],[data-screen=home]) #hud[hidden][aria-hidden=true]
 #prompt.danger b,#loss b { color:#ff745f }
 #prompt.blue b { color:var(--ice) }
 #loss { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.62em; background:rgba(8,10,16,.5); font-size:1.3em; z-index:6; animation:fade .3s both }
-#stats { background:#06212cd1; padding:.4em .7em; top:.27em; right:.27em; font-size:.82em }
+#stats {
+  background:#061c27dc; padding:.57em 1em; top:1.25em; left:50%; transform:translateX(-50%);
+  font-size:.85em; line-height:1.42; min-width:24em; max-width:41vw; display:grid;
+  grid-template-columns:1fr auto; column-gap:1em; border-top:.15em solid var(--ice);
+}
+#adapter { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--ice) }
+#rate { color:var(--gold) }
+#cost { grid-column:1/-1; color:#d2e4e7; font-size:.95em }
+@media(max-aspect-ratio:1/1) {
+  #stats { top:auto; bottom:8.5em; min-width:0; width:max-content; max-width:90vw }
+}
 #marker,.unit,.points { position:absolute; left:0; top:0; will-change:transform }
 #marker { display:grid; gap:.44em; justify-items:center; z-index:1 }
 #marker i { width:1.05em; height:1.05em; border:.19em solid var(--gold); background:#11222ec7; transform:rotate(45deg); box-shadow:0 1px 4px #071926 }

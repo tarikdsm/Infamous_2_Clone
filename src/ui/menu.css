@@ -33,6 +33,9 @@ kbd.face { border-radius:50%; height:1.81em; padding:.17em; min-width:1.81em }
 @media(max-width:760px) {
   #unlock { top:1vh }
 }
+@media(min-aspect-ratio:1/1) {
+  body[data-screen=play] #unlock { left:min(3.35vw,5.45vh); transform:none; top:max(15.5vh,6.2em) }
+}
 #menu,#loader { pointer-events:auto; overflow:hidden }
 #loader { z-index:10; display:flex; align-items:center }
 #poster {
@@ -136,9 +139,9 @@ body[data-screen=options] #menu,body[data-screen=guide] #menu,body[data-screen=p
 .binding>*:not(:first-child) { justify-self:center }
 .binding.headers { font:600 .89em/1 var(--display); text-transform:uppercase; letter-spacing:.1em; color:#9cbac2; min-height:2.12em }
 .binding kbd { font-size:.82em }
-.manual .binding { min-height:2.28em }
+.manual .binding { min-height:2.2em }
 .manual .tip { font-size:.95em }
-.manual .tabs { margin-top:1.08em }
+.manual .tabs { margin-top:.92em }
 body[data-screen=gear] #menu { background:linear-gradient(90deg,#061721f7 0%,#041821cd 24%,transparent 57%) }
 .wardrobe { width:23em; z-index:2 }
 .wardrobe h2 { font-size:5.8em }
