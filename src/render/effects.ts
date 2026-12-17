@@ -3,6 +3,8 @@ import {
 } from 'three'
 import type { Hero, MotionEvent, MotionState, Queries } from '../contracts.ts'
 import type { BattleEvent, Combat } from '../combat/index.ts'
+import { Wake } from './wake.ts'
+import { skimHeight } from '../city/port.ts'
 import type { DisplayMotion } from './pose.ts'
 import { CYAN, GOLD, ICE, Particles, RED, Ribbons, type LightColor } from './particles.ts'
 
@@ -103,6 +105,8 @@ export class Effects {
   readonly shadows = new FootShadows(this.root)
   private arcs: Trace[] = []
   private rings: Ring[] = []
+  private wake = new Wake()
+  private nextMist = 0
   private light = new PointLight(0x37dbff,0,5.6,1.65)
   private serial = 0
   private wireWait = 0
@@ -110,13 +114,14 @@ export class Effects {
   private previousHands = [new Vector3(),new Vector3()]
   private takeoff = new Vector3()
   private first = true
-  constructor(readonly world: Queries) {
+  constructor(readonly world: Queries, private waterY: number) {
     this.root.name = 'Condutores'
-    this.root.add(this.light)
+    this.root.add(this.light,this.wake.mesh)
   }
 
   clear() {
     this.arcs.length = this.rings.length = 0
+    this.wake.clear()
     this.motes.clear()
     this.light.intensity = 0
     this.first = true
@@ -141,6 +146,12 @@ export class Effects {
   }
   motion(event: MotionEvent, body: MotionState) {
     const p = body.pos
+    if ((event==='land' || event==='slam') && Math.abs(p.y-this.waterY-skimHeight)<.035) {
+      this.ripple(p,event==='slam' ? 5.3 : 2.4,ICE,.73)
+      V.set(0,3.6,0)
+      this.motes.burst(p,event==='slam' ? 70 : 29,5.48,[.6,1.26,1.52],.47,.079,21,V)
+      if(event==='land') return
+    }
     switch(event) {
       case 'launch':
         this.takeoff.copy(p).addScaledVector(body.vel,-1/120)
@@ -263,6 +274,33 @@ export class Effects {
     const { pos, vel, mode } = body
     this.wireWait -= dt
     this.boostWait -= dt
+    const skim=(mode==='ground'||mode==='dash') && Math.abs(pos.y-this.waterY-skimHeight)<.04
+    this.wake.update(clock,this.waterY,pos,vel,skim,this.lines.brightness)
+    if (skim) {
+      const speed=Math.hypot(vel.x,vel.z)
+      const blend=Math.min(1,speed/19)
+      if(this.light.intensity<.1) this.flash(pos,.84+blend*1.1)
+      this.motes.light(pos,.72+blend*.31,ICE,.46+blend*.63)
+      for(let i=0;i<2;i++) {
+        const facing=body.facing
+        ;(i ? hero.sockets.rightFoot : hero.sockets.leftFoot).getWorldPosition(V)
+        B.copy(V)
+        B.y=this.waterY+.045
+        this.motes.light(B,.45+.21*blend,CYAN,.76)
+        C.copy(B).addScaledVector(vel,-.092)
+        C.y=B.y+.028
+        C.x+=(i?1:-1)*(.14+blend*.41)*facing.z
+        C.z-=(i?1:-1)*(.14+blend*.41)*facing.x
+        this.lines.bolt(B,C,.056+blend*.019,.69,CYAN,Math.floor(clock*38)+i*84,false)
+        if (clock>=this.nextMist && speed>2) {
+          V.copy(vel).multiplyScalar(-.19).setY(1.55+blend*.52)
+          V.x+=(i?1:-1)*facing.z*2.16
+          V.z-=(i?1:-1)*facing.x*2.16
+          this.motes.burst(B,3,1.8,[.42,.94,1.11],.35,.052,15,V)
+        }
+      }
+      if(clock>=this.nextMist) this.nextMist=clock+.029
+    }
     if (mode === 'wire' || mode === 'dash') {
       const wire = mode === 'wire'
       const speed = vel.length()
@@ -327,11 +365,13 @@ export class Effects {
   }
   private weapons(clock: number, battle: Combat) {
     if (battle.disabled) return
-    for (const arena of battle.arenas) {
+    for (const arena of battle.encounters) {
       if (arena.distance > 77 || arena.completed) continue
       for (const u of arena.units) {
         if (!u.hp && u.progress >= 1) continue
-        this.shadows.stamp(u.pos,arena.mark.pos.y,u.kind === 'warden' ? 2.86 : 1.94,u.kind === 'wasp' ? .25 : .52)
+        const floor = arena.mobile ? this.world.groundAt(u.pos.x,u.pos.z,u.pos.y+.05)?.y : arena.mark.pos.y
+        if (floor!==undefined && u.pos.y-floor<6)
+          this.shadows.stamp(u.pos,floor,u.kind === 'warden' ? 2.86 : 1.94,u.kind === 'wasp' ? .25 : .52)
         if (u.mode === 'windup') {
           const p = u.progress
           B.copy(u.target).addScaledVector(u.facing,.41)
@@ -387,6 +427,7 @@ export class Effects {
   }
   dispose() {
     this.lines.dispose()
+    this.wake.dispose()
     this.motes.dispose()
     this.shadows.dispose()
     this.light.dispose()

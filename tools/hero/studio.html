@@ -29,12 +29,39 @@ let h = createHero()
 scene.add(h.root)
 const actions = ['shoot','kick','punch','pulse','drain','hit','land']
 const frames = (mode='ground',speed=0,phase=.5, count=60, side='right') => {
+ if(mode==='surf-jump') {
+   const velocity=new T.Vector3(0,0,-speed)
+   const pose={mode:'ground',skimming:true,velocity,progress:0,charge:1}
+   for(let i=0;i<40;i++) h.update(1/60,pose)
+   for(let i=1;i<=count;i++) {
+     const t=i/60
+     const air=i<50
+     velocity.y=air?10.7-26*t:0
+     h.root.position.y=air?t*(10.7-13*t):0
+     h.update(1/60,{...pose,mode:air?'air':'ground',skimming:!air})
+   }
+   h.root.position.y=0
+   return
+ }
+ if(mode==='surf') {
+   const action=actions.includes(side)?side:undefined
+   const velocity=new T.Vector3()
+   const aim=action==='shoot' ? new T.Vector3(.14,.16,-1).normalize():undefined
+   for(let i=0;i<count;i++) {
+     const heading=phase*(i-count+1)/60
+     velocity.set(Math.sin(heading)*speed,0,-Math.cos(heading)*speed)
+     h.root.rotation.y=-heading
+     h.update(1/60,{mode:'ground',skimming:true,velocity,action,aim,progress:.42,charge:.8})
+   }
+   return
+ }
  const action = actions.includes(mode) ? mode : undefined
  const pose = { mode: action?'ground':mode,velocity:new T.Vector3(0,mode==='air'?speed:mode==='climb'?speed:0,-speed),
  action,progress:phase,side,charge:.81,support:new T.Vector3(0,.11,-1), aim:action==='shoot'?new T.Vector3(.18,.12,-1).normalize():undefined }
  for(let i=0;i<count;i++) h.update(1/60,pose)
 }
 window.draw = (views,cols,rows) => {
+ if(renderer.domElement.width!==innerWidth || renderer.domElement.height!==innerHeight) renderer.setSize(innerWidth,innerHeight)
  renderer.setScissorTest(true)
  const w=innerWidth/cols, hgt=innerHeight/rows
  camera.aspect=w/hgt
@@ -46,7 +73,7 @@ window.draw = (views,cols,rows) => {
    frames(mode,speed,t,n,side)
    camera.position.set(Math.sin(a)*d,high,-Math.cos(a)*d)
    camera.lookAt(0,y,0)
-   plane.visible = mode==='ground' || actions.includes(mode)
+   plane.visible = mode==='ground' || mode==='surf' || actions.includes(mode)
    renderer.setViewport(i%cols*w,(rows-1-Math.floor(i/cols))*hgt,w,hgt)
    renderer.setScissor(i%cols*w,(rows-1-Math.floor(i/cols))*hgt,w,hgt)
    renderer.render(scene,camera)

@@ -49,6 +49,14 @@ try {
     await capture('turn',[-.454,0,.454].map(a=>[a,1.58,1.22,2.98]),3,1)
     await capture('orbit',Array.from({length:12},(_,i)=>[i*Math.PI/6,1.58,1.22,2.98]),4,3)
   }
+  if(sets.includes('surf')) {
+    await page.setViewportSize({width:1800,height:960})
+    const glide=(a,speed,turn=0,action)=>[a,1.64,.8,5.07,'surf',speed,turn,63,'ambar',action]
+    await capture('surf',[3.14,1.46,.38].flatMap(a=>[0,10.5,22].map(s=>glide(a,s))),3,3)
+    await capture('carve',[3.14,.38].flatMap(a=>[-1.6,0,1.6].map(t=>glide(a,22,t))),3,2)
+    await capture('surf-actions',['shoot','pulse','punch','kick'].map(action=>glide(1.22,22,0,action)),2,2)
+    await capture('surf-jump',[3.37,1.42].flatMap(a=>[0,5,10,44,50,58].map(n=>[a,1.6,.85,5.73,'surf-jump',22,0,n])),6,2)
+  }
   if(sets.includes('game')){
     await page.setViewportSize({width:1600,height:900})
     await page.goto('http://127.0.0.1:5192/tools/hero/review.html')

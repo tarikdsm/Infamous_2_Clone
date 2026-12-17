@@ -48,6 +48,7 @@ export class AudioEngine {
   private nextGull = 6.2
   private nextHorn = 12.5
   private lastZap = 0
+  private lastSpray = 0
   private nextDrip = 0
   private listener?: MotionState
   private right?: Vector3
@@ -252,7 +253,13 @@ export class AudioEngine {
     this.sound('noise',880,78,.78*scale,.31,0,.002,at)
     this.sound('noise',3400,1140,.28*scale,.134,.043,.005,at)
   }
-  motion(event: MotionEvent) {
+  motion(event: MotionEvent, skimming=false) {
+    if (skimming && (event==='land' || event==='slam')) {
+      this.sound('noise',233,83,.67,.53,0,.019)
+      this.sound('noise',2700,660,.42,.87,.028,.046)
+      this.sound('sine',176,360,.063,.27)
+      return
+    }
     switch(event) {
       case 'jump': this.sound('noise',300,1200,.23,.32,.01,.032); this.thud(.31); break
       case 'launch':
@@ -323,7 +330,7 @@ export class AudioEngine {
       void this.ctx.suspend().catch(()=>{})
     } else if (this.actualGesture) this.unlock()
   }
-  update(dt: number, track: Track, player: MotionState, right: Vector3) {
+  update(dt: number, track: Track, player: MotionState, right: Vector3, skimming=false) {
     const c = this.ctx
     if (!c || this.silent || c.state !== 'running') return
     this.listener = player
@@ -345,19 +352,25 @@ export class AudioEngine {
         if (!active && gain.gain.value < .001 && !source.paused) source.pause()
       }
       const speed = player.vel.length()
-      const surf = Math.max(0,Math.max(Math.abs(player.pos.x),Math.abs(player.pos.z))-129)/45
+      const surf = Math.min(1,Math.max(0,Math.max(Math.abs(player.pos.x),Math.abs(player.pos.z))-129)/45)
       const storm=settings.weather==='storm'
       this.wind.gain.setTargetAtTime(this.paused ? 0 : .035 + speed*.0058 + surf*.096 + (storm?.046:0),t,.18)
       const rainLevel=.063+Math.min(.029,Math.max(0,player.pos.y)*.001)+Math.cos(this.time*.68)*.006
       this.rain.gain.setTargetAtTime((this.paused || !storm)?0:rainLevel,t,this.paused?.06:.48)
       this.voltage.frequency.setTargetAtTime(79 + speed*4.91,t,.07)
-      this.wire.gain.setTargetAtTime(!this.paused && player.mode === 'wire' ? .053 : 0,t,.055)
+      this.wire.gain.setTargetAtTime(this.paused ? 0 : skimming ? .033 : player.mode === 'wire' ? .053 : 0,t,.055)
     }
     if (this.paused) return
     this.time += dt
     const mode = player.mode
     const speed = player.vel.length()
-    if (mode==='ground' || mode==='climb' || mode==='pole') {
+    if (skimming && speed>.42 && this.time>this.lastSpray) {
+      this.lastSpray=this.time+.079+Math.random()*.08
+      const wet=Math.min(1,speed/20)
+      this.sound('noise',710+Math.random()*780,275,.225*wet,.34,0,.044)
+      this.sound('noise',3940,1100,.21*wet,.31,.053,.075)
+    }
+    if (!skimming && (mode==='ground' || mode==='climb' || mode==='pole')) {
       this.lastFoot += dt * speed
       const step = mode !== 'ground' ? .93 : Math.max(.83,Math.min(2.22,speed*.233))
       if (this.lastFoot>step && speed>.19) {

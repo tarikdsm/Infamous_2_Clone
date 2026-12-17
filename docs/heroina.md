@@ -32,6 +32,7 @@ O controle detém a colisão, a trajetória, o contato com piso e paredes, os te
 | --- | --- |
 | `mode` | `ground`, `air`, `glide`, `wire`, `climb`, `pole`, `mantle`, `dash`, `slam` ou `down`. Velocidade vertical separa salto e queda. |
 | `velocity` | Vetor de velocidade em coordenadas de mundo, m/s. Projetar nos eixos locais para corrida, recuo e deslocamento lateral. |
+| `skimming` | Em `ground`, sinaliza que as botas estão sobre a baía. O controle posiciona o grupo na altura de apoio. |
 | `launch` | Tempo em segundos desde o impulso da Ascensão. Omitir no salto comum. A pose só atua em `air`, enquanto Íris sobe. |
 | `aim` | Direção de mira em coordenadas de mundo, opcional. Com mira ativa, orientar tronco, olhar e braço condutor. |
 | `action` e `progress` | Ação opcional e progresso de 0 a 1 sincronizados pelo jogo. Prever disparo, golpe, aterrissagem, reação e subida da borda. |
@@ -47,9 +48,19 @@ O controle conta os segundos desde o impulso. Nos primeiros 0,05 s, Íris se enc
 
 O gesto começa a relaxar aos 0,23 s e se mistura com o salto comum entre 0,49 e 0,89 s. Se a subida for interrompida, o punho contorna o capuz na transição para a nova pose, em até 0,17 s. Um disparo usa a palma imediatamente e encerra o gesto pelo restante da subida. O tempo do efeito pode continuar avançando depois disso. A animação preserva o deslocamento, a direção e os pontos de referência do controle.
 
+### Surfe elétrico
+
+Na água, Íris se equilibra com a bota esquerda à frente e a direita atravessada atrás. Ao acelerar de 10,5 para 22 m/s, ela afasta as botas, abaixa a pelve e inclina o peito. Ao frear, transfere o peso para a perna de trás. Em repouso, os pés voltam para perto da linha dos ombros e os joelhos acompanham a ondulação. As solas permanecem no plano de apoio, exceto durante um salto ou quando o pé direito chuta.
+
+O módulo `src/hero/surf.ts` calcula a aceleração lateral pela variação do vetor de velocidade no mundo. O filtro suaviza a transferência de peso e evita que girar a câmera para mirar cause uma inclinação de curva. A mão do lado de dentro baixa, enquanto a oposta equilibra o corpo. A pelve acompanha os disparos laterais para limitar a torção da coluna. A direita já aponta na direção do tiro no primeiro quadro.
+
+No salto sobre a baía, a postura de surfe dá lugar à pose aérea em 0,164 s. Na descida, Íris começa a alinhar as botas ao se aproximar da altura de onde saltou. A animação usa a última altura conhecida da superfície, sem fazer novas consultas de colisão. Ao tocar a água, os joelhos amortecem o impacto. A onda, o brilho e o rastro são efeitos da cena.
+
 ## Verificação local
 
-O comando `node --import tsx --test tests/hero*.test.ts` verifica dimensões da malha animada, pesos de todos os vértices, posições de contato, transições, regularidade em taxas diferentes de atualização, resposta do tecido e do olhar, paletas e descarte. Os 20 testes passaram. A Ascensão foi verificada a 30, 60 e 120 Hz, com saídas do chão, de um cabo e de um poste e interrupções por disparo, queda, planeio, repouso e derrota. A estatura medida na pose de repouso foi de aproximadamente 1,758 m. A pose de escalada aproxima a parede pela distância fixa definida no controle. As mãos não recebem uma malha de colisão da fachada e podem atravessar pequenos detalhes decorativos.
+O comando `node --import tsx --test tests/hero*.test.ts` verifica dimensões da malha animada, pesos de todos os vértices, posições de contato, transições, regularidade em taxas diferentes de atualização, resposta do tecido e do olhar, paletas e descarte. Os 25 testes passaram. A Ascensão foi verificada a 30, 60 e 120 Hz, com saídas do chão, de um cabo e de um poste e interrupções por disparo, queda, planeio, repouso e derrota. A estatura medida na pose de repouso foi de aproximadamente 1,758 m. A pose de escalada aproxima a parede pela distância fixa definida no controle. As mãos não recebem uma malha de colisão da fachada e podem atravessar pequenos detalhes decorativos.
+
+Os cinco testes em `tests/hero.surf.test.ts` verificam apoio, curvas, salto, combate e disparos laterais. O teste de combate mede o ponto mais baixo da malha animada, incluindo o contato do pé de apoio no chute. Para conferir a silhueta, `node tools/hero/studio.mjs surf` grava as folhas `surf.png`, `carve.png`, `surf-jump.png` e `surf-actions.png` em `output/hero/`.
 
 Com Chrome instalado, `node tools/hero/studio.mjs body face palettes modes run fight turn gait details game` rende as folhas de referência em `output/hero/` e encerra o servidor local. O estúdio usa Vite na porta 5192 com observação de arquivos e atualização automática desligadas. O argumento `game` abre `tools/hero/review.html`, que usa as classes reais do jogo e da personalização, qualidade ultra e intervalos de 1/60 s. A sequência envia W, Shift e Espaço para verificar a saída do telhado, a troca de cabo, o deslizamento, a impulsão e a flutuação.
 
