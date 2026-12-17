@@ -153,6 +153,7 @@ export class Photography {
       g.state.speed=g.state.damage=0
       g.film.setFocus(rig.focalDistance,rig.aperture*.1)
       game.life.update(0,game.time,rig.camera,game.view.pos,!!game.battle.encounter,g.quality)
+      game.clearSight(rig.camera.position)
       g.render(rig.camera,game.view.pos,game.world,0)
       if(exporting) r.domElement.toBlob(blob=>this.download(blob),'image/png')
     } finally {
@@ -164,6 +165,7 @@ export class Photography {
       g.state.speed=speed
       g.state.damage=damage
       game.hero.root.visible=visible
+      game.clearSight(game.camera.camera.position)
       r.toneMappingExposure=startExposure
     }
   }

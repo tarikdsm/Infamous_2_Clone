@@ -32,7 +32,7 @@ export interface Notice {
   tone: 'gold' | 'danger' | 'blue'
   expires: number
 }
-const dir = new Vector3()
+const dir = new Vector3(), head = new Vector3(), chest = new Vector3()
 const blank = { jumpPressed:false,jumpHeld:false,dashPressed:false,slamPressed:false,sprint:false,drop:false }
 
 export class Game {
@@ -526,6 +526,12 @@ export class Game {
     else p.link.hide()
     this.draw(dt)
   }
+  clearSight(eye:Vector3) {
+    const {city,hero}=this
+    if (!hero.root.visible) {city.sight.hide(); return}
+    city.sight.update(eye,hero.root.position,
+      hero.sockets.head.getWorldPosition(head),hero.sockets.chest.getWorldPosition(chest))
+  }
   draw(dt: number) {
     const { battle:b, player:p, camera, hero, graphics:g, activities:a, effects }=this
     const shown=this.view.sample(this.accumulator/step)
@@ -565,6 +571,7 @@ export class Game {
     g.atmosphere.lightning(reduced ? 0 : this.storm.flash,this.storm.origin,cam.position)
     this.city.setWeather(g.atmosphere.storm,g.atmosphere.night)
     this.city.update(this.time,cam.position,g.quality)
+    this.clearSight(cam.position)
     this.life.update(dt,this.time,cam,shown.pos,!!b.encounter,g.quality)
     this.traffic.present(this.time,cam.position,g.quality,g.atmosphere.storm,g.atmosphere.night,this.accumulator/step)
     this.opponents.update(dt,b)

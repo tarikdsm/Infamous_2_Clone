@@ -47,6 +47,7 @@ export interface CityLayout {
 }
 export interface City extends CityLayout {
   root: Group
+  sight: import('./motion/visibility.ts').CableVisibility
   setWeather(storm: number, night: number): void
   overload(at: Vector3 | null, time: number, reduced: boolean): void
   update(time: number, cameraPosition: Vector3, quality: Quality): void

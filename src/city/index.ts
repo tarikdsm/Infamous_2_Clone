@@ -1,6 +1,7 @@
 import { Group, Mesh, Vector2 } from 'three'
 import type { City, Quality } from '../contracts.ts'
 import { harborLayer } from '../render/mirror.ts'
+import { CableVisibility } from '../motion/visibility.ts'
 import { ocean, skyline } from './bay.ts'
 import { leafAtlas } from './botany.ts'
 import { architecture } from './buildings.ts'
@@ -31,7 +32,8 @@ export function createCity(): City {
   // Three independent local faults, newest first. The material takes a
   // fast path when no neighbourhood is recovering.
   const faults=new Float32Array(12)
-  const material = cityMaterial(plan,water.material.uniforms.tick,weather,{value:faults})
+  const sight=new CableVisibility()
+  const material = cityMaterial(plan,water.material.uniforms.tick,weather,{value:faults},sight)
   const distant = [...cliffs(weather),...fishingVillage(weather)]
   const port = skyline(material)
   root.add(water,...distant,...port)
@@ -85,6 +87,7 @@ export function createCity(): City {
       if (b.solid.max.y>21) skylineVisible=true
     }
     for (const f of fixtures) if (inRegion(f.x,f.z)) dress(layers,f)
+    layers.solid.cable=layers.nearby.cable=layers.detail.cable=true
     for (const p of layout.poles) if (inRegion(p.base.x,p.base.z)) drawPole(layers,p)
     for (const w of layout.wires) if (inRegion(w.a.x,w.a.z)) drawWire(layers,w)
     const region = x + ' ' + z
@@ -95,7 +98,7 @@ export function createCity(): City {
   }
   return {
     ...layout,
-    root,
+    root,sight,
     overload(at,time,reduced) {
       if (!at) { faults.fill(0); return }
       faults.copyWithin(4,0,8)

@@ -44,6 +44,7 @@ test('city | all solid buildings and fixtures have matching permanent geometry',
 
 test('city | wire meshes, pole connections and atlas indices remain finite', () => {
   const group = layers()
+  group.solid.cable=group.nearby.cable=group.detail.cable=true
   for(const p of plan.layout.poles) drawPole(group,p)
   for(const wire of plan.layout.wires) drawWire(group,wire)
   for(const batch of Object.values(group)) {
@@ -56,7 +57,7 @@ test('city | wire meshes, pole connections and atlas indices remain finite', () 
     assert.ok(uv.array.every(Number.isFinite))
     assert.ok(g.index!.array.every(i => i < pos.count))
     for(let i=0;i<uv.count;i++)
-      assert.ok(uv.getX(i)>=0 && Math.floor(uv.getX(i)/128) <= Tile.Cable)
+      assert.ok(uv.getX(i)<0 && Math.floor(Math.abs(uv.getX(i))/128) <= Tile.Cable)
   }
 })
 

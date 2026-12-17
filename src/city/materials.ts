@@ -3,6 +3,7 @@ import {
   MeshDepthMaterial, MeshStandardMaterial, RepeatWrapping, RGBADepthPacking, type Vector2
 } from 'three'
 import type { CityLayout } from '../contracts.ts'
+import { visibilityGLSL, type CableVisibility } from '../motion/visibility.ts'
 import { makeAtlas, margin, rows } from './atlas.ts'
 import { Tile } from './geometry.ts'
 import { randomStream, type Plan } from './layout.ts'
@@ -195,7 +196,7 @@ export function cityDepth(time: { value: number }) {
   return depth
 }
 
-export function cityMaterial(plan: Plan, time: { value: number }, weather: Weather, faults:{ value: Float32Array }) {
+export function cityMaterial(plan: Plan, time: { value: number }, weather: Weather, faults:{ value: Float32Array }, sight:CableVisibility) {
   const atlas = makeAtlas(), noise = roughNoise(), contacts = makeContacts(plan.layout)
   const lights = makeLightField(plan)
   const material = new MeshStandardMaterial({
@@ -208,13 +209,15 @@ export function cityMaterial(plan: Plan, time: { value: number }, weather: Weath
     shader.uniforms.cityTime = time
     shader.uniforms.lightField = { value: lights }
     shader.uniforms.localFault = faults
+    shader.uniforms.cableSight = sight.points
     shader.uniforms.weather = weather
-    const fields = 'varying vec3 cityP; varying float cityTile; varying vec2 facadeN; varying float surfaceUp;\n'
+    const fields = 'varying float cableMarked; varying vec3 cityP; varying float cityTile; varying vec2 facadeN; varying float surfaceUp;\n'
     shader.vertexShader = fields + 'uniform float cityTime;\n' + shader.vertexShader
-      .replace('#include <uv_vertex>', atlasVertex + 'cityP = position; facadeN = normal.xz; surfaceUp = normal.y;')
+      .replace('#include <uv_vertex>', atlasVertex + 'cableMarked = uv.x < 0. ? 1. : 0.; cityP = position; facadeN = normal.xz; surfaceUp = normal.y;')
       .replace('#include <begin_vertex>',sway)
-    shader.fragmentShader = fields + 'uniform sampler2D grain, contacts, lightField; uniform vec2 weather; uniform float cityTime; uniform vec4 localFault[3];\n' +
+    shader.fragmentShader = fields + visibilityGLSL + 'uniform sampler2D grain, contacts, lightField; uniform vec2 weather; uniform float cityTime; uniform vec4 localFault[3];\n' +
       shader.fragmentShader.replace('#include <map_fragment>', atlasSample + `
+      if (cableMarked > .5 && hideCable(cityP)) discard;
       vec3 tint = vColor.rgb;
       float switchedOn = weather.x*.53 + weather.y;
       float powerLoss = 0.;
