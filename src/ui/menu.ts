@@ -98,6 +98,18 @@ export class Menus {
     else if(this.screen!=='play' && !this.poster.hidden) return
     else this.game.draw(0)
   }
+  private previewControls() {
+    const scene=this.studio!.motion
+    const cycle=get('[data-action="motion"]',this.content)
+    const pause=get('[data-action="freeze"]',this.content)
+    cycle.innerHTML=key(this.device,'drain')+icon('run')+'<span aria-live="polite">'+scene.name+'</span>'+icon('next')
+    cycle.title='Trocar movimento para '+scene.next.toLocaleLowerCase('pt-BR')
+    cycle.setAttribute('aria-label',scene.name+'. '+cycle.title)
+    pause.innerHTML=key(this.device,'lock')+icon(scene.frozen?'play':'pause')
+    pause.title=scene.frozen?'Retomar movimento':'Pausar movimento'
+    pause.setAttribute('aria-label',pause.title)
+    pause.setAttribute('aria-pressed',String(scene.frozen))
+  }
   private chrome() {
     const d=this.device=this.c.device
     this.pending=this.game.savePending
@@ -185,7 +197,7 @@ export class Menus {
       case 'guide': this.content.innerHTML=guide(page,this.device); selection=page; break
       case 'options': this.content.innerHTML=settings(g,page); break
       case 'explore': this.content.innerHTML=explore(g);break
-      case 'gear': this.content.innerHTML=gear(g,page); break
+      case 'gear': this.content.innerHTML=gear(g,page);this.previewControls(); break
       case 'photo': this.photo=new Photography(g,this.content); break
       case 'pad': this.calibration=new Calibration(g,this.content); break
     }
@@ -472,6 +484,14 @@ export class Menus {
         if(document.fullscreenElement) void document.exitFullscreen().catch(()=>{})
         else if(document.fullscreenEnabled) void document.documentElement.requestFullscreen().catch(()=>{})
         return
+      case 'motion':
+        this.studio!.motion.change()
+        this.previewControls()
+        return
+      case 'freeze':
+        this.studio!.motion.frozen=!this.studio!.motion.frozen
+        this.previewControls()
+        return
       case 'rotateLeft': this.studio!.rotation-=Math.PI/4;return
       case 'rotateRight': this.studio!.rotation+=Math.PI/4;return
       case 'zoom': this.studio!.zoom=!this.studio!.zoom;return
@@ -529,6 +549,7 @@ export class Menus {
     }
     if(this.device!==c.device || this.pending!==g.savePending) {
       this.chrome()
+      if(this.screen==='gear')this.previewControls()
       if(this.screen==='explore') get('#description').innerHTML=practiceHint(g,this.index,c.device)
       if(this.screen==='guide') get('#command-table').innerHTML=commandTable(this.page,this.device)
     }
@@ -578,6 +599,8 @@ export class Menus {
       }
     }
     else if(this.screen==='gear' && c.press('melee')) this.activate('zoom')
+    else if(this.screen==='gear' && c.press('drain')) this.activate('motion')
+    else if(this.screen==='gear' && c.press('lock')) this.activate('freeze')
     else {
       const edgeX = +(c.press('east')||c.press('right')||c.press('shoulder')) - +(c.press('west')||c.press('left')||(c.device!=='keys'&&c.press('help')))
       const edgeY = +(c.press('down')||c.press('backward')||c.press('reset')) - +(c.press('up')||c.press('forward')||c.press('trial'))

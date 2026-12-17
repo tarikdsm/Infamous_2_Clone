@@ -201,10 +201,25 @@ body[data-screen=gear] #menu { background:linear-gradient(90deg,#061721f7 0%,#04
   .wardrobe .suit { font-size:1.23em; padding:.5em .88em }
   .wardrobe #tailor { font-size:1.12em; min-height:1.35em }
 }
-.turntable { position:absolute; inset:0 0 0 35%; display:flex; align-items:flex-end; justify-content:center; gap:1em; padding-bottom:3vh; cursor:grab; touch-action:none }
+.turntable { position:absolute; inset:0 0 0 35%; display:flex; align-items:flex-end; justify-content:center; gap:.69em; padding-bottom:3vh; cursor:grab; touch-action:none }
 .turntable:active { cursor:grabbing }
 .turntable button { display:grid; place-items:center; width:2.25em; height:2.25em; background:#0b202bb5; border:1px solid #aacad980; border-radius:50% }
 .turntable button:hover { color:var(--gold); border-color:currentColor }
+.motion-strip { display:flex; align-items:center; margin-right:.2em; border-radius:3em; background:#081e29c9; border:1px solid #abcad965; backdrop-filter:blur(7px) }
+.motion-strip button { display:flex; justify-content:center; width:auto; height:2.12em; border:none; border-radius:2em; background:none; gap:.52em; padding:0 .7em }
+.motion-strip kbd { font-size:.75em }
+.motion-strip span { width:5.1em; text-align:left; font:700 1em/1 var(--display); text-transform:uppercase; letter-spacing:.044em }
+.motion-strip .ico { color:var(--gold) }
+.motion-strip [data-action=motion] .ico:last-child { color:inherit; font-size:.8em }
+.motion-strip [data-action=freeze] { border-radius:0 1.8em 1.8em 0; border-left:1px solid #adc9d554 }
+.motion-strip button:hover,.motion-strip [aria-pressed=true] { background:#6beaee20 }
+@media (min-aspect-ratio:1/1) and (max-width:950px), (min-aspect-ratio:1/1) and (max-aspect-ratio:7/5) {
+  .turntable { left:43%; gap:.44em; font-size:.91em }
+  body[data-screen=gear] #legend { gap:1em; font-size:.87em }
+}
+@media (max-aspect-ratio:1/1) {
+  .motion-strip { position:absolute; bottom:calc(12vh + 3em); font-size:min(1em,2.78vw) }
+}
 body[data-screen=map] #menu { background:radial-gradient(ellipse at 77% 48%,#164453ef,#041923fa 85%); backdrop-filter:blur(.7em) }
 .atlas { width:100%; max-height:81vh; display:flex; align-items:center; gap:4vw; justify-content:space-between }
 .places { width:min(36vw,29em); flex-shrink:0 }

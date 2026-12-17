@@ -23,7 +23,8 @@ Este primeiro distrito é uma área livre para testar a movimentação, a câmer
 - A **Barca Luz da Maré** liga a estação ao Cargueiro Sul. O destino 17 acompanha o convés. Também dá para pegar a barca a partir da água, subir as escadas e saltar em movimento. Um ponto de retorno a bordo segue a embarcação.
 - Na Estação das Marés, surfe pelo canal sob as passarelas. Use a Ascensão no círculo azul da água com corrida para o norte para chegar ao mezanino. Há mais dois pontos de indução na margem da claraboia. Também dá para escalar a torre do relógio e seguir pela rede de cima.
 - Se quiser um desafio, abra **Mapa → Arenas** para enfrentar ondas ou **Mapa → Provas** para correr. **T** ou **↑** abre a lista. A largada só aparece ao confirmar uma prova. Nessas atividades a carga e a vida seguem as regras normais.
-- Personalize Íris em **Personagem**. Escolha capuz, tranças, lenço ou visor desde o início. Combine com quatro cores e cinco estampas, com desenhos extras por completar a coleção de 20 células, ganhar ouro nas três provas e vencer as três arenas. Para levar seus recordes, conquistas e fantasmas entre o jogo online e o portátil, use **Opções → Progresso**.
+- Personalize Íris em **Personagem**. Escolha capuz, tranças, lenço ou visor desde o início. Combine com quatro cores e cinco estampas, com desenhos extras por completar a coleção de 20 células, ganhar ouro nas três provas e vencer as três arenas. Use **R** para testar movimentos, **X** para pausar a animação, **A / D** para girar e **F** para aproximar. No controle, use **△ / Y** para trocar o movimento e **R3 / RS** para pausar.
+- Para levar seus recordes, conquistas e fantasmas entre o jogo online e o portátil, use **Opções → Progresso**.
 - Volte à prova para correr com o fantasma de sua melhor volta. Cada arco mostra a diferença de tempo. Em **Opções → Controles** você pode ocultá-lo. Só ficam gravadas as trajetórias de até três minutos.
 
 ## Como jogar localmente

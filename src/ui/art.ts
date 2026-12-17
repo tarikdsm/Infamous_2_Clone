@@ -32,6 +32,7 @@ const paths = {
   map: '<path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3Zm7-3v17m6 3V5"/>',
   arena: '<path d="M12 2 3 5v6c0 6 6 10 9 11 3-1 9-5 9-11V5Z"/><path d="m8 8 8 8m0-8-8 8"/>',
   crosshair: '<circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/>',
+  pause: '<path d="M8 5v14m8-14v14" stroke-width="4"/>',
   play: '<path d="m6 3 14 9-14 9Z" fill="currentColor" stroke="none"/>',
   next: '<path d="M4 12h15M13 5l7 7-7 7" stroke-width="2.5"/>',
   back: '<path d="M21 12H5m6-7-7 7 7 7" stroke-width="2.4"/>',

@@ -1,0 +1,94 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Color, Quaternion, Vector3 } from 'three'
+import { Rehearsal } from '../src/ui/rehearsal.ts'
+import { GRAVITY,JUMP } from '../src/motion/controller.ts'
+import { buildRig } from '../src/hero/rig.ts'
+import { animate } from '../src/hero/motion.ts'
+
+test('O provador reproduz sete movimentos, segura qualquer quadro e some com a prévia anterior ao sair',()=>{
+  const scene=new Rehearsal()
+  const labels=[]
+  for(let i=0;i<7;i++){
+    labels.push(scene.name)
+    assert.equal(scene.frozen,false)
+    assert.equal(scene.advance(.1),true)
+    assert.equal(scene.advance(0),false)
+    const expected=scene.next
+    const p=scene.pose,v=p.velocity.clone(),y=scene.height
+    scene.frozen=true
+    assert.equal(scene.advance(.04),false)
+    assert.deepEqual(scene.pose.velocity,v)
+    assert.equal(scene.height,y)
+    scene.change()
+    assert.equal(scene.name,expected)
+  }
+  assert.deepEqual(labels,['Em pé','Caminhada','Corrida','Salto','Combate','Planar','Luva'])
+  assert.equal(scene.name,'Em pé')
+  scene.change();scene.change()
+  scene.advance(.1)
+  scene.frozen=true
+  scene.reset()
+  assert.equal(scene.advance(0),true)
+  assert.equal(scene.pose.cut,true)
+  assert.equal(scene.name,'Em pé')
+  assert.ok(scene.pose.velocity.equals(new Vector3()))
+  assert.equal(scene.height,0)
+})
+
+test('A prévia de salto usa a gravidade e impulso do próprio controle, com altura nunca negativa',()=>{
+  for(const rate of [30,60,120,165]){
+    const scene=new Rehearsal()
+    for(let i=0;i<3;i++)scene.change()
+    let high=0,land=0,inAir=false
+    for(let frame=0;frame<rate*6;frame++){
+      scene.advance(1/rate)
+      assert.ok(scene.height>=0)
+      if(scene.pose.mode==='air'){
+        const speed=scene.pose.velocity.y
+        assert.ok(Math.abs(JUMP**2-speed**2-2*GRAVITY*scene.height)<1e-7)
+        inAir=true
+        high=Math.max(high,scene.height)
+      }else if(inAir){
+        land++
+        inAir=false
+        assert.ok(scene.height===0 && !scene.pose.terrain)
+      }
+    }
+    assert.equal(land,3)
+    assert.ok(Math.abs(high-JUMP**2/(2*GRAVITY))<.004)
+  }
+})
+
+test('O ensaio aplica a sequência de golpes aos ossos sem herdar ação e sem saltos de raiz ao pausar',()=>{
+  const scene=new Rehearsal(),rig=buildRig()
+  const pose=animate(rig,new Color())
+  const actions=new Set(),origin=new Vector3(),q=new Quaternion()
+  for(let i=0;i<4;i++)scene.change()
+  for(let i=0;i<190;i++){
+    scene.advance(1/60)
+    const p=scene.pose
+    if(p.action)actions.add([p.action,p.side].join('/'))
+    assert.ok(p.progress>=0 && p.progress<=1)
+    pose(1/60,p)
+    for(const bone of rig.bones) {
+      assert.ok(Number.isFinite(bone.position.length()))
+      assert.ok(Math.abs(bone.quaternion.lengthSq()-1)<1e-7)
+    }
+  }
+  assert.deepEqual([...actions],['punch/right','punch/left','kick/right','pulse/'])
+  scene.change()
+  scene.advance(1/60)
+  assert.equal(scene.pose.action,undefined)
+  assert.equal(scene.pose.mode,'glide')
+  rig.root.position.y=scene.height
+  pose(1/60,scene.pose)
+  origin.copy(rig.hip.position)
+  q.copy(rig.hip.quaternion)
+  scene.frozen=true
+  for(let i=0;i<200;i++){
+    rig.root.rotation.y=i*.017
+    if(scene.advance(1/60))pose(1/60,scene.pose)
+  }
+  assert.ok(q.angleTo(rig.hip.quaternion)<1e-6 && origin.equals(rig.hip.position))
+})

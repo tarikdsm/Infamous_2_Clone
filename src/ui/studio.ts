@@ -1,13 +1,13 @@
 import {
-  Color, DirectionalLight, FogExp2, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial,
+  Color, DirectionalLight, FogExp2, Group, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, RingGeometry, Scene, ShaderMaterial, Vector3
 } from 'three'
 import type { Graphics } from '../render/index.ts'
+import { Rehearsal } from './rehearsal.ts'
 import { createHero } from '../hero/index.ts'
 import type { Palette } from '../contracts.ts'
 import type { HeadStyle, Pattern } from '../wardrobe.ts'
 
-const still = new Vector3()
 export const suits = [
   {id:'ambar',name:'Âmbar',color:'#ffad0c'},
   {id:'mare',name:'Maré',color:'#18d1bb'},
@@ -20,6 +20,11 @@ export class Studio {
   private scene = new Scene()
   private camera = new PerspectiveCamera(34,1,.05,28)
   private hero = createHero()
+  readonly motion = new Rehearsal()
+  private stand=new Group()
+  private subject=new Vector3()
+  private lift=0
+  private center=new Vector3()
   private state = {damage:0, speed:0, time:0, glare:0}
   private yaw = .48
   private close = 0
@@ -39,6 +44,9 @@ export class Studio {
     this.headZoom=true
     this.face=this.close=0
     this.rotation=this.yaw=.48
+    this.motion.reset()
+    this.center.set(0,0,0)
+    this.lift=0
   }
   constructor(private graphics: Graphics) {
     const s = this.scene
@@ -50,7 +58,7 @@ export class Studio {
     const sun = new DirectionalLight(0xffdda4,3.1)
     sun.position.set(3.2,4.5,-4)
     sun.castShadow=true
-    Object.assign(sun.shadow.camera,{left:-1.8,right:1.8,top:2.4,bottom:-1.8,near:.1,far:14})
+    Object.assign(sun.shadow.camera,{left:-2.1,right:2.1,top:4.38,bottom:-1.8,near:.1,far:14})
     sun.shadow.mapSize.set(1024,1024)
     sun.shadow.normalBias=.006
     sun.shadow.bias=-.0002
@@ -84,7 +92,8 @@ export class Studio {
       band.position.y=.002
       s.add(band)
     }
-    s.add(floor,softbox,ambient,sun,rim,fill,this.hero.root)
+    this.stand.add(this.hero.root)
+    s.add(floor,softbox,ambient,sun,rim,fill,this.stand)
   }
   wear(palette: Palette, pattern: Pattern, head: HeadStyle) {
     if (palette!==this.selected) this.hero.setPalette(palette)
@@ -100,22 +109,35 @@ export class Studio {
     this.close=MathUtils.damp(this.close,+this.zoom,9,dt)
     this.face=MathUtils.damp(this.face,+(this.portrait && this.zoom),9,dt)
     this.yaw=MathUtils.damp(this.yaw,this.rotation,17,dt)
+    const {motion}=this
+    // Rotate the platform rather than steering the character. Inspecting
+    // a profile must not bank the runner or tug the cloth in a held frame.
+    this.stand.rotation.y=this.yaw
+    if(motion.advance(dt)) {
+      this.hero.root.position.y=motion.height
+      this.hero.update(dt,motion.pose)
+      this.state.time+=dt
+    }
+    this.hero.sockets.head.getWorldPosition(this.subject)
+    this.subject.y-=motion.height+1.58
+    this.subject.multiplyScalar(this.face)
+    this.center.lerp(this.subject,1-Math.exp(-dt*15))
+    this.lift=MathUtils.damp(this.lift,motion.height,48,dt)
     const {innerWidth:w,innerHeight:h}=window
     const tight=w/h<1.14
     cam.fov=(tight?41:35)-this.close*17-this.face*(tight?2:5.4)
-    cam.position.set(0,1.06+this.close*.49,-3.57+this.close*.6)
-    cam.lookAt(0,.832+this.close*.538+this.face*.143,0)
+    const shift=this.center
+    const lift=this.lift+shift.y
+    cam.position.set(shift.x,1.06+this.close*.49+lift,-3.57+this.close*.6+shift.z)
+    cam.lookAt(shift.x,.832+this.close*.538+this.face*.143+lift,shift.z)
     cam.setViewOffset(w,h,-w*(tight?.218:.174),0,w,h)
-    this.hero.root.rotation.y=this.yaw
-    this.hero.update(dt,{mode:'ground',velocity:still,charge:1,progress:0})
-    this.state.time+=dt
     g.renderer.info.reset()
     g.renderer.shadowMap.autoUpdate=true
     g.film.draw(this.scene,cam,this.state)
   }
   dispose() {
     this.hero.dispose()
-    this.scene.remove(this.hero.root)
+    this.scene.remove(this.stand)
     this.scene.traverse(o => {
       if(o instanceof Mesh) { o.geometry.dispose(); o.material.dispose() }
       if(o instanceof DirectionalLight) o.dispose()

@@ -67,6 +67,10 @@ export function gear(g: Game, page: number) {
     <p id="tailor" aria-live="polite"></p>
    </div>
    <div class="turntable" data-studio>
+     <div class="motion-strip">
+       <button data-action="motion" aria-label="Trocar movimento"></button>
+       <button data-action="freeze" aria-label="Pausar movimento"></button>
+     </div>
      <button data-action="rotateLeft" aria-label="Girar para a esquerda">${icon('back')}</button>
      <button data-action="zoom" aria-label="Alternar aproximação">${icon('zoom')}</button>
      <button data-action="rotateRight" aria-label="Girar para a direita">${icon('next')}</button>
