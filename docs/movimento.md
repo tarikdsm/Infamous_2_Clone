@@ -23,7 +23,7 @@ Uma grade no plano XZ indexa os volumes estáticos e os segmentos de linha. A si
 | Espaço livre para o corpo | Valida uma posição com raio e altura, incluindo a folga até o teto. |
 | Deslocamento com colisão | Resolve o caminho do corpo e os contatos. Inimigos podem reutilizar esta operação sem acessar os estados acrobáticos. |
 
-Os fios são guias de movimento. Não bloqueiam disparos nem a câmera. Os postes compartilham a altura de conexão com a malha. O topo do fuste sólido termina 15 cm abaixo para dar espaço à curvatura.
+Os fios são guias de movimento. Não bloqueiam disparos nem a câmera. Os postes compartilham a altura de conexão com a malha. O topo do fuste sólido termina 15 cm abaixo nos postes de rua e até 60 cm abaixo nos mastros altos, deixando espaço para a curvatura junto ao isolador.
 
 ## Resolução do movimento
 
@@ -175,6 +175,16 @@ Na rota alternativa do farol, ativar a corrida com L3 e avançar até chegar ao 
 Com inclinação de 22% para a frente, o teste mediu cerca de 0,54 m/s no piso e 0,66 m/s no fio sem corrida. Após a frenagem, oscilações dentro da zona morta de 15% mantiveram a posição inalterada durante três segundos em cada superfície. Os valores são de um controle virtual. A precisão e o desgaste de um dispositivo físico podem variar.
 
 No Circuito, mudar de direção assim que o arco acende permite pegar a saída mesmo andando. Se a mudança acontecer tarde demais, soltar a direção, voltar ao poste e escolher a saída desejada. A 17,5 m/s, uma demora de 300 ms após o arco já pode levar Íris além do alcance da correção.
+
+## Subidas e desembarques na ponte e na Estação das Marés
+
+Ao subir um fio inclinado, tocar Salto e continuar na direção do cabo permite voltar a ele. O passo encurta na saída para dar folga aos pés. A velocidade vertical de saída conserva o maior valor entre o salto comum e a subida anterior, com teto de 13,75 m/s. A personagem pode reencontrar a mesma rampa antes do ápice quando o fio sobe mais depressa que os pés. Essa captura exige proximidade vertical de 4 cm e vale também numa emenda reta e contínua. Saltar de lado, soltar o apoio ou usar a Ascensão mantém a saída livre.
+
+Para sair na galeria, chegar à ponta do fio e apontar de lado para a plataforma. A verificação ocorre nos últimos 50 cm do trecho, quando o piso já está sob os pés e a menos de um degrau de altura. Íris testa o espaço para descer e avançar 45 cm. Um ramal na direção escolhida tem prioridade. Sem direção ela continua equilibrada no fio.
+
+Na borda dos terraços e guarda-corpos escalonados, o ombro pode encostar num degrau mais alto que o apoio dos pés. A transposição agora verifica a altura do degrau vizinho quando as faces estão alinhadas. O limite de alcance e as duas varreduras do corpo continuam valendo. Na ancoragem norte da ponte, o bloco atrás do parapeito pode ocupar o espaço do pouso. Deslocar-se de lado antes de subir evita o bloqueio.
+
+Execute `node --import tsx --test tests/motion.heights.test.ts` para conferir rampas nos dois sentidos da malha, emendas, saídas laterais, guarda-corpos, tetos baixos e transições de degraus.
 
 ## Riscos e testes de aceitação
 

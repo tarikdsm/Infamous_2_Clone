@@ -2,7 +2,7 @@ import { Vector3 } from 'three'
 import type { MotionEvent, MotionInput, MotionMode, MotionState } from '../contracts.ts'
 import { CollisionWorld, Contacts, POLE_GAP, type Collider } from './collision.ts'
 import { WireLink } from './link.ts'
-import { Ride } from './wires.ts'
+import { Ride, type Track } from './wires.ts'
 
 export const HERO_RADIUS = 0.32
 export const HERO_HEIGHT = 1.78
@@ -11,6 +11,9 @@ const BUFFER = 0.135
 const STEP = 0.3
 const GRAVITY = 26
 const JUMP = 10.7
+const RAMP_CARRY = 5
+const MAX_RAMP_RISE = 13.75
+const LEDGE_REACH = 1.12
 const LAUNCH_SPEED = 29
 const LAUNCH_CLEARANCE = 1.2
 const GLIDE_SPEED = 14
@@ -76,6 +79,7 @@ export class MotionController implements MotionState {
   private dashOnFloor = false
   private launchPressed = false
   private ascending = false
+  private ramp: Track | null = null
 
   constructor(private readonly world: CollisionWorld) {
     this.link = new WireLink(world,HERO_RADIUS,HERO_HEIGHT)
@@ -116,6 +120,7 @@ export class MotionController implements MotionState {
     if(!keepLink)this.link.reset()
     this.mode = 'air'
     this.ascending = false
+    this.ramp = null
     this.progress = 0
     this.wall = null
     this.wallGrace = 0
@@ -130,6 +135,7 @@ export class MotionController implements MotionState {
 
   private ground() {
     this.mode = 'ground'
+    this.ramp = null
     this.peakY = this.pos.y
     this.airDash = true
     this.coyote = COYOTE
@@ -206,6 +212,7 @@ export class MotionController implements MotionState {
       }
     }
     if (input.drop) {
+      this.ramp = null
       this.avoid = 0.16
       if (this.wall || this.ride.id !== null) {
         if (this.mode === 'dash') {
@@ -278,14 +285,22 @@ export class MotionController implements MotionState {
   }
 
   private jump() {
+    const ramp = this.mode === 'wire' ? this.ride.uphillDeparture(this.move) : null
+    let up = JUMP
     if (this.wall || this.wallGrace > 0) {
       const normal = this.wall ? this.support : this.jumpNormal
       this.vel.copy(normal).multiplyScalar(7.6)
       this.facing.copy(normal)
+    } else if (ramp && this.vel.y > RAMP_CARRY) {
+      // Keep the existing rise, never add it to the jump. Shorten the
+      // uphill stride so the rising wire clears the soles at takeoff.
+      up = Math.max(JUMP, Math.min(MAX_RAMP_RISE, this.vel.y))
+      this.vel.multiplyScalar(RAMP_CARRY / this.vel.y)
     }
-    this.vel.y = JUMP
+    this.vel.y = up
     this.buffered = this.coyote = 0
     this.detach(0.19)
+    this.ramp = ramp
     this.events.push('jump')
   }
 
@@ -343,13 +358,16 @@ export class MotionController implements MotionState {
     const { wall, normal, ceiling, floor } = this.contacts
     if (wall !== this.trunk || input.drop) this.trunk = null
     if (ceiling) this.vel.y = Math.min(0, this.vel.y)
-    if (this.vel.y <= 0) this.ascending = false
+    if (this.vel.y <= 0) {
+      this.ascending = false
+      this.ramp = null
+    }
     if (wall && grounded && this.stepUp(wall)) return
     const approach = wall ? Math.max(0, -this.vel.dot(normal)) : 0
     if (wall) this.vel.addScaledVector(normal, approach)
 
     if (!slam && !this.avoid && !this.ascending) {
-      if (this.vel.y <= 0 && this.catchWire(grounded)) return
+      if ((this.vel.y <= 0 || this.ramp) && this.catchWire(grounded)) return
       if (wall?.climbable && this.intendsClimb(wall, normal, input, dt) && wall.max.y - this.pos.y > 0.04) {
         this.wall = wall
         if (column(wall)) {
@@ -442,12 +460,13 @@ export class MotionController implements MotionState {
   }
 
   private catchWire(grounded: boolean) {
-    if (!this.ride.catch(this.pos, this.vel, this.move, grounded)) return false
+    if (!this.ride.catch(this.pos, this.vel, this.move, grounded, this.ramp)) return false
     if (!this.clear(this.pos, this.ride.target)) {
       this.ride.reset()
       return false
     }
     this.mode = 'wire'
+    this.ramp = null
     this.airDash = true
     this.coyote = this.progress = 0
     this.wall = null
@@ -472,8 +491,23 @@ export class MotionController implements MotionState {
     }
     this.applyRide()
     if (previous !== this.ride.id) this.events.push('wireSwitch')
-    if (!this.ride.atExit) return
+    const side = !boosting && this.ride.stepAside(this.move)
+    if (!this.ride.atExit && !side) return
     const floor = this.world.supportAt(this.pos.x, this.pos.z, this.pos.y, HERO_RADIUS)
+    if (side) {
+      // Require real footing under the current position and the next step.
+      // A sideways stick over empty space still balances on the conductor.
+      if (!floor || floor.local || column(floor) || this.pos.y - floor.max.y > STEP) return
+      this.start.copy(this.pos).setY(floor.max.y)
+      this.delta.copy(this.start).addScaledVector(this.move, .45 / this.move.length())
+      if (this.world.supportAt(this.delta.x, this.delta.z, this.delta.y, .19) !== floor ||
+        !this.clear(this.pos, this.start) || !this.clear(this.start, this.delta)) return
+      this.pos.copy(this.start)
+      this.detach(.16)
+      this.vel.set(0, 0, 0)
+      this.ground()
+      return
+    }
     if (floor && !column(floor) && this.pos.y - floor.max.y < STEP) {
       if (boosting) this.vel.multiplyScalar(0.43)
       this.detach(0.16)
@@ -529,7 +563,7 @@ export class MotionController implements MotionState {
       return
     }
     const remaining = wall.max.y - this.pos.y
-    const reach = wall.radius ? 0.95 : 1.12
+    const reach = wall.radius ? 0.95 : LEDGE_REACH
     const speed = input.sprint ? 8 : 5.5
     if (inward > 0.05 && remaining <= reach && this.beginMantle(wall)) {
       if (this.joint) this.jointSpeed = wall.kind === 'facade' ? Math.max(6, 2 * speed * inward) : 6
@@ -652,6 +686,21 @@ export class MotionController implements MotionState {
     else this.detach(.1)
   }
 
+  /** Co-planar slices of a stepped roof or handrail share the same exposed
+   * face. A shoulder can reach the next tread even with feet over the lower
+   * one. Only use the ordinary step allowance, never round a corner here. */
+  private sharedStep(wall: Collider, next: Collider) {
+    if (wall.kind !== 'bridge' || next.kind !== 'bridge' || next.max.y - wall.max.y > STEP) return false
+    const axis = Math.abs(this.support.x) > .99999 ? 'x' : 'z'
+    if (Math.abs(this.support[axis]) < .99999) return false
+    const edge = this.support[axis] > 0 ? 'max' : 'min'
+    const side = axis === 'x' ? 'z' : 'x'
+    // A cut around a skylight can split a tread into two coplanar pieces.
+    // The centre stays over the original tread, only a shoulder reaches past it.
+    const gap = Math.max(wall.min[side] - next.max[side], next.min[side] - wall.max[side])
+    return Math.abs(wall[edge][axis] - next[edge][axis]) < 1e-6 && gap >= -1e-6 && gap < HERO_RADIUS
+  }
+
   private beginMantle(wall: Collider) {
     this.mantleFrom.copy(this.pos)
     this.mantleOver.copy(this.pos).setY(wall.max.y + (wall.radius ? (wall.cap ?? POLE_GAP) : 0))
@@ -682,10 +731,17 @@ export class MotionController implements MotionState {
       const next = this.world.grip(this.probe.copy(this.mantleOver), this.offset.subVectors(this.mantleTo, this.mantleOver),
         HERO_RADIUS, HERO_HEIGHT, this.contacts.normal)
       if (!next?.climbable || next.local || next.radius || next.kind === 'tree' || column(wall) ||
-        this.support.dot(this.contacts.normal) < .95 || next.max.y <= wall.max.y + .04) return false
-      this.mantleTo.copy(this.probe)
-      this.joint = 1
-      return true
+        next.max.y <= wall.max.y + .04) return false
+      if (this.sharedStep(wall, next)) {
+        if (next.max.y - this.pos.y > LEDGE_REACH) return false
+        this.mantleOver.y = this.mantleTo.y = next.max.y
+        if (!this.clear(this.mantleFrom, this.mantleOver) || !this.clear(this.mantleOver, this.mantleTo)) return false
+      } else {
+        if (this.support.dot(this.contacts.normal) < .95) return false
+        this.mantleTo.copy(this.probe)
+        this.joint = 1
+        return true
+      }
     }
     this.mode = 'mantle'
     this.events.push('mantle')

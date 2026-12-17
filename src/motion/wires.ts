@@ -133,6 +133,25 @@ export class Ride {
   get id() { return this.track?.id ?? null }
   get velocity() { return Math.abs(this.speed) }
 
+  /** A deliberate jump up a steep conductor can land before its world-space
+   * apex. Keep only this span as a candidate for that earlier contact. */
+  uphillDeparture(move: Vector3) {
+    const line = this.track
+    if (!line) return null
+    const dot = move.lengthSq() ? line.along.dot(move) : this.speed
+    return Math.abs(dot) > .96 * move.length() &&
+      Math.sign(dot) * line.vertical(this.t) > .25 * line.lengthXZ ? line : null
+  }
+
+  /** A transverse command at a landing belongs to an outgoing wire first. */
+  stepAside(move: Vector3) {
+    const line = this.track!
+    const end = this.t > .5 ? 1 : 0
+    const strength = move.length()
+    return strength > .2 && Math.abs(this.t - end) * line.lengthXZ <= .5 &&
+      Math.abs(line.along.dot(move)) <= .28 * strength && !chooseExit(line, end, move, .28 * strength)
+  }
+
   stop() {
     this.speed = 0
   }
@@ -172,7 +191,7 @@ export class Ride {
     return false
   }
 
-  catch(p: Vector3, velocity: Vector3, move: Vector3, grounded: boolean) {
+  catch(p: Vector3, velocity: Vector3, move: Vector3, grounded: boolean, ramp: Track | null = null) {
     let best = Infinity
     const reach = grounded ? 0.62 : 0.58
     for (const line of this.network.query(p.x, p.z, reach)) {
@@ -189,6 +208,17 @@ export class Ride {
       const steep = Math.abs(rise) > .25 * line.lengthXZ
       const aligned = !grounded && Math.abs(dot) > .96 * move.length() &&
         (steep || Math.min(t, 1 - t) * line.lengthXZ < END_ASSIST)
+      if (ramp) {
+        const speed = line.along.dot(velocity)
+        const following = move.lengthSq() ? aligned && dot * rise > 0 :
+          Math.abs(speed) > .96 * Math.hypot(velocity.x, velocity.z)
+        if (!following || velocity.y >= speed * rise / line.lengthXZ) continue
+        // Some long ramps are split at a straight splice. A branching line,
+        // a different level or a jump across the network gets no early catch.
+        if (line !== ramp && (Math.abs(ramp.along.dot(line.along)) < .9999 ||
+          !(ramp.ends[0].includes(line) || ramp.ends[1].includes(line)))) continue
+        if (Math.abs(p.y - q.y) > .04) continue
+      }
       const uphill = aligned && Math.sign(dot) * rise > .25 * line.lengthXZ && p.y < q.y
       if (uphill) {
         t += (p.y - q.y) * rise / (line.lengthXZ ** 2 + rise ** 2)
