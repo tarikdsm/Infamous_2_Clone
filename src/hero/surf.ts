@@ -22,6 +22,11 @@ export class Surf {
   private phase=0
   private compression=0
 
+  reset() {
+    this.phase=0
+    this.active=false
+  }
+
   update(dt:number,velocity:Vector3,speed:number,touchdown:boolean) {
     const {x,z}=velocity
     const drive=ease((speed-.24)/10.1)

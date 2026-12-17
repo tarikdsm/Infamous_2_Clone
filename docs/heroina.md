@@ -1,5 +1,7 @@
 # Íris • LINHA VIVA
 
+O [modelo atual](iris.md) reúne a revisão de rosto, cabelo, roupas, manoplas e articulações. A seção de desempenho abaixo registra o modelo da primeira versão para comparação.
+
 ## Leitura da personagem
 
 Íris é uma mensageira eletricista adulta de Porto Âmbar. A câmera habitual mostra a personagem de costas, por isso o capuz de açafrão, o símbolo da jaqueta e as mãos precisam continuar identificáveis quando a personagem ocupa só 150 px de altura. A silhueta deve ser assimétrica mesmo em sombra. A gola alta enrola na nuca, uma ponta curta de tecido laranja sai à esquerda e o antebraço direito leva um condutor maior.
@@ -31,6 +33,9 @@ O controle detém a colisão, a trajetória, o contato com piso e paredes, os te
 | Entrada na pose | Convenção |
 | --- | --- |
 | `mode` | `ground`, `air`, `glide`, `wire`, `climb`, `pole`, `mantle`, `dash`, `slam` ou `down`. Velocidade vertical separa salto e queda. |
+| `cut` | Primeiro quadro após viagem, recuperação ou reabertura do estúdio. Descarta o estado de inércia, inclusive em pausa. |
+| `terrain` | Consulta o apoio do pé no mundo e comunica o contato do calcanhar ao áudio. |
+| `rest` | Permite conferir a luva no modo livre ou reproduzir o gesto sob comando no estúdio. |
 | `velocity` | Vetor de velocidade em coordenadas de mundo, m/s. Projetar nos eixos locais para corrida, recuo e deslocamento lateral. |
 | `skimming` | Em `ground`, sinaliza que as botas estão sobre a baía. O controle posiciona o grupo na altura de apoio. |
 | `launch` | Tempo em segundos desde o impulso da Ascensão. Omitir no salto comum. A pose só atua em `air`, enquanto Íris sobe. |
@@ -52,6 +57,14 @@ O controle conta os segundos desde o impulso. Nos primeiros 0,05 s, Íris se enc
 O gesto começa a relaxar aos 0,23 s e se mistura com o salto comum entre 0,49 e 0,89 s. Se a subida for interrompida, o punho contorna o capuz na transição para a nova pose, em até 0,17 s. Um disparo usa a palma imediatamente e encerra o gesto pelo restante da subida. O tempo do efeito pode continuar avançando depois disso. A animação preserva o deslocamento, a direção e os pontos de referência do controle.
 
 ### Escalada, quinas e beiradas
+
+A passada nasce em [footwork.ts](../src/hero/footwork.ts). Cada pé tem uma fase de apoio e outra de recuperação. Durante o apoio, o alvo da bota compensa a translação e a rotação do corpo. Numa curva apertada o desvio tem um limite para respeitar o comprimento da perna. A compensação volta gradualmente a zero durante o balanço. Em deslocamento lateral os pés passam por linhas separadas, um mais à frente, outro mais atrás. Quando o corpo gira parado, a bota mais leve sai do chão e busca uma nova direção.
+
+Cada sola consulta o nível à sua frente, incluindo a ponta. A pelve absorve as mudanças de degrau, o impacto, a frenagem e o impulso para arrancar. Em uma superfície móvel, desconta-se a velocidade do apoio. No provador, sem a cidade, o deslocamento virtual vem da velocidade da passada. A partida de cada contato dispara `AudioEngine.footstep`. O som varia com a velocidade, o lado, a chuva, o metal e o convés. Os passos durante a corrida na parede continuam sincronizados com a distância percorrida.
+
+[Flight](../src/hero/flight.ts) escolhe a perna que vai à frente no salto com base no último apoio. O braço contrário sobe primeiro. Na descida, a pose consulta o piso diante da trajetória e prepara a aterrissagem. A água tem sua própria transição para o surfe. A alteração da direção de voo inclina os braços e o tronco ao planar.
+
+Em um intervalo tranquilo do jogo livre, Íris pode conferir a bobina e olhar à volta. O gesto usa relógio local e não consome energia. Mira e golpes interrompem a inspeção no mesmo quadro. O movimento automático fica suspenso durante combates, atividades e com redução de movimento ligada.
 
 Na corrida em direção à parede, `src/hero/approach.ts` consulta o primeiro apoio com uma varredura curta sobre cópias da posição e do deslocamento. A consulta só ocorre em avanço frontal a partir de 0,5 m/s. Repouso, recuo e deslocamento lateral ficam de fora. Uma parede escalável a menos de 92,5 cm faz Íris encurtar o passo, afastar os joelhos, girar os ombros e abrir as luvas. A transformação se aplica depois do cálculo da passada. Se a escalada começar, ela aproveita a posição das mãos. Se o jogador saltar, mirar, atacar ou mudar de apoio, a animação recupera a passada original antes da transição.
 

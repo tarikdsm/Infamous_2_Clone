@@ -1,6 +1,6 @@
 import type { Vector3 } from 'three'
 import { wallStep } from '../hero/wallStride.ts'
-import type { MotionEvent, MotionState } from '../contracts.ts'
+import type { MotionEvent, MotionState, SolidKind } from '../contracts.ts'
 import type { BattleEvent } from '../combat/index.ts'
 import type { Settings } from '../save.ts'
 import { resource } from '../resources.ts'
@@ -50,6 +50,7 @@ export class AudioEngine {
   private tracks = new Map<Track, Bus>()
   private current: Track = 'baia'
   private blend = 0
+  private lastStrike = -Infinity
   private lastFoot = 0
   private foot = 0
   private striding = false
@@ -250,6 +251,28 @@ export class AudioEngine {
     this.sound('noise',880,78,.78*scale,.31,0,.002,at)
     this.sound('noise',3400,1140,.28*scale,.134,.043,.005,at)
   }
+  /** The heel crossing in the animation is the clock for both channels.
+   * Coalesce contacts after a pivot, an impact or a change of support. */
+  footstep(side:number,speed:number,floor?:SolidKind,ferry=false) {
+    if(this.paused || this.silent || this.time-this.lastStrike<.126)return
+    this.lastStrike=this.time
+    const wet=this.atmosphere?.storm??0
+    const weight=Math.min(1,.18+speed*.118)*(side<0?.91:1)
+    const air=(.965+Math.random()*.07)*(side<0?1:.943)
+    const metal=floor==='vehicle' || floor==='bridge'
+    const sole=metal ? .82 : 1
+    this.sound('noise',310*air,86,.42*weight*sole,.143)
+    this.sound('sine',117*air,51,.102*weight,.15)
+    this.sound('noise',1780*air,623,.118*weight*(1-.43*wet),.115,.014)
+    if(metal) {
+      const body=ferry ? 173 : floor==='vehicle' ? 218 : 259
+      this.sound('triangle',body*air*1.03,body*.92,.069*weight,.236,.006)
+      this.sound('noise',body*4*air,body*3,.205*weight,.21,.008,.003,undefined,3.2)
+    }
+    if(wet>.04)this.sound('noise',3530*air,813,wet*.199*weight,.207,.014,.029)
+    // A softer fabric stroke trails each loaded step on a sprint.
+    if(speed>3)this.sound('noise',1220*air,2570,.043*weight,.202,.052,.064)
+  }
   motion(event: MotionEvent, skimming=false) {
     if (skimming && (event==='land' || event==='slam')) {
       this.sound('noise',233,83,.67,.53,0,.019)
@@ -397,12 +420,12 @@ export class AudioEngine {
       this.sound('noise',710+Math.random()*780,275,.225*wet,.34,0,.044)
       this.sound('noise',3940,1100,.21*wet,.31,.053,.075)
     }
-    if (!skimming && (mode==='ground' || mode==='climb' || mode==='pole')) {
+    if (mode==='climb' || mode==='pole') {
       const wall=!!player.wallRunning && mode==='climb'
       if(wall!==this.striding)this.lastFoot=wall?wallStep:0
       this.striding=wall
       this.lastFoot += dt * (wall ? Math.hypot(player.vel.x,player.vel.z) : speed)
-      const step = wall ? wallStep : mode !== 'ground' ? .93 : Math.max(.83,Math.min(2.22,speed*.233))
+      const step = wall ? wallStep : .93
       if (this.lastFoot>step && speed>.19) {
         this.lastFoot %= step
         if(wall) this.sound('noise',3780,830,.19,.132,.01,.036)

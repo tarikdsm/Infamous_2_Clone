@@ -2,7 +2,7 @@ import { MathUtils, Vector3 } from 'three'
 import { angleDelta, FollowCamera } from './camera.ts'
 import { Controls, worldMove } from './input.ts'
 import { type Save, hasPendingSave, syncProgress, watchProgress, writeSave } from './save.ts'
-import type { City, Hero, Landmark, MotionEvent, MotionInput } from './contracts.ts'
+import type { City, Hero, HeroTerrain, Landmark, MotionEvent, MotionInput } from './contracts.ts'
 import { AudioEngine } from './audio/index.ts'
 import { Activities, timeString, splitString, type Route } from './activities.ts'
 import { bayRadius, skimHeight } from './city/port.ts'
@@ -75,6 +75,11 @@ export class Game {
   ready = false
   active = false
   lastPickup = -1
+  private cut = true
+  private readonly terrain:HeroTerrain={
+    supportAt:(x,z,y,r)=>this.world.supportAt(x,z,y,r),
+    step:(side,speed,floor)=>this.audio.footstep(side,speed,floor,this.ferry.riding),
+  }
   private freeze = 0
   private accumulator = 0
   private spin = 0
@@ -195,6 +200,7 @@ export class Game {
   }
   private warp(requested: Vector3, yaw: number, savePoint = true, pitch?: number, wireId?:number) {
     const p=this.landingAt(requested) ?? this.city.spawn
+    this.cut=true
     this.ferry.reset()
     this.player.teleport(p,p===requested?wireId:undefined,yaw)
     this.view.reset()
@@ -604,7 +610,8 @@ export class Game {
     hero.root.visible = camera.distance > .7
     g.atmosphere.weather(this.save.settings.weather,dt,this.time)
     hero.update(dt,{
-      mode:this.down>0 ? 'down' : p.mode, velocity:p.vel,
+      mode:this.down>0 ? 'down' : p.mode, velocity:p.vel,terrain:this.terrain,cut:this.cut,
+      rest:!a.running && !b.encounter && !this.save.settings.reduced ? 'free' : undefined,
       approach:p.mode==='ground' && !b.action && !locked && !this.traffic.riding && !this.ferry.riding && !this.skimming && !this.down
         ? approach(this.world,shown.pos,p.vel,this.spin) : null,
       launch, wallRunning:p.wallRunning, skimming:this.skimming, grip:p.grip, link:p.link.active?p.link.direction:undefined,
@@ -615,6 +622,7 @@ export class Game {
       dusk:g.atmosphere.night+.34*g.atmosphere.storm,storm:g.atmosphere.storm,
       progress:this.down ? Math.min(1,(2.25-this.down)/.85) : b.action ? b.progress : landing ? 1-this.lastLand/.224 : p.progress,
     })
+    this.cut=false
     this.storm.step(dt,g.atmosphere.storm,cam.position,camera.yaw)
     if(this.storm.thunder) this.audio.thunder()
     const reduced=this.save.settings.reduced
