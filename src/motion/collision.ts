@@ -7,13 +7,35 @@ const EPS = 1e-8
 /** City data gives the connection height. The physical shaft ends below the insulator. */
 export const POLE_GAP = 0.15
 
-export interface Collider {
-  id: number
+interface Bounds {
   min: Vector3
   max: Vector3
-  climbable: boolean
   /** Positive for posts, whose min/max share the same XZ coordinates. */
   radius: number
+}
+
+/** A vehicle section is a box in its rotating horizontal frame. The outer
+ * world-space bounds remain available for the fast candidate rejection. */
+interface LocalBox extends Bounds {
+  x: number
+  z: number
+  dx: number
+  dz: number
+}
+
+export interface Collider extends Bounds {
+  id: number
+  climbable: boolean
+  local?: LocalBox
+}
+
+function intoBox(frame: LocalBox, point: Vector3, out: Vector3) {
+  const x = point.x - frame.x, z = point.z - frame.z
+  return out.set(x * frame.dx + z * frame.dz, point.y, z * frame.dx - x * frame.dz)
+}
+
+function rotateBack(frame: LocalBox, v: Vector3) {
+  return v.set(v.x * frame.dx - v.z * frame.dz, v.y, v.z * frame.dx + v.x * frame.dz)
 }
 
 export class Contacts {
@@ -29,7 +51,7 @@ export class Contacts {
   }
 }
 
-function containsFootprint(c: Collider, x: number, z: number, r: number) {
+function containsFootprint(c: Bounds, x: number, z: number, r: number) {
   const radius = r + c.radius
   const dx = Math.max(c.min.x - x, x - c.max.x, 0)
   const dz = Math.max(c.min.z - z, z - c.max.z, 0)
@@ -42,7 +64,7 @@ function containsFootprint(c: Collider, x: number, z: number, r: number) {
  * The XZ boundary consists of straight faces and four circular corners. The
  * slab interval also bounds the circle test, including entry through the roof.
  */
-function sweep(c: Collider, p: Vector3, d: Vector3, r: number, below: number, above: number,
+function sweep(c: Bounds, p: Vector3, d: Vector3, r: number, below: number, above: number,
   limit: number, normal: Vector3, ray: boolean) {
   const radius = c.radius + r
   const x0 = c.min.x - radius - p.x, x1 = c.max.x + radius - p.x
@@ -96,7 +118,7 @@ function sweep(c: Collider, p: Vector3, d: Vector3, r: number, below: number, ab
 }
 
 /** Shortest translation out of a single overlapping collider. */
-function separate(c: Collider, p: Vector3, r: number, height: number) {
+function separate(c: Bounds, p: Vector3, r: number, height: number) {
   if (p.y >= c.max.y - EPS || p.y + height <= c.min.y + EPS || !containsFootprint(c, p.x, p.z, r)) {
     return false
   }
@@ -126,6 +148,8 @@ export class CollisionWorld implements Queries {
   private readonly normal = new Vector3()
   private readonly candidateNormal = new Vector3()
   private readonly remainder = new Vector3()
+  private readonly localPos = new Vector3()
+  private readonly localDir = new Vector3()
   private time = Infinity
 
   constructor(readonly layout: CityLayout) {
@@ -160,11 +184,18 @@ export class CollisionWorld implements Queries {
     this.time = limit
     for (const c of list) {
       if (c.id === ignoreId) continue
-      const t = sweep(c, p, d, r, below, above, this.time, this.candidateNormal, ray)
+      const box = c.local
+      if (box) {
+        intoBox(box, p, this.localPos)
+        this.localDir.set(d.x * box.dx + d.z * box.dz, d.y, d.z * box.dx - d.x * box.dz)
+      }
+      const t = sweep(box ?? c, box ? this.localPos : p, box ? this.localDir : d,
+        r, below, above, this.time, this.candidateNormal, ray)
       if (t === Infinity || (t === this.time && first && c.id >= first.id)) continue
       first = c
       this.time = t
       this.normal.copy(this.candidateNormal)
+      if (box) rotateBack(box, this.normal)
     }
     return first
   }
@@ -186,7 +217,7 @@ export class CollisionWorld implements Queries {
     for (const c of this.nearby(x, z, radius)) {
       if (c.max.y > ceilingY + EPS || (best && (c.max.y < best.max.y
         || (c.max.y === best.max.y && c.id >= best.id)))) continue
-      if (containsFootprint(c, x, z, radius)) best = c
+      if (this.contains(c, x, z, radius)) best = c
     }
     return best
   }
@@ -196,10 +227,17 @@ export class CollisionWorld implements Queries {
     return c && { y: c.max.y, solidId: c.id }
   }
 
+  private contains(c: Collider, x: number, z: number, radius: number) {
+    const box = c.local
+    if (!box) return containsFootprint(c, x, z, radius)
+    const dx = x - box.x, dz = z - box.z
+    return containsFootprint(box, dx * box.dx + dz * box.dz, dz * box.dx - dx * box.dz, radius)
+  }
+
   canStand(pos: Vector3, radius: number, height: number) {
     for (const c of this.nearby(pos.x, pos.z, radius)) {
       if (pos.y < c.max.y - EPS && pos.y + height > c.min.y + EPS
-        && containsFootprint(c, pos.x, pos.z, radius)) return false
+        && this.contains(c, pos.x, pos.z, radius)) return false
     }
     return true
   }
@@ -210,7 +248,14 @@ export class CollisionWorld implements Queries {
     for (let pass = 0; pass < 4; pass++) {
       let changed = false
       for (const c of this.nearby(pos.x, pos.z, radius)) {
-        if (separate(c, pos, radius, height)) changed = blocked = true
+        const box = c.local
+        const p = box ? intoBox(box, pos, this.localPos) : pos
+        if (!separate(box ?? c, p, radius, height)) continue
+        if (box) {
+          rotateBack(box, p)
+          pos.set(box.x + p.x, p.y, box.z + p.z)
+        }
+        changed = blocked = true
       }
       if (!changed) break
     }

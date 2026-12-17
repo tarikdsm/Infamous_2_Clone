@@ -100,6 +100,8 @@ export type HeroAction = 'shoot' | 'punch' | 'kick' | 'pulse' | 'land' | 'hit' |
 export interface HeroPose {
   mode: MotionMode | 'down'
   velocity: Vector3
+  /** World velocity of the support, kept separate from the walking cadence. */
+  rideVelocity?: Vector3
   aim?: Vector3
   action?: HeroAction
   /** Current action phase, otherwise motion phase (mantle/dash). */

@@ -7,7 +7,8 @@ A avenida tem 8,8 m de asfalto. As vagas deixam no mínimo 1,8 m entre o eixo da
 | Um veículo entrar na praça, no passeio ou em vaga ocupada | Conservar o passeio e a praça fora do circuito e validar toda a faixa percorrida antes de liberar carros. |
 | Uma fila encostar no veículo da frente | Manter uma ordem circular fixa e controlar o avanço pelo vão até o próximo veículo, inclusive ao fechar a volta. |
 | O personagem correr de encontro ao para-choque | Antecipar cruzamentos pela velocidade do jogador, frear diante de risco e aplicar um limite de avanço no próprio passo. |
-| O jogador pousar em um teto móvel | Parar o veículo quando o jogador se aproxima do teto, atualizar colisores locais por referência e excluir tetos móveis dos pontos de retorno. |
+| Íris pousar em um teto móvel | Transportar o ponto de apoio a cada passo, conferir espaço até a cabeça e excluir tetos móveis dos pontos de retorno. |
+| A cabine invadir o capô quando o carro vira | Orientar os volumes pelo eixo do veículo e usar as caixas alinhadas à rua apenas na seleção inicial de candidatos. |
 | A viagem rápida mudar a posição de carros | Manter a fase de todos os circuitos no mundo, mesmo longe da câmera. A posição da câmera seleciona somente o nível de detalhe. |
 
 ## Percursos
@@ -25,13 +26,23 @@ Os seis circuitos somam aproximadamente 2,3 km e recebem 49 veículos. Cada trec
 
 Os motoristas reduzem a velocidade nas curvas e na tempestade, ligam a seta antes de virar e param nas marcações PARE. O modelo de condução usa o espaço disponível e a velocidade do veículo imediatamente à frente. Os pedestres permanecem nos passeios, inclusive quando se afastam da protagonista ou fogem de combate. Os circuitos não passam pelas praças.
 
+## Carona
+
+Na exploração livre, salte da rua em direção ao teto de um veículo ou pouse nele vindo de cima. Solte a direção para ficar no mesmo ponto do teto. O carro segue o circuito, inclusive nas curvas, freadas e retomadas. Andar muda a posição de Íris sobre a carroceria. Ao pular ou sair pela borda, ela mantém o embalo daquele ponto do veículo. É possível saltar direto para uma fachada ou um poste e continuar pela rede.
+
+O motorista freia ao detectar risco de atropelamento. Quando os pés já estão acima do veículo ou apoiados nele, a presença da passageira por si só permite continuar o percurso. Antes de mover o apoio, a simulação verifica todo o caminho do corpo contra o cenário e o restante do trânsito. Uma passagem baixa que admitiria apenas o veículo faz o motorista parar até Íris sair do caminho. O ponto de retorno permanece no último apoio fixo seguro.
+
+As provas continuam com condução defensiva e sem carona. A viagem rápida, o resgate ou uma nova largada encerram o vínculo com o veículo.
+
 ## Integração dinâmica
 
 1. Crie o trânsito com `createTraffic(city, world)`, adicione `traffic.root` à cena e atribua `world.dynamic = traffic.colliders` uma vez, após a construção da malha estática.
-2. Chame `traffic.update(dt, time, camera.position, player, quality, storm, night)` a cada quadro. O módulo simula toda a frota em intervalos de até 1/60 s, limitados a 125 ms por quadro. A previsão de travessia verifica o movimento contínuo do jogador, inclusive durante uma investida ou queda rápida.
-3. Cada veículo conserva entre quatro e cinco colisores com IDs negativos exclusivos. As caixas acompanham o capô, o teto, a traseira e, quando presente, a carga ou o letreiro. O módulo repovoa a mesma lista com os veículos a até 26 m do jogador. Os colisores participam das consultas e da varredura de movimento do `CollisionWorld`. Não são escaláveis. Ao detectar um pouso o motorista para e aguarda a saída do jogador.
-4. Exclua IDs negativos dos pontos de retorno. Após um teleporte chame `traffic.update(0, time, destino, player, quality, storm, night)` para atualizar a vizinhança sem avançar a frota.
-5. `traffic.dispose()` libera materiais, malhas, geometrias, instâncias e esvazia a lista compartilhada.
+2. Chame `traffic.step(dt, player, storm, !activities.running)` logo após o passo de locomoção de 1/120 s. A previsão de travessia verifica o movimento contínuo do jogador, inclusive durante uma investida ou queda rápida. O módulo subdivide intervalos maiores em passos de até 1/60 s, com limite de 125 ms por chamada.
+3. Cada veículo conserva quatro ou cinco colisores de IDs negativos exclusivos para capô, teto, traseira e, quando presente, carga ou letreiro. A lista compartilhada inclui carros a até 26 m do jogador. O `CollisionWorld` transforma raios, deslocamentos e contatos para o espaço local de cada seção. As laterais permanecem sem escalada automática.
+4. `traffic.riding` indica o apoio móvel. `traffic.rideVelocity` fornece a velocidade do ponto de contato em coordenadas de mundo, em m/s, ou `undefined` fora da carona. O vetor é reutilizado. A velocidade do controlador continua relativa ao apoio até a saída, para que a personagem parada no teto mantenha os pés firmes.
+5. Chame `traffic.present(time, camera.position, quality, storm, night, fraction)` no desenho com a mesma fração de interpolação dos pés de Íris. A apresentação lê as duas poses adjacentes e preserva as posições de colisão.
+6. Exclua IDs negativos e o estado de carona dos pontos de retorno. Após um teleporte, `traffic.update(0, time, destino, player, quality, storm, night)` desfaz o apoio e atualiza a vizinhança sem avançar a frota. As prévias independentes que usam `update` sem passos do controlador mantêm a condução defensiva.
+7. `traffic.dispose()` libera materiais, malhas, geometrias, instâncias e esvazia a lista compartilhada.
 
 ## Arte e custo
 
@@ -52,7 +63,9 @@ Os quatro modelos usam dois níveis de detalhe, com 9.124 a 9.738 triângulos po
 
 ## Verificação
 
-- `node --import tsx --test tests/traffic*.test.ts` executa 11 testes de trânsito. A cobertura inclui folga entre veículos, prédios e pedestres, paradas, filas, retomada, investida a 125 ms, travessia veloz, pousos, viagem rápida, dimensões das malhas, articulações, sincronização dos vidros, acomodação da suspensão e liberação dos recursos.
+- `node --import tsx --test tests/traffic*.test.ts` executa 20 testes de trânsito. A cobertura inclui folga entre veículos, prédios e pedestres, paradas, filas, retomada, investida a 125 ms, pousos, caronas, colisões em curva, salto para o poste, proteção sob uma viga, viagem rápida, dimensões das malhas, articulações, sincronização dos vidros, acomodação da suspensão e liberação dos recursos.
+- `node tools/traffic/ride.mjs` abre o laboratório em um Vite isolado na porta 5251 com Chrome. Íris começa na rua a 2,2 m do eixo do furgão. O roteiro usa A e Espaço para embarcar, acompanha a curva e salta para o passeio. Verifica a posição de retorno durante a viagem e salva cinco imagens em `output/traffic/ride-*.png`.
+- Na revisão funcional, os 49 veículos completaram o respectivo circuito com apoio no teto. Outro ensaio incluiu 825 aproximações válidas com saltos, corridas, impulsos e mergulhos junto à frota, sem sobreposição do corpo com veículos ou obstáculos. O roteiro de Chrome percorreu mais de 64 m até a saída da curva, com os pés a 2,14 m do piso. As medições de desempenho abaixo pertencem à revisão visual anterior.
 - `npm run check` confere a tipagem do projeto.
 - `node tools/traffic/preview.mjs after measure` abre um servidor Vite isolado na porta 5192 e usa Chrome local com `--force-high-performance-gpu`. O comando gera 14 capturas em `output/traffic/after/`, incluindo chuva, noite, pouso e close de uma roda. O argumento `measure` habilita o ensaio em lote. Sem `after`, as capturas ficam em `output/traffic/`. Reserve `before` para registrar uma referência anterior a uma alteração.
 - [Comparador local de capturas](../tools/traffic/compare.html) usa as pastas `before` e `after` de `output/traffic/` e abre diretamente no navegador. A [prévia do compacto](../output/traffic/comparacao.png) mostra a comparação inicial. As capturas usam a mesma câmera e a mesma sequência de movimentos. Há diferenças no cenário da cidade, que também estava em revisão.

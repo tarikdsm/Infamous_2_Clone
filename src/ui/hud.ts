@@ -123,6 +123,8 @@ export class Hud {
         else if(b.canDrain && b.energy<40) hint=key(d,'drain')+' Segure para absorver carga'
         else if(b.locked && b.active.time<8) hint=key(d,'cycle')+' Trocar alvo &nbsp; '+key(d,'shoot')+' Disparar &nbsp; '+key(d,'dash')+' Esquivar'
         else if(b.active.time<8) hint=key(d,'lock')+' Fixar alvo &nbsp; '+key(d,'shoot')+' Disparar &nbsp; '+key(d,'melee')+' Golpear'
+      } else if(g.traffic.riding) {
+        hint='De carona &nbsp; '+key(d,'jump')+' Saltar &nbsp; '+key(d,'dash')+' Impulso'
       } else if(a.waypoint) {
         hint=icon('pin')+' '+a.waypoint.name
       } else if(b.canDrain && (b.energy<72 || b.health<83)) {

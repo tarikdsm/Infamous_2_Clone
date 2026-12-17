@@ -271,12 +271,13 @@ export class Game {
     if ((b.action==='punch' || b.action==='kick') && ground) m.move.multiplyScalar(.38)
     this.view.beforeTick()
     p.step(m,dt)
+    this.traffic.step(dt,p,this.graphics.atmosphere.storm,!a.running)
     for (const event of p.events) this.motionEvent(event)
     if (p.pos.y < this.city.waterY+.06 || !Number.isFinite(p.pos.lengthSq())) {
       this.recover(true)
       return
     }
-    if (ground && p.mode === 'ground' && !b.active && !a.running) {
+    if (ground && p.mode === 'ground' && !b.active && !a.running && !this.traffic.riding) {
       this.grounded+=dt
       if (this.grounded > .36 && this.checkpoint.distanceToSquared(p.pos)>4 &&
           this.world.canStand(p.pos,.34,1.78) && Math.abs(p.pos.x)<165 && Math.abs(p.pos.z)<165) {
@@ -396,6 +397,7 @@ export class Game {
     g.atmosphere.weather(this.save.settings.weather,dt,this.time)
     hero.update(dt,{
       mode:this.down>0 ? 'down' : p.mode, velocity:p.vel,
+      rideVelocity:this.traffic.rideVelocity,
       aim: locked || b.action==='shoot' ? b.aimDirection : undefined,
       action: this.down ? undefined : landing ? 'land' : b.action,
       side:b.side, support:p.support, charge:b.energy/100,
@@ -409,7 +411,7 @@ export class Game {
     this.city.setWeather(g.atmosphere.storm,g.atmosphere.night)
     this.city.update(this.time,cam.position,g.quality)
     this.life.update(dt,this.time,cam.position,shown.pos,!!b.active,g.quality)
-    this.traffic.update(dt,this.time,cam.position,p,g.quality,g.atmosphere.storm,g.atmosphere.night)
+    this.traffic.present(this.time,cam.position,g.quality,g.atmosphere.storm,g.atmosphere.night,this.accumulator/step)
     this.opponents.update(dt,b)
     effects.update(dt,this.time,g.height,cam.position,shown,hero,b)
     this.markers.update(a,effects,shown.pos,this.time)

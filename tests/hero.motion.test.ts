@@ -3,6 +3,36 @@ import { strict as assert } from 'node:assert'
 import { MeshStandardMaterial, SkinnedMesh, Vector3 } from 'three'
 import { createHero } from '../src/hero/index.ts'
 
+test('a rider braces into a bend without running on the spot or moving the physical support',()=>{
+  const hero=createHero()
+  const point=new Vector3(), velocity=new Vector3(), rideVelocity=new Vector3()
+  const grounded={mode:'ground' as const,velocity,progress:0,charge:1}
+  const ride={...grounded,rideVelocity}
+  try {
+    hero.update(1/60,grounded)
+    const normal=hero.sockets.chest.getWorldPosition(point).y
+    const feet=[hero.sockets.leftFoot,hero.sockets.rightFoot]
+    for(let i=0;i<240;i++){
+      const angle=Math.max(0,i-68)*.009
+      const x=Math.sin(angle)*7,z=-Math.cos(angle)*7
+      rideVelocity.set(x,0,z)
+      hero.update(1/120,ride)
+      assert.equal(rideVelocity.x,x)
+      assert.equal(rideVelocity.z,z)
+      if(i<68) continue
+      assert.ok(hero.sockets.chest.getWorldPosition(point).y<normal-.045)
+      for(const socket of feet) {
+        socket.getWorldPosition(point)
+        assert.ok(Math.abs(point.y)<.003)
+        assert.ok(Math.abs(point.x)>.17)
+      }
+    }
+    for(let i=0;i<72;i++) hero.update(1/120,grounded)
+    assert.ok(Math.abs(hero.sockets.chest.getWorldPosition(point).y-normal)<.013)
+    assert.equal(velocity.lengthSq(),0)
+  } finally { hero.dispose() }
+})
+
 test('flat contact follows world velocity at walking, jogging and sprinting speeds',()=>{
   const hero=createHero()
   const current=new Vector3(), previous=new Vector3()

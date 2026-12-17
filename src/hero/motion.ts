@@ -23,6 +23,8 @@ export function animate(rig: Rig, energy: Color) {
   const { root, hip, back, head, blink, sight, hood, limbs, scarf } = rig
   const solver = new LimbSolver()
   const velocity = new Vector3(), support = new Vector3(), aim = new Vector3()
+  const roof = new Vector3(), priorRoof = new Vector3(), load = new Vector3()
+  let bracing=0, onVehicle=false
   const inverse = new Quaternion(), chest = new Quaternion(), bootQ = new Quaternion()
   const angles = new Euler(), origin = new Vector3(), temp = new Vector3(), localYaw=new Quaternion()
   const current = [targets(), targets()], goal = targets()
@@ -46,6 +48,23 @@ export function animate(rig: Rig, energy: Color) {
     const intensity = smooth(.04,.96,speed)
     const run = smooth(2.16,6.22,speed)
     const walk = ground ? intensity : 0
+    const riding=ground && !!pose.rideVelocity
+    if (riding) {
+      roof.copy(pose.rideVelocity!)
+      if (dt>0 && onVehicle) {
+        // Lean modestly into a corner. A contact change is not a sudden acceleration.
+        temp.subVectors(roof,priorRoof).multiplyScalar(1/dt).clampLength(0,11)
+        load.lerp(temp,1-Math.exp(-dt*7.2))
+      }
+      priorRoof.copy(roof)
+      roof.applyQuaternion(inverse)
+    } else {
+      roof.set(0,0,0)
+      load.set(0,0,0)
+    }
+    onVehicle=riding
+    bracing=lerp(bracing,riding ? .51+.49*smooth(.4,7,roof.length()) : 0,1-Math.exp(-dt*14))
+    const brace=ground ? bracing*(1-walk) : 0
     const skate = wire ? smooth(8,13,speed) : 0
     const balance = wire ? intensity*(1-skate) : 0
     const pitch = Math.max(-.38,Math.min(.38,Math.asin(Math.max(-1,Math.min(1,support.y)))))
@@ -87,6 +106,16 @@ export function animate(rig: Rig, energy: Color) {
       turn = lerp(turn,swing*(.129+.117*run),walk) - anticipation*side*.51 + side*punch*.74 + kick*.51 + hit*.47
       tilt += walk*(-weight*.04+velocity.x*.014) - kick*.21
       hipTwist = lerp(hipTwist,-.171*swing,walk) + side*punch*.31 + kick*.23
+      if(brace>.001) {
+        const force=temp.copy(load).applyQuaternion(inverse)
+        h-=brace*(.078+.004*Math.sin(time*9.3))
+        turn+=.22*brace
+        lean+=brace*(-.146+.009*force.z)
+        tilt-=brace*(.013*force.x+.026*Math.sin(time*2.8))
+        hipTwist+=brace*.22
+        x+=.003*force.x*brace
+        z+=.008*force.z*brace
+      }
     } else if (wire) {
       h = .815-.113*skate+.014*Math.sin(time*5)+balance*(bounce*.026-.011)
         -Math.abs(pitch)*(.102+.218*balance) - .054*Math.abs(Math.sin(wireYaw))
@@ -196,6 +225,12 @@ export function animate(rig: Rig, energy: Color) {
           (.198+.114*run)*arm-.092-.023*run),walk)
         goal.grip += walk*(.172+.77*run)
         pole.set(s*.21,-.61-.16*run,1)
+        if(brace>.001) {
+          foot.x+=.048*brace*s
+          foot.z+=.075*brace*s
+          palm.lerp(temp.set(.278*s,-.382+.031*s*Math.sin(time*3),-.117+.114*s),brace)
+          goal.grip*=1-.77*brace
+        }
         if (land || hit || down) palm.lerp(temp.set(s*.23,-.36,-.29),land+hit)
         if (kick && s===1) {
           foot.lerp(temp.set(.104,1.049,-.79),kick)
@@ -297,7 +332,8 @@ export function animate(rig: Rig, energy: Color) {
     }
 
     // A critically damped wind response drives a six-joint cloth strip.
-    const breeze = Math.min(1,speed*.114 + Math.abs(velocity.y)*.061 + (glide || dash ? .32 : 0))
+    const airspeed=riding ? Math.hypot(velocity.x+roof.x,velocity.z+roof.z) : speed
+    const breeze = Math.min(1,airspeed*.114 + Math.abs(velocity.y)*.061 + (glide || dash ? .32 : 0))
     const change = wind-breeze
     const decay = Math.exp(-10*dt)
     const speedTerm = inertia+10*change

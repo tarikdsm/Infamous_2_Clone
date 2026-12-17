@@ -3,6 +3,7 @@ import type { CityLayout, MotionState, Queries } from '../contracts.ts'
 import type { Collider } from '../motion/collision.ts'
 import { randomStream } from '../city/layout.ts'
 import { roads, sample, type Track, type Point } from './roads.ts'
+import { Passenger } from './ride.ts'
 
 export interface Model {
   width:number
@@ -54,6 +55,7 @@ export function fleet(city:CityLayout,world:Queries) {
       const d=track.length*(i+.31+rng()*.27)/count
       const sections=Array.from({length:kind===1 || kind===3 ? 5 : 4},(_,j)=>({
         id:-10000-5*cars.length-j,min:new Vector3(),max:new Vector3(),radius:0,climbable:false,
+        local:{x:0,z:0,dx:1,dz:0,min:new Vector3(),max:new Vector3(),radius:0},
       }))
       const car: Vehicle = {
         kind, model:models[kind], paint:Math.floor(rng()*10), track,
@@ -71,27 +73,34 @@ export function fleet(city:CityLayout,world:Queries) {
 
 export const gapTo=(d:number,target:number,track:Track)=>target>=d ? target-d : target+track.length-d
 
-// Local axis-aligned slices follow the heading, preserving safe support on the cabin roof.
-// A roof sign or loaded bed has an extra step. Identities persist outside the local list too.
-function slice(car: Vehicle, id:number, from:number, to:number, top:number, width:number) {
+// Use oriented sections for support, rays and sweeps. The world AABB is only
+// for finding nearby candidates. Its corners can overhang the bonnet in a turn.
+function slice(car: Vehicle, pose:Point, id:number, from:number, to:number, top:number, width:number) {
   const half=(to-from)*.5, center=(to+from)*.5
-  const x=car.x+center*car.dx, z=car.z+center*car.dz
-  const w=Math.abs(car.dz)*width+Math.abs(car.dx)*half
-  const d=Math.abs(car.dx)*width+Math.abs(car.dz)*half
   const box=car.sections[id]
-  box.min.set(x-w,0,z-d)
-  box.max.set(x+w,top,z+d)
+  const local=box.local!
+  const inv=1/Math.sqrt(pose.dx*pose.dx+pose.dz*pose.dz)
+  local.dx=pose.dx*inv
+  local.dz=pose.dz*inv
+  local.x=pose.x+center*local.dx
+  local.z=pose.z+center*local.dz
+  local.min.set(-half,0,-width)
+  local.max.set(half,top,width)
+  const w=Math.abs(local.dz)*width+Math.abs(local.dx)*half
+  const d=Math.abs(local.dx)*width+Math.abs(local.dz)*half
+  box.min.set(local.x-w,0,local.z-d)
+  box.max.set(local.x+w,top,local.z+d)
 }
 
-export function updateSections(car:Vehicle) {
+export function updateSections(car:Vehicle,pose:Point=car) {
   const {length,width,roof,bonnet,cabinFront,cabinRear}=car.model
   const middle=(cabinFront+cabinRear)*.5
-  slice(car,0,-length*.5,cabinRear,car.kind===3 ? bonnet+.143 : bonnet+.06,width*.483)
-  slice(car,1,cabinRear,middle,roof,width*.442)
-  slice(car,2,middle,cabinFront,roof,width*.442)
-  slice(car,3,cabinFront,length*.5,bonnet,width*.483)
-  if(car.kind===1) slice(car,4,.142,.338,roof+.186,.268)
-  if(car.kind===3) slice(car,4,cabinRear-.751,cabinRear-.218,bonnet+.381,.605)
+  slice(car,pose,0,-length*.5,cabinRear,car.kind===3 ? bonnet+.143 : bonnet+.06,width*.483)
+  slice(car,pose,1,cabinRear,middle,roof,width*.442)
+  slice(car,pose,2,middle,cabinFront,roof,width*.442)
+  slice(car,pose,3,cabinFront,length*.5,bonnet,width*.483)
+  if(car.kind===1) slice(car,pose,4,.142,.338,roof+.186,.268)
+  if(car.kind===3) slice(car,pose,4,cabinRear-.751,cabinRear-.218,bonnet+.381,.605)
 }
 
 // Clip the player's swept path against each section of the lane. This includes the entire
@@ -114,7 +123,7 @@ function clearance(car:Vehicle,actor:MotionState,probe:Point) {
     sample(car.track,car.d+d,probe)
     const dx=pos.x-probe.x, dz=pos.z-probe.z
     const across=dx*probe.dz-dz*probe.dx, speed=vel.x*probe.dz-vel.z*probe.dx
-    // Axis-aligned collision slices are a little wider than the chassis on diagonals.
+    // Extra safety margin for the chassis overhang on a bend.
     const diagonal=d===0 ? Math.abs(probe.dx*probe.dz) : 0
     const margin=side+.96+diagonal*.63
     let first=enter,last=leave
@@ -135,13 +144,15 @@ function clearance(car:Vehicle,actor:MotionState,probe:Point) {
   return Infinity
 }
 
-export function drive(car:Vehicle,dt:number,player:MotionState,storm:number,probe:Point) {
+export function drive(car:Vehicle,dt:number,player:MotionState,storm:number,probe:Point,passenger?:Passenger) {
   const {track,lead}=car
   const speed=car.speed
   const stop=gapTo(car.d,car.nextStop,track)
   const gap=gapTo(car.d,lead.d,track) - .5*(lead.model.length+car.model.length) - 2.61
   const px=player.pos.x-car.x,pz=player.pos.z-car.z
-  const free=px*px+pz*pz < 31*31 && player.pos.y<20 ? clearance(car,player,probe) : Infinity
+  const riding=passenger?.car===car
+  const above=passenger && player.pos.y>=car.model.roof+(car.kind===1 ? .186 : 0)
+  const free=!riding && !above && px*px+pz*pz < 31*31 && player.pos.y<20 ? clearance(car,player,probe) : Infinity
   const braking=4.1-1.08*storm
   const room=Math.max(0,Math.min(stop,gap,free))
   const bend=track.turn
@@ -155,11 +166,21 @@ export function drive(car:Vehicle,dt:number,player:MotionState,storm:number,prob
     car.waiting=Math.max(0,car.waiting-dt)
     target=0
   }
-  if(free<.18) car.alarm=.57
+  if(riding) car.alarm=0
+  else if(free<.18) car.alarm=.57
   else car.alarm=Math.max(0,car.alarm-dt)
   if(car.alarm>0) target=0
   car.speed=Math.min(speed+2.48*dt,Math.max(target,speed-(free<5 ? 9.8 : 6.21)*dt))
-  const travel=Math.min(room,dt*(speed+car.speed)*.5)
+  let travel=Math.min(room,dt*(speed+car.speed)*.5)
+  if(riding && travel>0) {
+    sample(track,car.d+travel,probe)
+    updateSections(car,probe)
+    if(!passenger.move(car,probe,player,dt)) {
+      updateSections(car)
+      travel=0
+      car.speed=0
+    }
+  }
   if(travel>=room) car.speed=0
   if(stop-travel<.008) {
     car.nextStop=track.stops[(track.stops.indexOf(car.nextStop)+1)%track.stops.length]
@@ -174,25 +195,40 @@ export function drive(car:Vehicle,dt:number,player:MotionState,storm:number,prob
 
 export function trafficState(city:CityLayout,world:Queries) {
   const cars=fleet(city,world), colliders:Collider[]=[]
+  const passenger=new Passenger(world,cars,colliders)
   const probe:Point={x:0,z:0,dx:0,dz:0,turn:0}
+  function refresh(player:MotionState) {
+    let n=0
+    for(let i=0;i<cars.length;i++) {
+      const car=cars[i]
+      const dx=car.x-player.pos.x,dz=car.z-player.pos.z
+      if(dx*dx+dz*dz>26*26) continue
+      updateSections(car)
+      for(let j=0;j<car.sections.length;j++) colliders[n++]=car.sections[j]
+    }
+    colliders.length=n
+  }
+  function step(dt:number,player:MotionState,storm:number,allowRide=true) {
+    if(!allowRide || !dt) passenger.reset()
+    let left=Number.isFinite(dt) ? Math.min(dt,.125) : 0
+    while(left>1e-8) {
+      const substep=Math.min(left,1/60)
+      if(allowRide) passenger.contact(player)
+      for(let i=0;i<cars.length;i++) drive(cars[i],substep,player,storm,probe,allowRide ? passenger : undefined)
+      left-=substep
+      if(left>1e-8 && allowRide) refresh(player)
+    }
+    refresh(player)
+  }
   return {
     cars,colliders,
+    get riding(){ return !!passenger.car },
+    get rideVelocity(){ return passenger.velocity },
+    step,
+    // Standalone traffic previews have no coupled locomotion tick. Their
+    // player is an external obstacle and never moved by a visual update.
     advance(dt:number,player:MotionState,storm:number) {
-      let left=Number.isFinite(dt) ? Math.min(dt,.125) : 0
-      while(left>1e-8) {
-        const step=Math.min(left,1/60)
-        for(let i=0;i<cars.length;i++) drive(cars[i],step,player,storm,probe)
-        left-=step
-      }
-      let n=0
-      for(let i=0;i<cars.length;i++) {
-        const car=cars[i]
-        const dx=car.x-player.pos.x,dz=car.z-player.pos.z
-        if(dx*dx+dz*dz>26*26) continue
-        updateSections(car)
-        for(let j=0;j<car.sections.length;j++) colliders[n++]=car.sections[j]
-      }
-      colliders.length=n
+      step(dt,player,storm,false)
     },
   }
 }
