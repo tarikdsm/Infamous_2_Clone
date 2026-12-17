@@ -9,7 +9,7 @@ const downtown=[Tile.Pharmacy,Tile.Bakery,Tile.BookSign,Tile.FloristSign,Tile.Ca
 
 /** Landmarks have their own trades. Waterfront shops sell fish and nautical
  * supplies, the garden district has florists, stationery and books. */
-export function trade({x,z,type,solid:{id}}: Site<Style>): Tile {
+function fixed({x,z,type}: Site<Style>): Tile|undefined {
   if(type==='market') return Tile.Market
   if(type==='print') return Tile.Print
   if(type==='mill') return Tile.Pier
@@ -19,8 +19,40 @@ export function trade({x,z,type,solid:{id}}: Site<Style>): Tile {
   if(x===20 && z===60) return Tile.Bakery
   if(x===-60 && z===-20) return Tile.FloristSign
   if(x===20 && z===-60) return Tile.BookSign
-  const set = z<-100 || x>100 ? sea : x<-75 || z>80 ? garden : downtown
-  return set[(Math.abs(Math.floor(x*.3+z*.23))+id)%set.length]
+}
+
+function stock({x,z}:Site<Style>) {
+  return z<-100 || x>100 ? sea : x<-75 || z>80 ? garden : downtown
+}
+
+export function trade(lot:Site<Style>): Tile {
+  const {x,z,solid:{id}}=lot,set=stock(lot)
+  return fixed(lot) ?? set[(Math.abs(Math.floor(x*.3+z*.23))+id)%set.length]
+}
+
+/** Lay out the street signs once. Neighbouring storefronts compete for the
+ * same district palette. Reserve landmarks first, then leave the largest
+ * possible distance to the last business of the same type. */
+export function shopPlan(lots:readonly Site<Style>[]) {
+  const result=new Map<Site<Style>,Tile>()
+  const stores=lots.filter(b=>b.solid.min.y===0 && b.type!=='beacon' && b.type!=='clock')
+  for (const lot of stores) {
+    const sign=fixed(lot)
+    if(sign!==undefined) result.set(lot,sign)
+  }
+  for (const lot of stores) {
+    if(result.has(lot)) continue
+    const options=stock(lot)
+    let choice=trade(lot),best=-1
+    for(const sign of [choice,...options]){
+      let near=100**2
+      for(const [other,tile] of result) if(sign===tile)
+        near=Math.min(near,(lot.x-other.x)**2+(lot.z-other.z)**2)
+      if(near>best) { best=near; choice=sign }
+    }
+    result.set(lot,choice)
+  }
+  return result
 }
 
 export function shopWindow(sign: Tile,i: number): Tile {
@@ -47,12 +79,11 @@ interface Wall {
 }
 
 export function details({detail,nearby}: Layers,b: Site<Style>, span: number, nx: number,nz: number,
-    unit:number, bays:number, podium:number, levels:number, storey:number, {p,wall,bar}: Wall) {
+    unit:number, bays:number, podium:number, levels:number, storey:number, {p,wall,bar}: Wall, sign=trade(b)) {
   const {type,h,solid:{id,min}}=b
   const street=min.y===0
   const market=type==='market', mill=type==='mill', office=type==='office', hotel=type==='hotel'
   const main=nx<0 || nz>0, historic=market || type==='print' || b.x===-20 && b.z===-20
-  const sign=trade(b)
   const edge=span*.5-.76
 
   if(street && (main || historic)) {

@@ -10,7 +10,7 @@ const coatings = [0xe4c096, 0xe98a52, 0xd7a351, 0x6698a3, 0xe6dcc0, 0xca6b48, 0x
   0xeee3c5, 0x598884, 0xb56b56, 0xf0c06c, 0xe1b8a1]
 const cool = [0xc4d4cd, 0x88a5a7, 0xd5c7b5, 0x89b4b8, 0xf1debf]
 
-export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>) {
+export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>, shopSign=trade(lot)) {
   const { x, z, w, d, h, type, solid: { id, min, max } } = lot
   const modern = type === 'hotel' || type === 'office', mill = type === 'mill'
   const tower = type === 'clock', beacon = type === 'beacon', market = type === 'market'
@@ -27,7 +27,6 @@ export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>
   const podium = street ? Math.min(h - 1, mill ? 5.1 : 4.15) : 0
   const levels = Math.max(1, Math.round((h - podium - 0.4) / 3.18))
   const storey = (h - podium - 0.4) / levels
-  const shopSign = trade(lot)
 
   for (const [nx, nz] of sides) {
     const span = nx ? d : w, depth = nx ? w : d
@@ -176,7 +175,7 @@ export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>
         }
       }
       const facadeH = h - podium - 0.4
-      details({solid,nearby,detail},lot,span,nx,nz,unit,bays,podium,levels,storey,{p,wall,bar})
+      details({solid,nearby,detail},lot,span,nx,nz,unit,bays,podium,levels,storey,{p,wall,bar},shopSign)
       wall(solid, 0, podium, 0, span, facadeH, body, upper, bays, levels, street ? 0.7 : 0.84)
       if (modern || market || original) {
         for (let i = 1; i < levels; i++)

@@ -16,11 +16,11 @@ O pós-processamento de `Film` reserva o canal alfa da cor HDR para os reflexos 
 ### Escala e circulação
 
 - Uma unidade corresponde a um metro. +Y aponta para cima e −Z para o norte. As posições de apoio usam o centro dos pés.
-- A ilha mede 336 × 336 m, de −168 a 168 em X e Z. As 64 quadras são separadas por ruas a cada 40 m. O chão físico em Y = 0 acaba no cais. A baía em Y = −2,6 permite a queda e o resgate pela lógica do jogo.
-- A planta reúne 691 caixas de colisão alinhadas aos eixos, entre elas a base da ilha e 93 volumes de edifícios e recuos. Os demais 597 volumes representam mobiliário, instalações, árvores e veículos. As fachadas e caixas de cobertura usam o mesmo descritor dos sólidos. Ornamentos pequenos, toldos, calhas, vidros e copas são elementos visuais. Os troncos têm colisão.
+- A ilha mede 336 × 336 m, de −168 a 168 em X e Z. As 64 quadras são separadas por ruas a cada 40 m. O chão físico em Y = 0 acaba no cais. Íris desliza 10 cm acima do nível da água em Y = −2,6. A faixa das boias acompanha o limite jogável de 270 m de raio e permite contorná-lo sem perder a velocidade tangente.
+- As 1.400 caixas físicas incluem a fundação, 93 volumes de edifícios e recuos, 263 instalações de cobertura, 140 troncos, 112 objetos de rua, 82 veículos estacionados, 468 toldos e marquises, 237 volumes de terminais e navios e quatro planos de contato com a água. O trânsito soma colisores móveis próximos da jogadora. Vidro, calhas, folhagem e outros detalhes finos usam o volume principal.
 - A propriedade `energized` identifica 32 equipamentos da rede, com seis instalações do tipo `power` e 26 do tipo `relay`.
-- Os 64 postes têm identificadores distintos dos sólidos. A altura do poste aponta para a conexão da rede. A estrutura termina 15 cm abaixo da conexão, com isoladores e travessas laterais.
-- A rede inclui 112 vãos da malha principal e 8 ramais de telhado. Cada trecho tem extremidades globais A e B, identificador estável e flecha positiva em metros. X e Z interpolam linearmente. Para um parâmetro t de 0 a 1 a altura dos pés é dada pela expressão abaixo.
+- Os 81 postes têm identificadores distintos dos sólidos. A altura do poste aponta para a conexão da rede. A estrutura termina 15 cm abaixo da conexão, com isoladores e travessas laterais.
+- A rede inclui 158 vãos, com 112 na malha principal, 8 ramais de telhado, 32 extensões junto ao cais e 6 ligações para guindastes e navio. Cada trecho tem extremidades globais A e B, identificador estável e flecha positiva em metros. X e Z interpolam linearmente. Para um parâmetro t de 0 a 1 a altura dos pés é dada pela expressão abaixo.
 
 ```
 y(t) = (1 − t) Ay + t By − 4 flecha t (1 − t)
@@ -42,6 +42,12 @@ As linhas centrais usam dezesseis subdivisões por vão de 40 m. Cada ramal curt
 | Jardim das Palmeiras | −100 | 0 | 100 | Parque |
 | Estaleiro Leste | 140 | 0 | −60 | Docas |
 | Avenida da Maré | 0 | 0 | −80 | Eixo norte e sul |
+| Guindaste Norte | 114 | 45,81 | −204 | Lança e cabo elevado |
+| Terminal Leste | 224 | 0,373 | −7 | Pátio de contêineres |
+| Silos do Oeste | −222 | 0,373 | 107 | Reservatórios e guindaste |
+| Cargueiro Sul | −49 | 1,61 | 206 | Convés e mastro |
+
+A aba **Destinos** mantém a exploração livre nos 14 locais. Escolha uma prova ou uma arena pela aba correspondente para iniciar uma atividade. O cursor de **Ponto livre** oferece viagem a qualquer parte do mapa, com ajuste da chegada para um apoio real que tenha espaço para a personagem. A marca de retorno no menu de exploração guarda também a orientação da câmera.
 
 O primeiro ramal começa em X −8, Y 10,08 e Z 48, pouco acima da borda da laje. O primeiro poste fica em X −5,5, Y 10 e Z 45,5. Manter a direção para a frente leva ao poste seguinte em Z 5,5. A subida ao contrário também tem passagem livre. As três arenas reservam um quadrado central livre de 19 × 19 m.
 
@@ -50,9 +56,12 @@ O primeiro ramal começa em X −8, Y 10,08 e Z 48, pouco acima da borda da laje
 | Módulo em `src/city` | Responsabilidade |
 | --- | --- |
 | `layout.ts` | Planta, sementes, rede, sólidos e marcos |
+| `port.ts` | Contato com a água, navios, guindastes e cabeamento da orla |
+| `quay.ts` | Juntas, defensas, escadas e placas iluminadas junto à água |
+| `facade.ts` | Geometria e colisão de toldos e marquises |
 | `geometry.ts` | Geração de malhas indexadas por setor com posição, normal, cor de vértice e coordenadas de textura |
 | `buildings.ts` | Fachadas, entradas, torre, farol, terraços e sinalização de cobertura |
-| `shops.ts` | Comércio por bairro, vitrines, placas suspensas, bandeirinhas, jardineiras e arandelas |
+| `shops.ts` | Comércio distribuído por distância e bairro, vitrines, placas de parede, bandeirinhas, jardineiras e arandelas |
 | `terraces.ts` | Pisos metálicos, escotilhas, tubulações, drenos e marcas de manutenção |
 | `fixtures.ts` | 82 veículos, 140 árvores, bancos, lixeiras, luminárias, semáforos, reservatórios e instalações de cobertura |
 | `fronds.ts` | Geometria das palmas, dos ramos bifurcados e das folhas largas |

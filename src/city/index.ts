@@ -9,6 +9,8 @@ import { Batch, Tile, type Layers } from './geometry.ts'
 import { blockGrid, planCity, sectorCenter, streetGrid } from './layout.ts'
 import { cityDepth, cityMaterial } from './materials.ts'
 import { blockSurface, drawPole, drawWire, junction } from './network.ts'
+import { seawall } from './quay.ts'
+import { shopPlan } from './shops.ts'
 import { cliffs, fishingVillage } from './terrain.ts'
 import { streetTrees } from './trees.ts'
 
@@ -20,6 +22,7 @@ const furnishingRange: Record<Quality, number> = { low: 60, medium: 81, high: 11
 export function createCity(): City {
   const plan = planCity()
   const { layout, buildings, fixtures } = plan
+  const shops=shopPlan(buildings)
   const root = new Group()
   root.name = 'Porto Âmbar'
   const weather = { value: new Vector2(0,0) }
@@ -62,13 +65,14 @@ export function createCity(): City {
   for (const x of blockGrid) for (const z of blockGrid) {
     const layers: Layers = { solid: new Batch(), nearby: new Batch(), detail: new Batch() }
     const inRegion = (px: number, pz: number) => sectorCenter(px) === x && sectorCenter(pz) === z
+    seawall(layers,x,z)
     blockSurface(layers,x,z)
     for (const a of streetGrid) for (const b of streetGrid)
       if (inRegion(a,b)) junction(layers,a,b)
     // The waterfront hides low inner blocks from the reflected eye.
     let skylineVisible = Math.max(Math.abs(x),Math.abs(z)) === blockGrid.at(-1)
     for (const b of buildings) if (inRegion(b.x,b.z)) {
-      architecture(layers,b)
+      architecture(layers,b,shops.get(b))
       if (b.solid.max.y>21) skylineVisible=true
     }
     for (const f of fixtures) if (inRegion(f.x,f.z)) dress(layers,f)
