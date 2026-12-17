@@ -1,15 +1,18 @@
 import { CanvasTexture, SRGBColorSpace } from 'three'
 import { TAU, Tile } from './geometry.ts'
 import { randomStream } from './layout.ts'
+import { paintDistrict } from './district.ts'
 
 const cell = 256, size = cell * 8
 export const margin = 4
+export const rows = Math.ceil((Tile.Rosette+1)/8)
 
 /** Draw at local 256px scale. All motifs are authored here, including the clock,
  * shop fronts, signage, weathering, cable sheathing and botanical cutouts. */
 export function makeAtlas() {
   const bitmap = document.createElement('canvas')
-  bitmap.width = bitmap.height = size
+  bitmap.width = size
+  bitmap.height = cell*rows
   const c = bitmap.getContext('2d')!
   const random = randomStream(1742)
   const cream = '#fae9c5', steel = '#274051', gold = '#f8ad34'
@@ -538,6 +541,7 @@ export function makeAtlas() {
     }
   })
 
+  paintDistrict({ c,paint,rect,round,stroke,text,gradient,spots })
   const atlas = new CanvasTexture(bitmap)
   atlas.colorSpace = SRGBColorSpace
   atlas.anisotropy = 4

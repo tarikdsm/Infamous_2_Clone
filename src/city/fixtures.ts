@@ -4,13 +4,31 @@ import { randomStream, type Fixture, type Site } from './layout.ts'
 const silver = 0xbac6c2, iron = 0x374750, dark = 0x172229, cream = 0xf7dfb4, white = 0xffffff
 const paints = [0xeac99b, 0xe8b53e, 0x439c99, 0xc75738, 0x84a7b1, 0xdae1db, 0x406483, 0x6b364a]
 
-function foliage({ solid, nearby }: Layers, s: Site<Fixture>) {
+function foliage({ solid, nearby, detail }: Layers, s: Site<Fixture>) {
   const { x, z, h, type, w } = s
   const palm = type === 'palm', rand = randomStream(s.solid.id * 47)
-  solid.tube([x,0,z], [x,h,z], w * 0.62, palm ? 0xd7ae81 : 0x977053, 9, w * 0.34, false, Tile.Pipe)
+  const gallery = x>-35 && x<10 && z>-9 && z<35
+  const garden = x<-75 && z>75
+  const bloom = !palm && (gallery || garden || s.solid.id%4===0)
+  solid.tube([x,0,z], [x,h,z], w * 0.62, palm ? 0xe7bb95 : 0x896856, 9, w * 0.34, false,
+    palm ? Tile.Bark : Tile.Wood)
   nearby.floor(x,.046,z,1.5,1.5,0x666a67,Tile.Grid)
   nearby.tube([x,.016,z],[x,.063,z],.62,0x53412d,10,.6,true)
   nearby.tube([x,.063,z],[x,.11,z],.44,0x655533,10,.42,true)
+  if(gallery || garden || s.solid.id%3===0){
+    // Botanical cutouts stay close to the existing trunk. The surrounding
+    // pavement remains an open path for civilians and combat.
+    for(let i=0;i<8;i++){
+      const a=i*TAU/8,cos=Math.cos(a),sin=Math.sin(a)
+      const px=x+.42*cos,pz=z+.42*sin
+      const high=(garden?.83:.49)+.13*Math.cos(s.solid.id+i*3.6)
+      const v=(side:number,y:number): Point => [px+.325*side*sin+.08*y*cos,y,pz-.325*side*cos+.08*y*sin]
+      detail.quad(v(-1,.059),v(1,.059),v(1,high),v(-1,high),white,
+        i%3===0 && !bloom ? Tile.Canopy : Tile.Bromeliad,1,1,.7)
+    }
+  }
+  detail.floor(x+.48,.057,z+.71,1.7,2.1,bloom?0xfbc555:0xc0ab69,Tile.Leaves,1,1,s.solid.id)
+  detail.floor(x-.54,.055,z-.5,2.31,1.47,bloom?0xffcf63:0xc6925b,Tile.Leaves,1,1,s.solid.id+.3)
   if (palm) {
     for (let i = 0; i < 15; i++) {
       const a = i * 2.39996 + s.solid.id, cx = Math.cos(a), cz = Math.sin(a)
@@ -18,35 +36,52 @@ function foliage({ solid, nearby }: Layers, s: Site<Fixture>) {
       const rise = i < 8 ? -1.51 + rand() : rand() * 1.83
       const color = [0xdec774, 0xfffebe, 0xd8f79d, 0xdce59d, 0xf7ffd8][i % 5]
       function leaf(t: number, side: number): Point {
-        const u = t * length, v = side * (0.34 + 0.39 * Math.sin(t * Math.PI))
-        return [x + cx * u + cz * v, h + 4.4 * t * (1 - t) + t * rise, z + cz * u - cx * v]
+        const u = t * length, v = side * (0.19 + 0.65 * Math.sin(t * Math.PI))
+        const lean=.136*Math.cos(a)*side*Math.sin(t*Math.PI)
+        return [x + cx * u + cz * v, h + 4.4 * t * (1 - t) + t * rise+lean, z + cz * u - cx * v]
       }
-      for (let j = 0; j < 3; j++) {
-        const t = j / 3, end = (j + 1) / 3
+      for (let j = 0; j < 5; j++) {
+        const t = j / 5, end = (j + 1) / 5
         const a = leaf(t, -1), b = leaf(t, 1), c = leaf(end, 1), d = leaf(end, -1)
-        solid.quad(a, b, c, d, color, Tile.Palm, 1, 1 / 3, 0.79, t)
-        solid.quad(b, a, d, c, color, Tile.Palm, 1, 1 / 3, 0.65, t)
-        nearby.tube(leaf(t, 0), leaf(end, 0), 0.05 * (1 - t), 0x728344, 3, 0.05 * (1 - end))
+        solid.quad(a, b, c, d, color, Tile.Palm, 1, .2, 0.88, t)
+        solid.quad(b, a, d, c, color, Tile.Palm, 1, .2, 0.69, t)
+        if(j<3)nearby.tube(leaf(t, 0), leaf(end, 0), 0.046 * (1 - t), 0x728344, 3, 0.046 * (1 - end))
       }
     }
     nearby.tube([x,h - 0.65,z], [x,h + 0.13,z], 0.28, 0x656b30, 6, 0.18, true)
+    for(let i=0;i<6;i++){
+      const a=(s.solid.id+i)*TAU/6,u=x+.28*Math.cos(a),v=z+.28*Math.sin(a)
+      const y=h-.34+.1*Math.sin(a*3.54)
+      detail.tube([u,y-.13,v],[u,y+.11,v],.109,i%2?0xa99941:0xb68234,5,.141,true)
+    }
   } else {
     for (let i = 0; i < 12; i++) {
       const a = i * 2.39996, cx = Math.cos(a), cz = Math.sin(a)
       const px = x + cx * 1.48, pz = z + cz * 1.48, py = h + rand() * 2.11 - 0.65
+      const orchard=bloom && i%3!==0
+      const tile=orchard?Tile.Ipe:Tile.Canopy
       nearby.tube([x,h - 2,z], [px,py,pz], 0.12, 0x685048, 5, 0.048)
       for (const angle of [a, a + TAU * 0.25, a + TAU * 0.5, a + TAU * 0.75]) {
         const dx = Math.cos(angle) * 1.86, dz = Math.sin(angle) * 1.86
-        const color = [0xded991, 0xffd67e, 0xabdf99, 0xedebc6][i % 4]
+        const color = orchard ? white : [0xded991, 0xffd67e, 0xabdf99, 0xedebc6][i % 4]
         solid.quad([px-dx,py-1.45,pz-dz], [px+dx,py-1.45,pz+dz],
           [px+dx+dz*0.52,py+1.52,pz+dz-dx*0.52], [px-dx+dz*0.52,py+1.52,pz-dz-dx*0.52],
-          color, Tile.Canopy, 1, 1, 0.53)
+          color, tile, 1, 1, 0.61)
       }
       const l=1.98
       solid.quad([px-l,py,pz+l],[px+l,py+.37,pz+l],[px+l,py+1.76,pz-l],[px-l,py+1.58,pz-l],
-        0xd9f2b8,Tile.Canopy)
+        orchard?white:0xd9f2b8,tile)
       solid.quad([px+l,py,pz-l],[px-l,py+.7,pz-l],[px-l,py+1.5,pz+l],[px+l,py+1.81,pz+l],
-        0xd9f2b8,Tile.Canopy)
+        orchard?white:0xd9f2b8,tile)
+      const k=1.08,tx=px+cx*.7,tz=pz+cz*.7
+      if(i%3) {
+        for(const side of [-1,1]) {
+          const f=k*side
+          nearby.quad([tx-f*cz,py-.71,tz+f*cx],[tx+f*cz,py-.71,tz-f*cx],
+            [tx+f*cz+.45*cx,py+.94,tz-f*cx+.45*cz],[tx-f*cz+.45*cx,py+.94,tz+f*cx+.45*cz],
+            white,tile,1,1,.69)
+        }
+      }
     }
   }
 }

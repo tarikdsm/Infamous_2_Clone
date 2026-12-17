@@ -28,7 +28,11 @@ export enum Tile {
   Warning, Route, Way, Stop, Number, Stripe, Container, Bus,
   Palm, Canopy, Shop, Pipe, Grass, Flag, Shingle, Corrugated,
   Plaza, Wood, DarkRoof, Luminaire, Ladder, Walk, Marble, Graffiti,
-  Grid, Letter, Breaker, Blueprint, Studio, Street, Taxi, Cable
+  Grid, Letter, Breaker, Blueprint, Studio, Street, Taxi, Cable,
+  Coffee, Fish, Fruit, Bread, PharmacyWindow, Florist, Bookshop, Lobby,
+  Stationers, FishSign, FloristSign, BookSign, CoastSign, GardenSign, TowerSign, MarinaSign,
+  Bougainvillea, Ipe, Bromeliad, Bark, Leaves, Pennants, Wreath, Notices,
+  Compass, Oil, FlightDeck, Service, Poster, Mural, Rust, Rosette
 }
 
 /** A sector has three streams. Geometry is authored directly in world space. */

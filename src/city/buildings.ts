@@ -1,5 +1,7 @@
 import { Batch, Tile, type Layers, type Point } from './geometry.ts'
 import { randomStream, type Site, type Style } from './layout.ts'
+import { details, shopWindow, trade } from './shops.ts'
+import { terraceDetails } from './terraces.ts'
 
 const limestone = 0xf5ddb0, iron = 0x375058, verdigris = 0x288b80, white = 0xffffff
 const ochre = 0xe0a147
@@ -25,8 +27,7 @@ export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>
   const podium = street ? Math.min(h - 1, mill ? 5.1 : 4.15) : 0
   const levels = Math.max(1, Math.round((h - podium - 0.4) / 3.18))
   const storey = (h - podium - 0.4) / levels
-  const shopSign = original ? Tile.Print : market ? Tile.Market : mill ? Tile.Pier
-    : modern ? Tile.HotelSign : [Tile.Cafe, Tile.Pharmacy, Tile.Bakery, Tile.Garage][(id >> 1) % 4]
+  const shopSign = trade(lot)
 
   for (const [nx, nz] of sides) {
     const span = nx ? d : w, depth = nx ? w : d
@@ -51,6 +52,27 @@ export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>
       wall(solid, 0, 0, 0, span, h, body, Tile.Stucco, 2, 4, 0.54)
       if (tower) {
         wall(solid, 0, h - 7, 0.04, 5.2, 5.2, white, Tile.Clock)
+        const center=h-4.4
+        const dial=(i:number,r:number,t:number)=>p(Math.sin(i*Math.PI/24)*r,center+Math.cos(i*Math.PI/24)*r,t)
+        nearby.tube(p(0,center,.042),p(0,center,.217),2.574,iron,48)
+        for(let i=0;i<48;i++){
+          const a=dial(i,2.35,.172),b=dial(i+1,2.35,.172)
+          nearby.quad(a,b,dial(i+1,2.574,.217),dial(i,2.574,.217),i%4===0?0xf8c768:0xb77434)
+          nearby.quad(dial(i,2.34,.04),dial(i+1,2.34,.04),b,a,iron)
+          if(i%4===0){
+            const aperture=dial(i,2.48,.211)
+            nearby.box(...aperture,.085,.085,.085,0xffbe59,Tile.Luminaire)
+          }
+        }
+        for(const sign of [-1,1]) {
+          const u=sign*2.85
+          for (const y of [11.1,15.27]) {
+            wall(nearby,u,y,.093,.59,.59,white,Tile.Rosette)
+            bar(detail,u,y-.117,.115,.63,.098,.21,ochre)
+          }
+          wall(nearby,u,12.31,.12,.08,2.48,0xffae5b,Tile.Luminaire)
+          bar(nearby,u,12.14,.048,.19,2.83,.124,iron)
+        }
         for (const dy of [0.5, 7, 10.1, 16.8]) bar(solid, 0, dy, 0.1, span + 0.38, 0.36, 0.28, trim)
         for (const u of [-1.3, 1.3]) {
           wall(solid, u, 1.6, 0.05, 2.1, 5.2, 0xeba34f, Tile.Arch)
@@ -82,7 +104,7 @@ export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>
       if (street) {
         const retail = !mill && (span > 10 || market)
         const arch = !modern && !mill && (market || original || id % 3 === 0)
-        const t = arch ? Tile.Arcade : mill || !retail ? Tile.Gate : Tile.Windows
+        const t = arch ? Tile.Arcade : mill || !retail ? Tile.Gate : Tile.Curtain
         const count = Math.max(2, Math.floor(span / (mill ? 7 : 3.7)))
         const spacing = span / count
         wall(solid, 0, 0, 0, span, podium, mill ? white : trim, mill ? Tile.Brick : Tile.Stucco, span / 3, 1, 0.6)
@@ -90,8 +112,9 @@ export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>
         wall(solid, 0, 0, 0.034, span, 0.21, iron, Tile.Slab, span / 3, 0.4)
         if (mill || market || original || nz > 0 || nx < 0) {
           const signW = Math.min(span * 0.8, market || original ? 10 : 7.6)
-          bar(nearby, 0, podium - 1.08, 0.12, signW + 0.2, 1.14, 0.2, iron)
-          wall(nearby, 0, podium - 1.02, 0.24, signW, 1.03, white, shopSign)
+          const center = nz===1 && x===-20 && z===-20 ? -5.78 : 0
+          bar(nearby, center, podium - 1.08, 0.12, signW + 0.2, 1.14, 0.2, iron)
+          wall(nearby, center, podium - 1.02, 0.24, signW, 1.03, white, shopSign)
         }
         for (let i = 1; i < count; i++) {
           const s = (i - count / 2) * spacing
@@ -101,23 +124,30 @@ export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>
         }
         if (retail) {
           const door = nx + nz > 0 ? 1 : count-2
+          const lobby = door>0 ? door-1 : 1
           for(let i=0;i<count;i++){
             const u = (i+.5-count/2)*spacing
             const wide = spacing * (arch ? .64 : .86)
-            const active = market || original || (i+id)%3!==0
+            const active = market || original || !modern && (i+id)%3!==0 ||
+              modern && i===lobby && (nx<0 || nz>0)
             if (door===i) {
               wall(nearby,u,.09,.056,wide,2.44,0xe7d9c0,Tile.Wood)
               for(const side of [-1,1]){
                 const v=u+side*wide*.24
                 wall(nearby,v,.54,.076,wide*.40,1.84,0xb8b9c2,Tile.Glass)
                 bar(detail,v-side*wide*.13,.91,.109,.05,.39,.06,ochre)
+                bar(detail,v,.78,.105,wide*.37,.054,.047,iron)
+                bar(detail,v,1.92,.105,wide*.37,.054,.047,iron)
               }
               bar(detail,u,.13,.12,.07,2.34,.055,iron)
-              wall(detail,u,2.05,.11,.69,.26,white,Tile.Number)
-            }else if(active && !modern) {
-              wall(nearby,u,.21,.069,wide,arch?2.04:2.38,white,Tile.Shop)
+              if(original || market) wall(detail,u,2.05,.153,.69,.26,white,Tile.Number)
+              else wall(detail,u,2.08,.153,.25,.25,white,Tile.Rosette)
+            }else if(active) {
+              wall(nearby,u,.21,.069,wide,arch?2.04:2.38,white,shopWindow(shopSign,i))
               bar(detail,u,.16,.09,wide+.1,.13,.14,trim)
               bar(detail,u,2.25,.104,wide+.1,.064,.19,iron)
+            }else if(modern && i===count-1 && count>3){
+              wall(detail,u,.45,.073,wide*.76,1.89,white,type==='hotel'?Tile.Mural:Tile.Poster)
             }else if(!modern && i===count-1){
               wall(nearby,u,.24,.071,wide,2.14,white,market?Tile.Shop:Tile.Graffiti)
             }
@@ -143,6 +173,7 @@ export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>
         }
       }
       const facadeH = h - podium - 0.4
+      details({solid,nearby,detail},lot,span,nx,nz,unit,bays,podium,levels,storey,{p,wall,bar})
       wall(solid, 0, podium, 0, span, facadeH, body, upper, bays, levels, street ? 0.7 : 0.84)
       if (modern || market || original) {
         for (let i = 1; i < levels; i++)
@@ -219,6 +250,7 @@ export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>
   solid.floor(x, top, z, w + 0.19, d + 0.19, trim, Tile.Stucco, w / 4, d / 4)
   solid.floor(x, top + 0.012, z, w - 0.53, d - 0.53,
     tint, deck, w / (mill ? 2 : 5), d / 5)
+  terraceDetails({solid,nearby,detail},lot)
   if (flightRoof || (beacon && !street)) {
     const radius=flightRoof?3.41:2.55
     for(let j=0;j<32;j++){

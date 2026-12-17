@@ -3,7 +3,7 @@ import {
   MeshDepthMaterial, MeshStandardMaterial, RepeatWrapping, RGBADepthPacking, type Vector2
 } from 'three'
 import type { CityLayout } from '../contracts.ts'
-import { makeAtlas, margin } from './atlas.ts'
+import { makeAtlas, margin, rows } from './atlas.ts'
 import { Tile } from './geometry.ts'
 import { randomStream, type Plan } from './layout.ts'
 
@@ -111,10 +111,12 @@ const atlasVertex = `
 `
 const sway = `
   #include <begin_vertex>
-  if (cityTile == ${Tile.Palm}. || cityTile == ${Tile.Canopy}. || cityTile == ${Tile.Flag}.) {
+  if (cityTile == ${Tile.Palm}. || cityTile == ${Tile.Canopy}. || cityTile == ${Tile.Flag}. ||
+      cityTile == ${Tile.Pennants}. || cityTile == ${Tile.Ipe}. || cityTile == ${Tile.Bromeliad}.) {
     float gust = .5 + .5 * sin(1.4 * cityTime + position.z*.484 + position.x*.23);
     float flutter = sin(cityTime*3.11 + position.x*1.59 + position.y*2.26);
-    float weight = cityTile == ${Tile.Palm}. ? vMapUv.y : cityTile == ${Tile.Flag}. ? 1. - vMapUv.y : .36;
+    float weight = cityTile == ${Tile.Palm}. || cityTile == ${Tile.Bromeliad}. ? vMapUv.y :
+      cityTile == ${Tile.Flag}. || cityTile == ${Tile.Pennants}. ? 1. - vMapUv.y : .36;
     transformed.xz += vec2(.176,.09) * (gust-.5) * weight;
     transformed.y += weight * .065 * flutter;
   }
@@ -122,9 +124,10 @@ const sway = `
 const atlasSample = `
   float tile = floor(cityTile + .5);
   const float inset = ${margin / 256};
-  vec2 base = vec2(mod(tile, 8.), 7. - floor(tile / 8.));
-  vec2 coords = (base + inset + fract(vMapUv) * (1. - 2. * inset)) * .125;
-  vec4 cell = textureGrad(map, coords, dFdx(vMapUv) * .12, dFdy(vMapUv) * .12);
+  const vec2 scale = vec2(.125,1./${rows}.);
+  vec2 base = vec2(mod(tile, 8.), ${rows-1}. - floor(tile / 8.));
+  vec2 coords = (base + inset + fract(vMapUv) * (1. - 2. * inset)) * scale;
+  vec4 cell = textureGrad(map, coords, dFdx(vMapUv)*.96*scale, dFdy(vMapUv)*.96*scale);
   if (cell.a < .39) discard;
 `
 
@@ -204,9 +207,9 @@ export function cityMaterial(plan: Plan, time: { value: number }, weather: Weath
     shader.uniforms.cityTime = time
     shader.uniforms.lightField = { value: lights }
     shader.uniforms.weather = weather
-    const fields = 'varying vec3 cityP; varying float cityTile; varying vec2 facadeN;\n'
+    const fields = 'varying vec3 cityP; varying float cityTile; varying vec2 facadeN; varying float surfaceUp;\n'
     shader.vertexShader = fields + 'uniform float cityTime;\n' + shader.vertexShader
-      .replace('#include <uv_vertex>', atlasVertex + 'cityP = position; facadeN = normal.xz;')
+      .replace('#include <uv_vertex>', atlasVertex + 'cityP = position; facadeN = normal.xz; surfaceUp = normal.y;')
       .replace('#include <begin_vertex>',sway)
     shader.fragmentShader = fields + 'uniform sampler2D grain, contacts, lightField; uniform vec2 weather;\n' +
       shader.fragmentShader.replace('#include <map_fragment>', atlasSample + `
@@ -221,6 +224,7 @@ export function cityMaterial(plan: Plan, time: { value: number }, weather: Weath
       }
       // Fine plaster, salt stains, wet patches and darker streaks at street level.
       vec2 uvCity = cityP.xz + vec2(.42, .83) * cityP.y;
+      if (facade) uvCity = vec2(dot(cityP.xz,vec2(facadeN.y,-facadeN.x)),cityP.y);
       vec3 fine = texture2D(grain, uvCity * .19).rgb;
       vec3 stain = texture2D(grain, uvCity * .0021).rgb;
       float pores = fine.r * .29 + fine.g * .21 + stain.g * .22;
@@ -282,6 +286,10 @@ export function cityMaterial(plan: Plan, time: { value: number }, weather: Weath
         totalEmissiveRadiance += vec3(.16,1.98,2.24) * strip * fade * min(1.,.092/aa);
       }
       if (tile == ${Tile.Luminaire}.) totalEmissiveRadiance += tint * (5.3*switchedOn);
+      if (tile >= ${Tile.Coffee}. && tile <= ${Tile.MarinaSign}.) {
+        float signLight = tile >= ${Tile.Stationers}. ? 1.15 : 1.63;
+        totalEmissiveRadiance += cell.rgb * (.19 + signLight*switchedOn);
+      }
       if ((tile >= ${Tile.Print}. && tile <= ${Tile.HotelSign}.) || tile == ${Tile.Shop}. || tile == ${Tile.Bus}.)
         totalEmissiveRadiance += cell.rgb * (1.28*switchedOn);
       if (tile == ${Tile.Clock}.) {
@@ -300,10 +308,17 @@ export function cityMaterial(plan: Plan, time: { value: number }, weather: Weath
       bool glazing = (tile >= ${Tile.Sash}. && tile <= ${Tile.Arcade}. || tile == ${Tile.Windows}. || tile == ${Tile.Glass}.)
         && tint.b > tint.r * 1.2 && tint.r < .11;
       float roughnessFactor = glazing ? .25 : pavement ? mix(.71,.23,wet) : tile == ${Tile.Blueprint}. ? .31 : .79;
+      if(tile == ${Tile.FlightDeck}.) roughnessFactor = .47-.19*cell.r;
       diffuseColor.rgb *= (pavement ? 1. - wet * .23 : 1.);
       if (glazing) totalEmissiveRadiance += vec3(.026,.05,.069) * (.4 + stain.g) * (1.-switchedOn*.86);
     `).replace('#include <normal_fragment_maps>', `
       normal = normalize(normal + (fine - .5) * (pavement ? .13 : .058));
+      if(tile == ${Tile.FlightDeck}. || tile == ${Tile.Cobble}. || tile == ${Tile.Walk}. || tile == ${Tile.Slab}.) {
+        vec2 relief = vec2(dFdx(cell.r),dFdy(cell.r));
+        float strength = tile == ${Tile.FlightDeck}. ? .48 : .24;
+        float fade = 1.-smoothstep(4.,17.,length(vViewPosition));
+        normal = normalize(normal-vec3(relief,0.)*strength*fade);
+      }
       if (pavement) {
         float edge = 1. - abs(dot(normalize(vViewPosition),normal));
         totalEmissiveRadiance += vec3(.25,.3,.34) * edge * edge * (.04 + wet * .31) * (1.-switchedOn*.84);
@@ -320,6 +335,11 @@ export function cityMaterial(plan: Plan, time: { value: number }, weather: Weath
         }
         totalEmissiveRadiance += spill * switchedOn;
       }
+    `).replace('#include <opaque_fragment>', `
+      #include <opaque_fragment>
+      // Reserved HDR channel for Film's wet-surface reflections. This material
+      // stays opaque. The mesh is authored in world axes and never rotated.
+      gl_FragColor.a = pavement && surfaceUp > .999 ? 1. - wet : 1.;
     `)
   }
   material.addEventListener('dispose', () => {

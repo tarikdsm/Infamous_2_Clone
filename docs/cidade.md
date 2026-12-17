@@ -11,11 +11,14 @@ O módulo [src/city/index.ts](../src/city/index.ts) expõe duas entradas.
 
 A atmosfera fica a cargo do renderizador do jogo. `city.setWeather(storm, night)` recebe pesos contínuos entre 0 e 1. O restante representa o entardecer. Por padrão ambos são zero. Os pesos controlam o brilho nas janelas, fachadas, faróis, postes, poças, guindastes, reflexos na baía e mata distante. A cidade compartilha os pesos entre os materiais, sem reconstruir a cena ao trocar de tempo.
 
+O pós-processamento de `Film` reserva o canal alfa da cor HDR para os reflexos das poças. Em `materials.ts`, após `#include <opaque_fragment>`, as faces de asfalto, calçada, praça ou terraço voltadas para cima escrevem `1 − wet`. O valor de `wet` também controla a rugosidade do piso. A normal geométrica precisa ter componente Y superior a 0,999. As malhas do bairro usam os eixos globais e permanecem sem rotação. Todas as outras faces desse material escrevem 1. Manter o material opaco, sem mistura de cores nem outro uso do alfa. A máscara preserva o RGB calculado pelo material.
+
 ### Escala e circulação
 
 - Uma unidade corresponde a um metro. +Y aponta para cima e −Z para o norte. As posições de apoio usam o centro dos pés.
 - A ilha mede 336 × 336 m, de −168 a 168 em X e Z. As 64 quadras são separadas por ruas a cada 40 m. O chão físico em Y = 0 acaba no cais. A baía em Y = −2,6 permite a queda e o resgate pela lógica do jogo.
 - A planta reúne 691 caixas de colisão alinhadas aos eixos, entre elas a base da ilha e 93 volumes de edifícios e recuos. Os demais 597 volumes representam mobiliário, instalações, árvores e veículos. As fachadas e caixas de cobertura usam o mesmo descritor dos sólidos. Ornamentos pequenos, toldos, calhas, vidros e copas são elementos visuais. Os troncos têm colisão.
+- A propriedade `energized` identifica 32 equipamentos da rede, com seis instalações do tipo `power` e 26 do tipo `relay`.
 - Os 64 postes têm identificadores distintos dos sólidos. A altura do poste aponta para a conexão da rede. A estrutura termina 15 cm abaixo da conexão, com isoladores e travessas laterais.
 - A rede inclui 112 vãos da malha principal e 8 ramais de telhado. Cada trecho tem extremidades globais A e B, identificador estável e flecha positiva em metros. X e Z interpolam linearmente. Para um parâmetro t de 0 a 1 a altura dos pés é dada pela expressão abaixo.
 
@@ -48,10 +51,13 @@ O primeiro ramal começa em X −8, Y 10,08 e Z 48, pouco acima da borda da laje
 | --- | --- |
 | `layout.ts` | Planta, sementes, rede, sólidos e marcos |
 | `geometry.ts` | Geração de malhas indexadas por setor com posição, normal, cor de vértice e coordenadas de textura |
-| `buildings.ts` | Fachadas, lojas, torre, farol, terraços e sinalização de cobertura |
+| `buildings.ts` | Fachadas, entradas, torre, farol, terraços e sinalização de cobertura |
+| `shops.ts` | Comércio por bairro, vitrines, placas suspensas, bandeirinhas, jardineiras e arandelas |
+| `terraces.ts` | Pisos metálicos, escotilhas, tubulações, drenos e marcas de manutenção |
 | `fixtures.ts` | 82 veículos, 140 árvores, bancos, lixeiras, luminárias, semáforos, reservatórios e instalações de cobertura |
 | `network.ts` | Postes, conectores, fios, cruzamentos, asfalto, calçadas e largos |
-| `atlas.ts` | Folha de 2.048 × 2.048 pixels em 64 células com margem para filtragem, criada com Canvas 2D |
+| `atlas.ts` | Folha de 2.048 × 3.072 pixels em 96 células com margem para filtragem, criada com Canvas 2D |
+| `district.ts` | Desenhos das 32 células de vitrines, letreiros, recortes botânicos e acabamento local |
 | `materials.ts` | Pigmentos, sujeira, interiores simulados, vidro, poças, vento, sombras recortadas, oclusão de contato e luz de rua |
 | `bay.ts` | Mar, terminais portuários, cargueiros, guindastes e reflexos |
 | `ranges.ts` | Costa e duas cadeias de montanhas, com a mata distribuída pela inclinação de cada encosta |
@@ -78,6 +84,14 @@ Os cinco guindastes ocupam três terminais, ao norte, a leste e a oeste. Cada ba
 
 Nas janelas próximas, o ângulo de visão determina a parte visível do teto, das paredes, dos móveis e das cortinas. Essa profundidade simulada é visual. O efeito perde intensidade a partir de 30 m e cessa aos 58 m. A geometria dos edifícios e os volumes de escalada permanecem fixos.
 
+### Vida nos bairros
+
+Na orla aparecem peixarias e lojas náuticas. A região do jardim reúne floriculturas, livrarias e papelarias. O Mercado da Maré alterna bancas de frutas, peixes e pães sob toldos listrados. Na praça, o Café da Esquina ocupa o térreo da torre. O relógio tem aro de metal, arandelas, doze pontos de luz e azulejos florais. As vitrines, as placas perpendiculares à rua e os letreiros compartilham a identidade de cada loja.
+
+As casas históricas têm frisos pintados, varandas com flores e bandeirinhas sobre as vitrines. As torres de escritórios e hotéis têm brises verticais e marquises. Na zona industrial aparecem tubulações presas às fachadas, ferrugem, avisos e passarelas de inspeção. Palmeiras, ipês, bromélias e folhas caídas usam recortes próprios.
+
+A Gráfica Estrela ganhou uma faixa de chapa metálica com luzes laterais que conduz ao primeiro cabo. Escotilhas, tubulações e grelhas ficam rente ao piso. As coberturas do mercado e das docas usam desenhos distintos. Os novos motivos são visuais e entram nas mesmas malhas por quadra dos acabamentos anteriores.
+
 ## Verificação
 
 Em 17 de dezembro de 2026, `npm run check` e `npm test` passaram na revisão da cidade. Para repetir apenas os testes locais, use o comando abaixo após instalar as dependências do projeto.
@@ -86,21 +100,29 @@ Em 17 de dezembro de 2026, `npm run check` e `npm test` passaram na revisão da 
 npx tsx --test tests/city*.test.ts
 ```
 
-Os onze testes da cidade cobrem a estabilidade da geração, a integridade dos volumes e identificadores, o acesso aos marcos, os centros das arenas, a conectividade da rede, a altura livre em cada curva, a geometria correspondente aos sólidos, o cais e a descida do Mirante Aurora. Também conferem o fechamento dos três planos da paisagem, o limite de triângulos da margem externa e a ligação entre guindastes, fundações e cais. Testes de movimento e atividades percorrem a rede em ambos os sentidos e verificam as provas com a planta real.
+Os treze testes da cidade cobrem a estabilidade da geração, a integridade dos volumes e identificadores, o acesso aos marcos, os centros das arenas, a conectividade da rede, a altura livre em cada curva, a geometria correspondente aos sólidos, o cais e a descida do Mirante Aurora. Também conferem o fechamento dos três planos da paisagem, o limite de triângulos da margem externa e a ligação entre guindastes, fundações e cais. Os dois ensaios de acabamento verificam a variedade das vitrines e os limites das peças de manutenção em cada terraço. Nenhuma ultrapassa a borda da laje ou sobe mais de 18 cm. A comparação integral das plantas antes e depois desta revisão confirmou a igualdade dos dados. Testes de movimento e atividades percorrem a rede em ambos os sentidos e verificam as provas com a planta real.
+
+Um teste de leitura de 1.024 pixels por superfície, em RGBA de 8 bits no Chrome, verificou a máscara de poças. No asfalto, a média do alfa passou de 120,01 no entardecer para 58,82 na chuva. O piso da praça sob chuva retornou a mesma média. Tanto uma parede com o material da calçada como um plano sem marcação de piso mantiveram 255 em todos os pixels.
 
 ### Medições locais
 
-A prévia isolada usou Chrome sem janela com WebGL 2 via ANGLE e Direct3D 11 em uma NVIDIA GeForce RTX 3070 Laptop. Incluiu o céu, a neblina e o pós-processamento do jogo, resolução de 1.920 × 1.080, qualidade alta, sombras PCF de 2.048 pixels e câmera fixa da gráfica com campo vertical de 56°. Não incluiu protagonista, pedestres, tráfego dinâmico, inimigos, interface nem simulação de combate. Cada cenário descartou 45 quadros iniciais e registrou 180 intervalos de `requestAnimationFrame`. A tabela reúne os resultados de três execuções. O desempenho do jogo completo depende dos demais sistemas e do equipamento.
+A comparação usou Chrome sem janela com WebGL 2 via ANGLE e Direct3D 11 em uma NVIDIA GeForce RTX 3070 Laptop. A cena em 1.920 × 1.080 incluiu a cidade, o céu, a neblina e o pós-processamento do jogo. As sombras PCF usaram mapas de 2.048 pixels em Alta e 3.072 em Ultra. A câmera permaneceu em (−7,5 m, 13,3 m, 59 m) sobre a gráfica, com campo vertical de 56°. A prévia excluiu protagonista, pedestres, tráfego dinâmico, inimigos, interface e combate.
 
-| Condição | Quadro mediano | Percentil 95 | Envio de desenho mediano | Chamadas por quadro |
+Cada célula mostra o valor antes e depois do acabamento dos bairros. Cada cenário descartou 45 quadros iniciais e registrou 180 intervalos de `requestAnimationFrame` em uma execução por versão. A cadência da tela e a carga do sistema influenciam esses tempos. A comparação serve para dimensionar o custo da cidade isolada. O desempenho durante uma partida depende dos demais sistemas.
+
+| Qualidade e clima | Mediana em ms | Percentil 95 em ms | Chamadas por quadro | Triângulos por quadro |
 | --- | --- | --- | --- | --- |
-| Entardecer | 6,1 ms | 18,7–25,9 ms | 2,1–2,4 ms | 145 |
-| Tempestade | 6,1–6,2 ms | 24,9–27,1 ms | 2,2–2,4 ms | 146 |
-| Noite | 6,1 ms | 24,2–25,3 ms | 1,9–2,4 ms | 145 |
+| Alta ao entardecer | 6,1 → 6,0 | 13,0 → 9,1 | 145 → 145 | 341.966 → 378.518 |
+| Alta à noite | 6,1 → 6,1 | 6,5 → 6,5 | 145 → 145 | 341.966 → 378.518 |
+| Ultra ao entardecer | 6,1 → 6,0 | 6,5 → 7,5 | 164 → 163 | 397.002 → 437.726 |
+| Ultra à noite | 6,1 → 6,1 | 6,6 → 6,4 | 164 → 163 | 397.002 → 437.726 |
+| Ultra em tempestade | 6,1 → 6,1 | 6,5 → 6,5 | 165 → 164 | 397.002 → 437.726 |
 
-Em uma comparação adicional na gráfica, a cena completa da prévia usou 145 chamadas e 341.966 triângulos. Ocultar o mar, os terminais, a serra e os bairros da margem reduziu o total para 133 chamadas e 279.758 triângulos. A mediana ficou em 6,1 ms nos dois casos. O percentil 95 variou entre execuções, inclusive com a paisagem oculta.
+Os vetores de geometria passaram de 26.922.780 para 31.897.876 bytes. As seis texturas próprias com níveis de detalhe passaram de aproximadamente 33 para 44 MiB em RGBA de 8 bits. A criação da cidade levou 587 ms e 743 ms nas duas execuções. A amostra de inicialização é única por versão.
 
-Em 21 capturas de 1.600 × 900 pixels, da orla ao mirante, os totais variaram entre 41 e 145 chamadas e entre 112.152 e 338.952 triângulos por quadro, incluindo sombras e passes de tela. A margem entre entrada e saída das faixas de detalhe explica pequenas variações ao retornar à mesma câmera. Os dados de geometria do ambiente ocuparam 26.922.780 bytes em vetores tipados. As seis texturas próprias somam cerca de 33 MiB em RGBA de 8 bits com níveis de detalhe. Após o descarte da cidade, a contagem do renderizador nessa sessão caiu de 198 para 4 geometrias e de 19 para 13 texturas, com céu, sombras e pós-processamento ainda ativos.
+Os 35 pares de capturas de 1.600 × 900 pixels cobrem ruas, telhados e praças sob três condições de luz. Na versão final, os totais variaram entre 65 e 167 chamadas e entre 151.620 e 442.214 triângulos por quadro, incluindo sombras e passes de tela. Após o descarte, a contagem do renderizador caiu de 202 para 4 geometrias e de 19 para 13 texturas, com céu, sombras e pós-processamento ainda ativos.
+
+As evidências locais ficam em `output/city/`. Os arquivos `original-rtx.log`, `final-rtx.log` e `alpha-rtx.log` registram os ensaios. Os pares `original_*.png` e `final_*.png` incluem as vistas `start`, `wire`, `market-night`, `shop-storm-ultra`, `clock-night`, `garden` e `roofline`. Os arquivos gerados ficam fora da distribuição do jogo.
 
 ### Autoria
 

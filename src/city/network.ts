@@ -1,5 +1,6 @@
 import type { Pole, Wire } from '../contracts.ts'
 import { Tile, type Layers, type Point } from './geometry.ts'
+import { randomStream } from './layout.ts'
 
 const cyan = 0x62ffff, tar = 0x132231, teal = 0x1e6066, metal = 0x747e7e
 const caution = 0xf9af2f, ivory = 0xf2e5ca, white = 0xffffff
@@ -130,13 +131,31 @@ function nearbyRoadStop(batch: Layers['detail'], x: number, z: number, angle: nu
   batch.floor(x,.031,z,2.51,1.6,0xebdfc7,Tile.Stop,1,1,angle)
 }
 
-export function blockSurface({ solid, nearby }: Layers, x: number, z: number) {
+export function blockSurface({ solid, nearby, detail }: Layers, x: number, z: number) {
   const market = x === -20 && z === 20, park = x === -100 && z === 100
   const port = x >= 100 && z <= 20 || x === 60 && z >= 100
   solid.floor(x,0.004,z,30.8,30.8,0xbdada0,Tile.Slab,8,8)
   if (market || park) {
-    solid.floor(x,0.019,z,27.6,27.6,park ? 0xced473 : white,park ? Tile.Grass : Tile.Plaza,5,5)
+    solid.floor(x,0.019,z,27.6,27.6,park ? 0xabc98b : white,park ? Tile.Grass : Tile.Plaza,park?16:5,park?16:5)
     solid.floor(x,0.026,z,19.4,19.4,0xe5be97,Tile.Cobble,3,3)
+    nearby.floor(x,.042,z,4.82,4.82,park?0xc6c3ae:0xe6d5ae,Tile.Compass)
+    if (park) {
+      // Low border plants leave the centre and the stone promenade clear.
+      const rng=randomStream(39353)
+      for(let i=0;i<540;i++){
+        const offset=10+rng()*3.4, across=(rng()-.5)*26.94, sign=i%2?1:-1
+        const px=x+sign*(i%4<2 ? offset : across),pz=z+sign*(i%4<2 ? across : offset)
+        const t=rng()*Math.PI*2, a=Math.cos(t),b=Math.sin(t)
+        const h=.12+rng()*.14
+        const tall=i%15===0, width=tall?.34:.22
+        const point=(u:number,v:number):Point=>[px+a*width*u-b*v*.24,v,pz+b*width*u+a*v*.24]
+        for (const s of [-1,1]) {
+          const y=tall?h+.16:h
+          detail.quad(point(-s,.02),point(s,.02),point(s,y),point(-s,y),
+            tall?white:0xbfd694,tall?Tile.Bromeliad:Tile.Palm,1,1,.58)
+        }
+      }
+    }
     for (const side of [-1,1]) {
       nearby.floor(x + side * 9.4,0.032,z,0.36,19.1,ironColor)
       nearby.floor(x,0.032,z + side * 9.4,19.1,0.36,ironColor)
