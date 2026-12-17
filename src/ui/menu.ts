@@ -6,6 +6,8 @@ import { Hud } from './hud.ts'
 import { Studio, suits } from './studio.ts'
 import { equipped, patterns, patternIndex, patternProgress, type Pattern } from '../wardrobe.ts'
 import type { Palette } from '../contracts.ts'
+import { MapCursor } from './cursor.ts'
+import { explore, practiceHint } from './explore.ts'
 import { Photography } from './photo.ts'
 import { Calibration } from './calibration.ts'
 import { downloadProgress, openProgress, transferHints } from './transfer.ts'
@@ -26,6 +28,7 @@ export class Menus {
   private photo?: Photography
   private calibration?: Calibration
   private cells: Cell[]=[]
+  private cursor?: MapCursor
   private index=0
   private page=0
   private backTo: Screen='home'
@@ -99,6 +102,7 @@ export class Menus {
     this.gpu.hidden=!['home','pause','options'].includes(this.screen)
     this.showGpu()
     this.legend.innerHTML=footer(this.screen,this.page,d)
+    if(this.cursor) this.cursorHelp()
     const title=this.game.save.settings.volume===0?'Ativar som':'Silenciar'
     const audio=icon(this.game.save.settings.volume===0?'muted':'audio')
     const device=d==='keys' ? 'Teclado e mouse' : d==='ps'?'PlayStation':'Controle'
@@ -129,6 +133,7 @@ export class Menus {
     // The stick used to sprint must not also select the last pause-menu row.
     if(next!=='play') this.waitForNeutral=Math.hypot(this.c.menuX,this.c.menuY)>.36
     if(prev==='play') g.pause()
+    this.cursor=undefined
     this.screen=next
     this.page=page
     this.c.endTick()
@@ -167,11 +172,12 @@ export class Menus {
       case 'pause': this.content.innerHTML=pause(g); break
       case 'map':
         this.hud.mapOpened()
-        this.cells=page===2?g.activities.nearby(g.player.pos):[]
+        this.cells=page===3?g.activities.nearby(g.player.pos):[]
         this.content.innerHTML=map(g,page,this.cells)
         break
       case 'guide': this.content.innerHTML=guide(page,this.device); selection=page; break
       case 'options': this.content.innerHTML=settings(g,page); break
+      case 'explore': this.content.innerHTML=explore(g);break
       case 'gear': this.content.innerHTML=gear(g,page); break
       case 'photo': this.photo=new Photography(g,this.content); break
       case 'pad': this.calibration=new Calibration(g,this.content); break
@@ -216,14 +222,60 @@ export class Menus {
         break
       }
       case 'map': this.chart(); break
+      case 'explore': get('#description').innerHTML=practiceHint(this.game,next,this.c.device);break
     }
+  }
+  private cursorHelp() {
+    const toggle=get('[data-action="cursor"]',this.legend)
+    toggle.setAttribute('aria-pressed',String(!!this.cursor))
+    if(!this.cursor) return
+    get('#move-pin').textContent=this.c.device==='keys' ? 'Clique ou use WASD para mover. Shift acelera.' :
+      'Mova com os analógicos. Use o direcional para ajustar.'
+  }
+  private plot(on:boolean, point?:{x:number;z:number}) {
+    if(this.screen!=='map' || this.page!==0) return
+    if(on) {
+      this.cursor ??= new MapCursor(this.game)
+      if (point) this.cursor.set(point.x,point.z)
+    } else this.cursor=undefined
+    get('.place-list').hidden=on
+    get('.scout').hidden=!on
+    this.cursorHelp()
+    this.chart()
   }
   private chart() {
     const g=this.game
-    const target=this.page===2?this.cells[this.index]:this.page===0?g.city.landmarks[this.index]:undefined
+    const arena=this.page===2 ? g.battle.arenas[this.index] : undefined
+    const target=this.cursor ? this.cursor.target??undefined :
+      this.page===3?this.cells[this.index]:this.page===0?g.city.landmarks[this.index]:arena?.mark
     const route=this.page===1?g.activities.routes[this.index]:undefined
-    this.hud.radar.chart(get<HTMLCanvasElement>('.cartography canvas'),target,route)
+    this.hud.radar.chart(get<HTMLCanvasElement>('.cartography canvas'),target,route,!!arena)
     const info=get('.travel-info')
+    if(arena) {
+      info.textContent='Combate por ondas   /   '+(g.save.arenas.includes(arena.mark.id)?'Concluída':'Disponível')
+      return
+    }
+    if(this.cursor) {
+      const take=get<HTMLButtonElement>('[data-action="take"]',this.content)
+      const pin=get<HTMLButtonElement>('[data-action="pin"]',this.content)
+      take.disabled=pin.disabled=!target
+      if(!target || target.kind==='cell') {
+        info.textContent='Escolha outro ponto'
+        get('#landing').textContent='Sem espaço para pousar'
+        return
+      }
+      this.hud.radar.inset(get<HTMLCanvasElement>('.scout canvas'),target)
+      const distance=Math.round(g.player.pos.distanceTo(target.pos))
+      const h=target.pos.y
+      get('#landing').textContent=target.name+'   /   '+(h<=0 ? h<0?'Água':'Nível da rua' : h.toLocaleString('pt-BR',{maximumFractionDigits:1})+' m de altura')
+      info.textContent=distance+' m   /   Exploração livre'
+      get('span',pin).textContent=g.activities.waypoint?.id==='livre' && g.activities.waypoint.pos.distanceToSquared(target.pos)<.1 ? 'Desmarcar':'Marcar'
+      return
+    }
+    if(this.page===0) {
+      get<HTMLButtonElement>('[data-action="take"]',this.content).disabled=false
+      get<HTMLButtonElement>('[data-action="pin"]',this.content).disabled=false
+    }
     if(target?.kind==='cell') {
       const h=target.pos.y-1.1
       const surface=target.id.startsWith('rede-')?'Fio':h<1?'Jardim':'Cobertura'
@@ -233,9 +285,8 @@ export class Menus {
       button.disabled=target.collected
       get('span',button).textContent=target.collected?'Célula coletada':g.activities.waypoint===target?'Desmarcar':'Marcar célula'
     } else if(target) {
-      const record=g.save.records[target.id]
       const distance=Math.round(g.player.pos.distanceTo(target.pos))
-      const status=target.kind==='arena' ? record?'Melhor tempo  '+timeString(record):'Arena de combate':target.pos.y>1?'Cobertura a '+target.pos.y+' m':'Nível da rua'
+      const status=target.kind==='arena'?'Exploração livre':target.kind==='port'?'Zona portuária':target.pos.y>1?'Cobertura a '+target.pos.y+' m':'Nível da rua'
       const cell=g.activities.cells.some(c=>!c.collected && c.pos.distanceToSquared(target.pos)<2)
       info.textContent=distance+' m   /   '+status+(cell?'   /   Célula disponível':'')
       get('[data-action="pin"] span',this.content).textContent=g.activities.waypoint===target?'Desmarcar':'Marcar'
@@ -261,8 +312,10 @@ export class Menus {
     const btn=el.closest<HTMLButtonElement>('button')
     if(!btn) {
       if(el.matches('.cartography canvas')) {
-        const i=this.hud.radar.fromPoint(el as HTMLCanvasElement,e.clientX,e.clientY,this.page===2?this.cells:undefined)
-        if(i>=0) {
+        const i=this.hud.radar.fromPoint(el as HTMLCanvasElement,e.clientX,e.clientY,this.page===3?this.cells:this.page===2?this.game.battle.arenas.map(a=>a.mark):undefined)
+        if(this.page===0 && (this.cursor || i<0)) {
+          this.plot(true,this.hud.radar.coordinates(el as HTMLCanvasElement,e.clientX,e.clientY))
+        } else if(i>=0) {
           if(this.page===1) this.show('map',i,0)
           else this.select(i)
         }
@@ -282,7 +335,7 @@ export class Menus {
     this.activate(btn.dataset.action)
   }
   private tab(page: number) {
-    const max=this.screen==='options'?settingsTabs.length:this.screen==='gear'?2:3
+    const max=this.screen==='options'?settingsTabs.length:this.screen==='gear'?2:this.screen==='map'?4:3
     this.game.audio.ui()
     this.show(this.screen,0,wrap(page,max))
   }
@@ -299,6 +352,7 @@ export class Menus {
   }
   private back() {
     if(this.screen==='pause') this.show('play')
+    else if(this.screen==='explore') this.show('pause',7)
     else if(this.screen==='pad') this.show('options',options[1].length,1)
     else if(this.screen!=='home' && this.screen!=='play') this.show(this.backTo,this.backIndex)
   }
@@ -321,10 +375,10 @@ export class Menus {
   }
   private activate(action?: string) {
     const g=this.game, s=g.save.settings
-    if(!action && this.screen==='map' && this.page===2) action='pin'
+    if(!action && this.screen==='map' && this.page===3) action='pin'
     g.audio.ui(true)
     switch(action) {
-      case 'home':case 'play':case 'map':case 'gear':case 'guide':case 'options':case 'photo':case 'pad':
+      case 'home':case 'play':case 'map':case 'gear':case 'guide':case 'options':case 'photo':case 'pad':case 'explore':
         this.show(action); return
       case 'less': this.calibration?.adjust(-1);return
       case 'more': this.calibration?.adjust(1);return
@@ -343,6 +397,32 @@ export class Menus {
       case 'cleanPhoto': this.photo?.toggle(); return
       case 'restorePhoto': this.photo?.reset(); return
       case 'back': this.back();return
+      case 'chargeFree': case 'noDamage':
+        if(action==='chargeFree') g.battle.unlimitedCharge=!g.battle.unlimitedCharge
+        else g.battle.invulnerableTraining=!g.battle.invulnerableTraining
+        this.show('explore',this.index)
+        return
+      case 'pick': this.show('map');this.plot(true);return
+      case 'cursor': this.plot(!this.cursor);return
+      case 'markReturn':
+        if(!g.placeReturn()) return
+        this.show('explore',this.index)
+        get('#description').textContent='Posição e câmera guardadas em '+g.location+'.'
+        return
+      case 'clearReturn':
+        if(!g.returnPoint) return
+        g.returnPoint=undefined
+        this.show('explore',this.index)
+        get('#description').textContent='Marca apagada. O retorno automático voltou a usar o último apoio seguro.'
+        return
+      case 'recall':
+        if(!g.returnPoint) return
+        if(!g.world.canStand(g.returnPoint.pos,.32,1.78)) {
+          get('#description').textContent='O ponto está ocupado. Aguarde o veículo passar e tente novamente.'
+          return
+        }
+        g.recover(); this.show('play');return
+      case 'spar': g.toggleTraining();this.show('play');return
       case 'retry': g.retry();this.show('play');return
       case 'cancel': g.stopChallenge();this.show('play');return
       case 'mute':
@@ -367,10 +447,12 @@ export class Menus {
         this.show('options',this.index,this.page)
         return
       case 'pin': {
-        const target=this.page===2?this.cells[this.index]:g.city.landmarks[this.index]
+        const target=this.cursor ? this.cursor.target : this.page===3 ? this.cells[this.index] : g.city.landmarks[this.index]
         if(!target || (target.kind==='cell' && target.collected)) return
         if(g.activities.running) g.stopChallenge()
-        g.activities.waypoint=g.activities.waypoint===target?null:target
+        const current=g.activities.waypoint
+        const same=current===target || (current?.id==='livre' && target.id==='livre' && current.pos.distanceToSquared(target.pos)<.1)
+        g.activities.waypoint=same?null:target
         const detail=target.kind==='cell'?'Célula marcada no mapa':'Destino marcado no mapa'
         g.message(g.activities.waypoint?target.name:'Marcação removida',g.activities.waypoint?detail:'','blue',1.8)
         this.show('play')
@@ -379,7 +461,13 @@ export class Menus {
     }
     switch(this.screen) {
       case 'map':
-        if(this.page===0) g.travel(g.city.landmarks[this.index])
+        if(this.cursor) {
+          const point=this.cursor.target
+          if(!point) return
+          g.travel(point)
+        }
+        else if(this.page===0) g.travel(g.city.landmarks[this.index])
+        else if(this.page===2) g.startArena(g.battle.arenas[this.index].mark)
         else g.startChallenge(g.activities.routes[this.index])
         this.show('play');return
       case 'options': this.adjust(1);return
@@ -400,6 +488,7 @@ export class Menus {
     }
     if(this.device!==c.device || this.pending!==g.savePending) {
       this.chrome()
+      if(this.screen==='explore') get('#description').innerHTML=practiceHint(g,this.index,c.device)
       if(this.screen==='guide') get('#command-table').innerHTML=commandTable(this.page,this.device)
     }
     if(this.screen==='guide' && this.device!=='keys' && c.padLookY) {
@@ -418,7 +507,14 @@ export class Menus {
       || (this.screen==='map' && c.press('map'))
       || (this.screen==='guide' && c.device==='keys' && c.press('help'))
     const active = document.activeElement as HTMLElement | null
-    if(back) this.back()
+    if(back) {
+      if(this.cursor) this.plot(false)
+      else this.back()
+    }
+    else if(this.screen==='map' && !this.page && (c.device==='keys'?c.press('shoulder'):c.press('lock'))) {
+      if(active?.matches('button:focus-visible')) active.blur()
+      this.plot(!this.cursor)
+    }
     else if(c.press('accept') || c.press('jump')) {
       if(c.device==='keys' && active?.matches('button:focus-visible') && (!active.hasAttribute('data-row') || active.hasAttribute('data-tab'))) active.click()
       else this.activate(this.rows[this.index]?.dataset.action)
@@ -426,11 +522,17 @@ export class Menus {
     else if(c.press('map') && this.screen==='pause') this.show('map')
     else if(c.press('photo') && this.screen==='pause') this.show('photo')
     else if(c.device==='keys' && c.press('help') && (this.screen==='pause'||this.screen==='home')) this.show('guide')
-    else if(this.screen==='map' && this.page!==1 && c.press('melee')) this.activate('pin')
+    else if(this.screen==='map' && (this.page===0||this.page===3) && c.press('melee')) this.activate('pin')
     else if(this.screen==='guide' && c.press('melee')) this.activate('repeatHints')
     else if(this.screen==='options' && options[this.page] && c.press('melee')) this.activate('restore')
     else if(hasTabs && (c.device==='keys'?c.press('dash'):c.press('drop'))) this.tab(this.page-1)
     else if(hasTabs && c.press('pulse')) this.tab(this.page+1)
+    else if(this.cursor) {
+      if(this.cursor.frame(dt)) {
+        if(active?.matches('button:focus-visible')) active.blur()
+        this.chart()
+      }
+    }
     else if(this.screen==='gear' && c.press('melee')) this.activate('zoom')
     else {
       const edgeX = +(c.press('east')||c.press('right')||c.press('shoulder')) - +(c.press('west')||c.press('left')||(c.device!=='keys'&&c.press('help')))

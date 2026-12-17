@@ -1,14 +1,15 @@
 import type { CityLayout, Landmark } from '../contracts.ts'
 import type { Game } from '../game.ts'
 import type { Cell, Route } from '../activities.ts'
+import { bayRadius } from '../city/port.ts'
 import { streetGrid } from '../city/layout.ts'
 
 type Ctx = CanvasRenderingContext2D
 const gold = '#ffc43e', white = '#fff9e4', blue = '#67f2ff', red = '#ff654d', ink = '#0a1c25'
 const tau = Math.PI*2
-const extent = 374
+const full=564, inner=374
 
-function dot(c: Ctx,x: number,y: number,r: number,fill: string,line = ink, width = 1) {
+function dot(c: Ctx,x: number,y: number,r: number,fill: string|CanvasGradient,line = ink, width = 1) {
   c.beginPath()
   c.arc(x,y,r,0,tau)
   c.fillStyle=fill
@@ -37,9 +38,35 @@ function arrow(c: Ctx,angle: number,r: number) {
 
 function atlas(layout: CityLayout) {
   const tile = document.createElement('canvas')
-  tile.width = tile.height = 1344
+  tile.width = tile.height = full*3
   const c = tile.getContext('2d')!
-  c.setTransform(4,0,0,4,tile.width/2,tile.height/2)
+  c.setTransform(3,0,0,3,tile.width/2,tile.height/2)
+  const sea=c.createRadialGradient(0,0,144,0,0,bayRadius)
+  sea.addColorStop(0,'#15434c')
+  sea.addColorStop(1,'#0c2d39')
+  dot(c,0,0,bayRadius,sea,'#477782',1.1)
+  c.save()
+  c.clip()
+  c.strokeStyle='#77acb516'
+  c.lineWidth=.7
+  c.beginPath()
+  for(let i=-240;i<=240;i+=40) {
+    c.moveTo(-bayRadius,i); c.lineTo(bayRadius,i)
+    c.moveTo(i,-bayRadius); c.lineTo(i,bayRadius)
+  }
+  c.stroke()
+  c.restore()
+  const dock=layout.solids.filter(s=>s.kind==='bridge').sort((a,b)=>a.max.y-b.max.y)
+  for(const s of dock) {
+    const x=s.min.x,z=s.min.z,w=s.max.x-x,d=s.max.z-z
+    c.fillStyle=s.max.y>18?'#b18f62':s.max.y>2?'#727e7a':'#455d5f'
+    c.fillRect(x,z,w,d)
+    if(w>2 && d>2) {
+      c.strokeStyle='#819a94'
+      c.lineWidth=.4
+      c.strokeRect(x,z,w,d)
+    }
+  }
   c.fillStyle = '#213940'
   c.fillRect(-168,-168,336,336)
   c.fillStyle = '#0c222b'
@@ -68,6 +95,7 @@ function atlas(layout: CityLayout) {
 }
 
 export class Radar {
+  private extent=full
   private tile: HTMLCanvasElement
   private c: Ctx
   private nextUpdate = 0
@@ -119,7 +147,7 @@ export class Radar {
     const g=this.game, c=this.c, a=g.activities, pos=g.player.pos
     if(!force && g.realTime<this.nextUpdate) return
     this.nextUpdate=g.realTime+.033
-    const angle=g.camera.yaw, radius=g.battle.active?34:62
+    const angle=g.camera.yaw, radius=g.battle.encounter?34:62
     const scale = this.canvas.width/(2*radius)
     c.setTransform(scale,0,0,scale,192,192)
     c.fillStyle=ink
@@ -127,13 +155,13 @@ export class Radar {
     c.save()
     c.rotate(-angle)
     c.translate(-pos.x,-pos.z)
-    c.drawImage(this.tile,-168,-168,336,336)
+    c.drawImage(this.tile,-full/2,-full/2,full,full)
     if (a.running) this.trail(c,a.running,a.current)
     else {
-      for(const arena of g.battle.arenas) {
+      for(const arena of g.battle.encounters) {
         const {x,z} = arena.mark.pos
         if(arena.completed) continue
-        dot(c,x,z,arena.mark.radius,'#ff604322',arena.active?'#ff5b466e':'#ff7857ad',.8)
+        if(!arena.mobile) dot(c,x,z,arena.mark.radius,'#ff604322',arena.active?'#ff5b466e':'#ff7857ad',.8)
         if(!arena.active) dot(c,x,z,3,red)
         for(const unit of arena.units) if(unit.hp>0) dot(c,unit.pos.x,unit.pos.z,1.58,red,ink,.5)
       }
@@ -162,51 +190,89 @@ export class Radar {
   }
 
   /** The full chart and the live minimap use the same projection and the same layout. */
-  chart(canvas: HTMLCanvasElement, chosen?: Landmark | Cell, route?: Route) {
+  chart(canvas: HTMLCanvasElement, chosen?: Landmark | Cell, route?: Route, arenas=false) {
     if (canvas.width!==1280) canvas.width=canvas.height=1280
     const c = canvas.getContext('2d')!
-    const g=this.game, scale=canvas.width/extent
+    const g=this.game
+    const compact=(chosen?.kind==='cell' || route || arenas) && Math.max(Math.abs(g.player.pos.x),Math.abs(g.player.pos.z))<174
+    const extent=this.extent=compact ? inner : full
+    const scale=canvas.width/extent
+    const factor=extent/inner
     c.setTransform(scale,0,0,scale,canvas.width/2,canvas.height/2)
-    c.clearRect(-188,-188,376,376)
-    c.drawImage(this.tile,-168,-168,336,336)
+    c.clearRect(-extent/2,-extent/2,extent,extent)
+    c.drawImage(this.tile,-full/2,-full/2,full,full)
     c.strokeStyle='#e9fde42e'
     c.lineWidth=.4
     c.strokeRect(-168,-168,336,336)
     c.textAlign='center'
     c.textBaseline='middle'
     c.font='bold 7px Arial'
-    c.fillStyle='#94b8b7'
+    c.fillStyle='#b4d2cd'
+    c.font='bold '+(compact?7:8.5)+'px Arial'
     for(let i=0;i<8;i++) {
       c.fillText(String.fromCharCode(65+i),-140+40*i,-178)
       c.fillText(String(i+1),-178,-140+40*i)
       c.fillText(String(i+1),178,-140+40*i)
     }
     c.font='bold 7px Arial'
-    c.fillText('N',178,-178)
+    c.fillText('N',compact?178:240,compact?-178:-240)
     if(route) this.trail(c,route,0)
     const selected=chosen?.kind==='cell'?chosen:undefined
-    const list=selected?[]:g.city.landmarks
+    const free=chosen?.id==='livre'
+    const list=selected||free?[]:arenas?g.battle.arenas.map(a=>a.mark):g.city.landmarks
     for(const [i,p] of list.entries()) {
-      const done = g.save.arenas.includes(p.id)
-      const fill = done ? blue : p.kind==='arena' ? red : white
+      const done = arenas && g.save.arenas.includes(p.id)
+      const fill = done ? blue : arenas ? red : white
       const {x,z}=p.pos
       if (chosen===p || route?.start===p) {
-        dot(c,x,z,13,'#ffce4525',gold,1.35)
+        dot(c,x,z,12*factor,'#ffce4525',gold,1.35*factor)
       }
-      dot(c,x,z,7,chosen===p?gold:fill,ink,1.18)
+      dot(c,x,z,7*factor,chosen===p?gold:fill,ink,1.05*factor)
       c.fillStyle=ink
-      c.font='bold 8.5px Arial'
+      c.font='bold '+8.5*factor+'px Arial'
       c.fillText(String(i+1),x,z+.35)
     }
-    if(!route) this.cells(c,selected?4.45:2.65,true,selected)
+    if(!route && !free && !arenas) this.cells(c,selected?4.45*factor:2.65*factor,true,selected)
+    const home=g.returnPoint
+    if(home && !route && !selected && !arenas) dot(c,home.pos.x,home.pos.z,4.1,blue,ink,1)
+    c.save()
     c.translate(g.player.pos.x,g.player.pos.z)
-    arrow(c,g.camera.yaw,6.2)
+    arrow(c,g.camera.yaw,6.2*factor)
+    c.restore()
+    if(free && chosen) this.cross(c,chosen.pos.x,chosen.pos.z,factor)
+  }
+  private cross(c:Ctx,x:number,z:number,factor:number) {
+    c.save()
+    c.translate(x,z)
+    c.scale(factor,factor)
+    dot(c,0,0,9,'#0f394555',ink,2.9)
+    dot(c,0,0,9,'transparent',gold,1.26)
+    for(let i=0;i<4;i++) {
+      c.fillStyle=ink
+      c.fillRect(-1.33,5.5,2.66,10)
+      c.fillStyle=gold
+      c.fillRect(-.68,6,1.36,9)
+      c.rotate(Math.PI*.5)
+    }
+    dot(c,0,0,1.4,white,ink,.42)
+    c.restore()
+  }
+  inset(canvas:HTMLCanvasElement,at:Landmark) {
+    if(canvas.width!==768) {canvas.width=768;canvas.height=296}
+    const c=canvas.getContext('2d')!
+    c.setTransform(9,0,0,9,384,148)
+    c.fillStyle=ink
+    c.fillRect(-43,-17,86,34)
+    c.drawImage(this.tile,-full/2-at.pos.x,-full/2-at.pos.z,full,full)
+    this.cross(c,0,0,.32)
+  }
+  coordinates(el: HTMLCanvasElement,x:number,y:number) {
+    const box=el.getBoundingClientRect()
+    return {x:((x-box.x)/box.width-.5)*this.extent, z:((y-box.y)/box.height-.5)*this.extent}
   }
   fromPoint(el: HTMLCanvasElement, x: number,y: number, items: readonly (Cell|Landmark)[]=this.game.city.landmarks) {
-    const box=el.getBoundingClientRect()
-    const worldX=((x-box.x)/box.width-.5)*extent
-    const worldZ=((y-box.y)/box.height-.5)*extent
-    let result=-1,best=15
+    const {x:worldX,z:worldZ}=this.coordinates(el,x,y)
+    let result=-1,best=items===this.game.city.landmarks?11.5:15
     for(let i=0;i<items.length;i++) {
       const p=items[i].pos
       const distance=Math.hypot(p.x-worldX,p.z-worldZ)

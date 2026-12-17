@@ -4,49 +4,7 @@ import { chromium } from 'playwright'
 import { createServer } from 'vite'
 
 const output = 'output/qa-controls/'
-const ids = {
-  ps: 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)',
-  xbox: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)',
-}
-const buttons = {
-  accept: 0, back: 1, square: 2, previous: 4, next: 5, aim: 6, fire: 7, map: 8,
-  pause: 9, sprint: 10, lock: 11, up: 12, down: 13, left: 14, right: 15,
-}
-
-function installPad({ ids, buttons }) {
-  const port = 1
-  const slots = [null, null, null, null]
-  navigator.getGamepads = () => slots.slice()
-  window.qaPad = {
-    effects: [],
-    connect(type) {
-      if (slots[port]) slots[port].connected = false
-      slots[port] = type ? {
-        id: ids[type], index: port, connected: true, mapping: 'standard',
-        axes: [0, 0, 0, 0], timestamp: performance.now(),
-        buttons: Array.from({ length: type === 'ps' ? 18 : 17 },
-          () => ({ value: 0, pressed: false, touched: false })),
-        vibrationActuator: {
-          playEffect: async (kind, params) => {
-            this.effects.push({ kind, ...params })
-            return 'complete'
-          },
-        },
-      } : null
-    },
-    input(pressed = {}, axes = [0, 0, 0, 0]) {
-      const pad = slots[port]
-      pad.axes = axes
-      pad.timestamp = performance.now()
-      for (const [name, i] of Object.entries(buttons)) {
-        const b = pad.buttons[i]
-        b.value = pressed[name] ?? 0
-        b.pressed = b.value >= .5
-        b.touched = b.value > 0
-      }
-    },
-  }
-}
+import { buttons, ids, installPad } from './qa-pad.mjs'
 
 // React to visible lock indicators, enemy names and charge, once per rendered frame.
 async function fight() {
@@ -135,7 +93,7 @@ async function run(page, url) {
 
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 })
   await ready()
-  await check('.current', /^Jogar$/)
+  await check('.current', /^Jogar Exploração livre$/)
   await shot('01-inicio')
   await connect('ps')
   await hold({}, [0, .85, 0, 0])
@@ -356,7 +314,9 @@ async function run(page, url) {
   await climbing.waitFor({ state: 'hidden' })
   await page.keyboard.up('a')
   await page.waitForTimeout(500) // Allow the ledge animation to finish before opening the map.
-  await key('m', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp')
+  await key('m')
+  assert.equal(await at('.place').count(),14)
+  for(let n=0;n<14 && !(await text('.place.current')).includes('Farol de Âmbar');n++) await key('ArrowUp')
   await check('.place.current', /Farol de Âmbar/)
   await check('.travel-info', /^[0-4] m /)
   await key('ArrowDown', 'f')
@@ -413,6 +373,13 @@ async function run(page, url) {
   await tap('map', 'down')
   await check('.place.current', /Largo do Mercado/)
   await tap('accept')
+  await screen('play')
+  await frames(30)
+  assert.ok(await at('#mission').isHidden())
+  await tap('map','next','next')
+  await check('.chosen',/^Arenas$/)
+  await check('.arena-entry.current',/Largo do Mercado/)
+  await tap('accept')
   await visible('#mission.battle')
   await check('#hint', /RS.*RT.*X/)
   await shot('11-combate')
@@ -430,14 +397,14 @@ async function run(page, url) {
 
   await tap('pause', 'up', 'accept')
   await screen('home')
-  await check('.current', /^Continuar$/)
+  await check('.current', /^Continuar Exploração livre$/)
   await page.reload({ waitUntil: 'domcontentloaded' })
   await ready()
   await key('Enter', 'Tab')
-  await visible('.place.done')
-  await key('ArrowDown')
-  assert.ok((await text('.travel-info')).includes(arena))
-  await key('e')
+  await key('e','e')
+  await visible('.arena-entry.done')
+  assert.ok((await text('.arena-entry.current .record')).includes(arena))
+  await key('q')
   assert.ok((await text('.route.current .record')).includes(race))
   await check('.travel-info', /Fantasma/)
   await shot('13-recordes')

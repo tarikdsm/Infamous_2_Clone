@@ -24,7 +24,8 @@ function commands(d: Device) {
     ride: key(d,'jump') + ' Pule no teto para pegar carona',
     riding: 'De carona &nbsp; ' + key(d,'jump') + ' Saltar &nbsp; ' + key(d,'dash') + ' Impulso',
     ascent: key(d,'ascent') + ' Ascensão elétrica',
-    map: key(d,'map') + ' Escolha uma arena ou prova no mapa',
+    water: key(d,'sprint') + ' Acelerar na água &nbsp; ' + key(d,'jump') + ' Saltar',
+    map: key(d,'map') + ' Escolha onde explorar no mapa',
     drain: key(d,'drain') + ' Segure para absorver carga',
     dive: key(d,'melee') + ' Mergulho de impacto',
     aim: key(d,'lock') + ' Fixar alvo &nbsp; ' + key(d,'shoot') + ' Disparar &nbsp; ' + key(d,'melee') + ' Golpear',
@@ -62,7 +63,7 @@ function carAhead({ player, traffic, camera }: Context) {
 export class Hints {
   private left = {
     path: 6, race: 3, sprint: 3.5, jump: 4, turn: 3.5, climb: 6, wall: 5, ascent: 5,
-    glide: 3, ride: 4, riding: 4, map: 5, drain: 6, dive: 2.5, aim: 6, locked: 5,
+    water: 5, glide: 3, ride: 4, riding: 4, map: 5, drain: 6, dive: 2.5, aim: 6, locked: 5,
   }
   private idle = 0
   private staged = 0
@@ -94,7 +95,7 @@ export class Hints {
     }
 
     const falling = (mode === 'air' || mode === 'glide') && p.vel.y < 0
-    const arena = b.active
+    const arena = b.encounter
     if (arena) {
       if (mode === 'slam') left.dive = 0
       if (arena.away > 1) return 'Volte à arena em ' + Math.ceil(5 - arena.away) + ' s'
@@ -143,6 +144,7 @@ export class Hints {
         return this.show('path', dt, d)
       }
       if (start) return ''
+      if (p.pos.y < -1) return this.show('water',dt,d)
       if (p.pos.y < .3) {
         if (left.ride && carAhead(g)) {
           this.vehicleTime += dt

@@ -7,7 +7,7 @@ const names = {
   drop: ['C','L1','LB'], melee: ['F','□','X'], pulse: ['E','R1','RB'], drain: ['R','△','Y'],
   aim: ['Mouse dir.','L2','LT'], shoot: ['Mouse esq.','R2','RT'], lock: ['X','R3','RS'],
   cycle: ['Roda ou ← →','R ← →','R ← →'],
-  shoulder: ['G','→','→'], trial: ['T','↑','↑'], reset: ['V','↓','↓'],
+  cursor:['G','R3','RS'], spar:['B','Pausa','Pausa'], shoulder: ['G','→','→'], trial: ['T','↑','↑'], reset: ['V','↓','↓'],
   pause: ['Esc','Options','Menu'], map: ['M','Create','View'], help: ['K','←','←'],
   back: ['Esc','○','B'], accept: ['Enter','✕','A'], list: ['↑ ↓','L','L'],
   adjust: ['← →','← →','← →'], rotate: ['A D','R','R'], zoom: ['F','□','X'],
@@ -44,9 +44,9 @@ export const topics = [
   },
   {
     name: 'Exploração',
-    tip: 'Use o mapa para viajar, marcar um destino ou disputar uma prova. Seus tempos, as células e as arenas concluídas ficam salvos neste navegador.',
+    tip: 'Explore sem cronômetro. Deslize pela baía, suba nos guindastes ou chame máquinas onde estiver. Provas e arenas são opcionais.',
     rows: [
-      ['map','Mapa e viagem rápida'],['trial','Iniciar ou encerrar prova'],['reset','Voltar ao arco anterior'],
+      ['map','Mapa e viagem rápida'],['spar','Chamar ou dispensar máquinas'],['trial','Iniciar ou encerrar prova'],['cursor','Ponto livre no mapa'],
       ['pause','Pausar'],['help','Consultar controles'],['photo','Modo foto'],['hud','Mostrar ou ocultar interface'],['stats','Desempenho'],
     ],
   },

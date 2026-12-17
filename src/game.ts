@@ -5,6 +5,8 @@ import { type Save, hasPendingSave, syncProgress, watchProgress, writeSave } fro
 import type { City, Hero, Landmark, MotionEvent, MotionInput } from './contracts.ts'
 import { AudioEngine } from './audio/index.ts'
 import { Activities, timeString, splitString, type Route } from './activities.ts'
+import { bayRadius, skimHeight } from './city/port.ts'
+import { canPlaceReturn, type ReturnPoint } from './free.ts'
 import { createCity } from './city/index.ts'
 import { createHero } from './hero/index.ts'
 import { RaceGhost } from './ghost/index.ts'
@@ -42,10 +44,11 @@ export class Game {
   readonly life = createLife(this.city,this.world)
   readonly traffic = createTraffic(this.city,this.world)
   readonly activities: Activities
-  readonly effects = new Effects(this.world)
+  readonly effects = new Effects(this.world,this.city.waterY)
   readonly markers = new Markers()
   readonly storm = new DistantStorm()
   readonly opponents = new Opponents()
+  returnPoint?: ReturnPoint
   readonly checkpoint = this.city.spawn.clone()
   readonly checkpointLook = new Vector3(0,0,-1)
   readonly hurtDirection = new Vector3()
@@ -78,6 +81,7 @@ export class Game {
   }
   constructor(readonly graphics: Graphics, readonly save: Save, readonly input: Controls, readonly audio: AudioEngine) {
     this.stopWatching=watchProgress(save)
+    this.battle.selectArena(null)
     this.activities = new Activities(this.city,this.world,save)
     this.hero.setPalette(save.settings.palette)
     this.hero.setPattern(equipped(this))
@@ -107,7 +111,12 @@ export class Game {
   get location() {
     const {x,z} = this.player.pos
     let closest = Infinity
-    let name = x >= 88 && z < 22 ? 'Distrito das Docas' : z < -108 ? 'Ponta do Farol'
+    let name = Math.max(Math.abs(x),Math.abs(z))>168 ? z < -224 ? 'Cargueiro Norte' :
+      z < -174 ? 'Terminal Norte' : z>180 && x < -34 && x > -118 ? 'Cargueiro Sul' :
+      x < -176 && z>70 && z < 140 ? 'Terminal Oeste' :
+      x>169 && z < -101 && z>-123 ? 'Cargueiro Leste' :
+      x>176 && z>=-101 && z < 46 ? 'Terminal Leste' : 'Baía do Farol' :
+      x >= 88 && z < 22 ? 'Distrito das Docas' : z < -108 ? 'Ponta do Farol'
       : z > 77 ? (x < 0 ? 'Jardins do Sul' : 'Vila da Usina')
       : x < -53 ? 'Colinas de Aurora' : Math.abs(x) < 7 ? 'Avenida da Maré' : 'Centro Histórico'
     for (const p of this.city.landmarks) {
@@ -120,7 +129,7 @@ export class Game {
     return name
   }
   get currentTrack() {
-    return this.activities.running ? 'pulso' : this.battle.active ? 'carga' : 'baia'
+    return this.activities.running ? 'pulso' : this.battle.encounter ? 'carga' : 'baia'
   }
   get isDown() { return this.down > 0 }
   private rumble(ms: number, low = .3, high = .45) {
@@ -151,12 +160,23 @@ export class Game {
     syncProgress(this.save)
     this.ghost.retryPending(this.save)
   }
-  private warp(p: Vector3, yaw: number, savePoint = true) {
+  get canSetReturn() {
+    const p=this.player
+    if (this.down || this.traffic.riding || (p.mode!=='ground' && p.mode!=='wire')) return false
+    return canPlaceReturn(this.world,p.pos,p.mode==='wire')
+  }
+  placeReturn() {
+    if (!this.canSetReturn) return false
+    this.returnPoint={pos:this.player.pos.clone(),yaw:this.camera.yaw,pitch:this.camera.pitch,name:this.location}
+    return true
+  }
+  private warp(p: Vector3, yaw: number, savePoint = true, pitch?: number) {
     this.player.teleport(p)
+    worldMove(this.player.facing,0,-1,yaw)
     this.view.reset()
     const g=this.graphics
     this.traffic.update(0,this.time,p,this.player,g.quality,g.atmosphere.storm,g.atmosphere.night)
-    this.camera.snap(p,yaw)
+    this.camera.snap(p,yaw,pitch)
     this.spin = -yaw
     this.battle.reset(this.player)
     this.hurtDirection.set(0,0,0)
@@ -181,10 +201,32 @@ export class Game {
     this.ghost.cancel()
     this.activities.waypoint = null
     this.battle.disabled = false
-    const arena = this.battle.arenas.find(a => a.mark.id===p.id)
-    if (arena) arena.reset()
-    this.warp(p.pos,arena ? .52 : p.id === 'mirante' ? 2.05 : 0)
-    this.message(p.name,arena ? 'Arena de treinamento' : 'Porto Âmbar')
+    const yaw = p.kind==='arena' ? .52 : p.id==='livre' ? this.camera.yaw : p.id==='mirante' ? 2.05 :
+      p.id==='guindaste' ? 2.6 : p.id==='cargueiro' ? -1.64 : p.id==='terminal' ? .42 :
+      p.id==='silos' ? 1.94 : 0
+    this.warp(p.pos,yaw)
+    this.battle.selectArena(null)
+    this.message(p.name,'Exploração livre')
+  }
+  startArena(mark: Landmark) {
+    this.travel(mark)
+    this.battle.selectArena(mark.id)
+    this.message(mark.name,'Arena de treinamento')
+  }
+  toggleTraining() {
+    const b=this.battle
+    if(this.down || this.activities.running) return
+    if(b.sparring || b.active) {
+      b.selectArena(null)
+      this.hitNumbers.length=0
+      this.message('Exploração livre','Máquinas dispensadas.','blue',1.8)
+    } else if(b.startSparring(this.player,this.camera.yaw)) {
+      const end=this.input.device==='keys'?'Use B para dispensar as máquinas.':'Dispense as máquinas no menu de pausa.'
+      this.message('Treino livre',end,'blue',2.4)
+    }
+  }
+  get skimming() {
+    return this.player.mode==='ground' && Math.abs(this.player.pos.y-this.city.waterY-skimHeight)<.04
   }
   startChallenge(route: Route) {
     const start = this.activities.start(route)
@@ -204,7 +246,8 @@ export class Game {
       this.startChallenge(this.activities.running)
       return
     }
-    this.travel(this.battle.active?.mark ?? this.city.landmarks.find(p=>p.kind==='start')!)
+    if(this.battle.active) this.startArena(this.battle.active.mark)
+    else this.travel(this.city.landmarks.find(p=>p.kind==='start')!)
   }
   recover(water = false) {
     const race = this.activities.recover()
@@ -214,6 +257,12 @@ export class Game {
       this.message(this.activities.current ? 'De volta ao arco' : 'Nova tentativa', this.activities.current ? 'Penalidade de 2 segundos' : '', 'gold', 1.65)
       return
     }
+    const mark=this.returnPoint
+    if (!water && mark && !this.battle.active && this.world.canStand(mark.pos,.32,1.78)) {
+      this.warp(mark.pos,mark.yaw,false,mark.pitch)
+      this.message('Ponto de retorno',mark.name,'blue',1.42)
+      return
+    }
     let at = this.checkpoint
     if (!this.world.canStand(at,.32,1.78)) at = this.city.spawn
     this.warp(at,Math.atan2(this.checkpointLook.x,-this.checkpointLook.z),false)
@@ -221,7 +270,7 @@ export class Game {
   }
   private motionEvent(event: MotionEvent) {
     this.effects.motion(event,this.player)
-    this.audio.motion(event)
+    this.audio.motion(event,this.skimming)
     if(event==='launch') {
       this.battle.launched()
       this.launchedAt=this.time
@@ -304,14 +353,27 @@ export class Game {
     this.traffic.step(dt,p,this.graphics.atmosphere.storm,!a.running)
     for (const event of p.events) this.motionEvent(event)
     if(p.mode!=='air') this.launchedAt=-Infinity
-    if (p.pos.y < this.city.waterY+.06 || !Number.isFinite(p.pos.lengthSq())) {
+    // Outside the port a line of buoys marks open sea. Glide along it,
+    // preserving tangential motion and the ability to turn back at once.
+    const r2=p.pos.x*p.pos.x+p.pos.z*p.pos.z
+    if(r2>(bayRadius-6)**2) {
+      const r=Math.sqrt(r2), x=p.pos.x/r, z=p.pos.z/r
+      if(r>bayRadius) {
+        p.pos.x=x*bayRadius
+        p.pos.z=z*bayRadius
+      }
+      const speed=Math.max(0,p.vel.x*x+p.vel.z*z - Math.max(0,(bayRadius-r)*3.8))
+      p.vel.x-=speed*x
+      p.vel.z-=speed*z
+    }
+    if (p.pos.y < this.city.waterY-.35 || !Number.isFinite(p.pos.lengthSq())) {
       this.recover(true)
       return
     }
-    if (ground && p.mode === 'ground' && !b.active && !a.running && !this.traffic.riding) {
+    if (ground && p.mode === 'ground' && !b.active && !a.running && !this.traffic.riding && !this.skimming) {
       this.grounded+=dt
       if (this.grounded > .36 && this.checkpoint.distanceToSquared(p.pos)>4 &&
-          this.world.canStand(p.pos,.34,1.78) && Math.abs(p.pos.x)<165 && Math.abs(p.pos.z)<165) {
+          this.world.canStand(p.pos,.34,1.78)) {
         const safe = this.world.groundAt(p.pos.x,p.pos.z,p.pos.y+.08)
         if (safe && safe.solidId >= 0 && Math.abs(safe.y-p.pos.y)<.09) {
           this.checkpoint.copy(p.pos)
@@ -331,7 +393,7 @@ export class Game {
     actions.assist = this.save.settings.assist
     actions.pad = c.device !== 'keys'
     b.step(dt,p,actions)
-    const arena=b.active
+    const arena=b.encounter
     if(arena) for(const u of arena.units) {
       if(u.mode==='windup' && u.age===0) this.audio.warning(u.pos,u.kind==='warden')
     }
@@ -376,7 +438,7 @@ export class Game {
   frame(dt: number) {
     this.realTime+=dt
     const { input:c, player:p, battle:b, camera, activities:a } = this
-    if(this.earned && !a.running && !b.active && this.notice.expires<=this.realTime) {
+    if(this.earned && !a.running && !b.encounter && this.notice.expires<=this.realTime) {
       this.message('Estampa liberada',this.earned+'   /   Veja em Personagem','blue',4)
       this.audio.award()
       this.earned=''
@@ -391,14 +453,15 @@ export class Game {
       if (a.running) this.stopChallenge()
       else this.startChallenge(a.selected)
     }
-    if (c.press('reset')) this.recover()
+    if (c.press('spar')) this.toggleTraining()
+    if (c.press('reset') && !this.down) this.recover()
     this.aiming = !this.down && !b.disabled && c.held('aim')
     camera.input(c,dt,this.save.settings,this.aiming,!!b.locked)
     if (this.down>0) {
       this.down-=dt
       if (this.down<=0) {
         const mark = b.active?.mark
-        if (mark) this.travel(mark)
+        if (mark) this.startArena(mark)
         else this.recover()
       }
     } else {
@@ -437,7 +500,7 @@ export class Game {
     g.atmosphere.weather(this.save.settings.weather,dt,this.time)
     hero.update(dt,{
       mode:this.down>0 ? 'down' : p.mode, velocity:p.vel,
-      launch,
+      launch, skimming:this.skimming,
       rideVelocity:this.traffic.rideVelocity,
       aim: locked || b.action==='shoot' ? b.aimDirection : undefined,
       action: this.down ? undefined : landing ? 'land' : b.action,
@@ -451,7 +514,7 @@ export class Game {
     g.atmosphere.lightning(reduced ? 0 : this.storm.flash,this.storm.origin,cam.position)
     this.city.setWeather(g.atmosphere.storm,g.atmosphere.night)
     this.city.update(this.time,cam.position,g.quality)
-    this.life.update(dt,this.time,cam,shown.pos,!!b.active,g.quality)
+    this.life.update(dt,this.time,cam,shown.pos,!!b.encounter,g.quality)
     this.traffic.present(this.time,cam.position,g.quality,g.atmosphere.storm,g.atmosphere.night,this.accumulator/step)
     this.opponents.update(dt,b)
     effects.update(dt,this.time,g.height,cam.position,shown,hero,b,launch)
@@ -461,10 +524,10 @@ export class Game {
     effects.finish(dt)
     g.state.damage = Math.max(b.flash * 1.95,this.down ? .94 : b.health < 28 ? .19+.10*Math.sin(this.time*4) : 0)
     g.state.time = this.time
-    g.state.speed = reduced ? 0 : MathUtils.damp(g.state.speed,p.mode==='dash' ? 1 : p.mode==='slam' ? .55 : airTime<.26?.65:0,15,dt)
+    g.state.speed = reduced ? 0 : MathUtils.damp(g.state.speed,p.mode==='dash' ? 1 : p.mode==='slam' ? .55 : airTime<.26?.65:this.skimming?.26*MathUtils.smoothstep(p.vel.length(),12,22):0,15,dt)
     if(reduced) g.state.damage*=.42
     g.render(cam,shown.pos,this.world,dt)
-    this.audio.update(dt,this.currentTrack,p,camera.right)
+    this.audio.update(dt,this.currentTrack,p,camera.right,this.skimming)
     this.audio.traffic(this.traffic,g.atmosphere.storm)
   }
   dispose() {

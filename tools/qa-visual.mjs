@@ -28,7 +28,7 @@ try {
     input.device='ps'
     menu.show('play')
     g.active=false
-    g.travel(g.city.landmarks[1])
+    g.startArena(g.city.landmarks[1])
     window.framesOfGame=n=>{
       for(let i=0;i<n;i++) {
         g.frame(.05)

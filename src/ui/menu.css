@@ -99,6 +99,12 @@ kbd.face { border-radius:50%; height:1.81em; padding:.17em; min-width:1.81em }
 .main-row.current>.ico:first-child { color:inherit; filter:none }
 .main-row.current>.ico.next { transform:none; opacity:1 }
 .main-row.current { transform:translate(.15em,0) }
+.main-row small { margin-left:auto; font:700 .52em/1.1 var(--display); letter-spacing:.084em; color:var(--ice); white-space:nowrap }
+.main-row.current small { color:#214044 }
+.main-row small + .ico.next { margin-left:0 }
+@media(max-aspect-ratio:5/4) {
+  .main-row small { font-size:.49em; white-space:normal; text-align:right; max-width:7em }
+}
 .starting { width:84%; margin-left:.25em; height:25vh; padding-top:.77em; color:#fceccc }
 .starting strong { text-transform:uppercase; font:600 1.19em/1 var(--display); letter-spacing:.18em }
 .starting>div { margin-top:1em; height:.18em; background:linear-gradient(90deg,#ffffff33 40%,var(--gold),#ffffff33 60%); background-size:330%; animation:load 1.68s linear infinite }
@@ -111,7 +117,7 @@ body[data-screen=pause] .main-menu { width:21.4em }
 body[data-screen=pause] h2 { margin-bottom:.52em }
 body[data-screen=pause] .menu-list { margin-left:-.6em; width:100% }
 body[data-screen=pause] .main-row { font-size:1.35em }
-body[data-screen=options] #menu,body[data-screen=guide] #menu,body[data-screen=pad] #menu {
+body[data-screen=explore] #menu,body[data-screen=options] #menu,body[data-screen=guide] #menu,body[data-screen=pad] #menu {
   background:linear-gradient(90deg,#061821f7 0%,#09202cec 47%,#0319236e 89%),linear-gradient(0deg,#04111e66,transparent);
   backdrop-filter:blur(.42em)
 }
@@ -130,6 +136,11 @@ body[data-screen=options] #menu,body[data-screen=guide] #menu,body[data-screen=p
 .tallies b { display:block; margin-top:.28em; font:700 2em/1 var(--display); font-variant-numeric:tabular-nums }
 .settings .progress-note { margin:.83em .55em; max-width:34em; color:#c5d5da; font-size:.92em; line-height:1.42 }
 .settings .unsaved { color:var(--gold) }
+.practice h2 { margin-bottom:.45em }
+.practice .session { font-size:.83em; line-height:1.28; color:#9cb6c1; margin:.77em 0 0 .67em }
+.practice [aria-disabled=true]:not(.current) { color:#8ca7b1 }
+.practice .option .ico { margin-right:.6em }
+.practice .tip { min-height:2.91em }
 #menu[data-pending] .progress-note.local, #menu:not([data-pending]) .progress-note.unsaved { display:none }
 @media(max-width:480px) {
   .tallies { gap:.4em; font-size:.9em }
@@ -185,15 +196,25 @@ body[data-screen=map] #menu { background:radial-gradient(ellipse at 77% 48%,#164
 .atlas { width:100%; max-height:81vh; display:flex; align-items:center; gap:4vw; justify-content:space-between }
 .places { width:min(36vw,29em); flex-shrink:0 }
 .places h2 { font-size:3.59em; white-space:nowrap }
-.places .tabs { margin:.9em 0 .6em }
+.scout { padding:.92em .55em 0 }
+.scout h3 { color:var(--gold); margin:0 0 .83em }
+.scout canvas { display:block; width:100%; max-height:23vh; object-fit:cover; border:1px solid #87b7c64a }
+#landing { margin:.5em 0 .25em; font:700 1.5em/1.2 var(--display); text-transform:uppercase }
+#move-pin { font-size:.93em; color:#bed6d8 }
+#legend [data-action=cursor][aria-pressed=true] { color:var(--gold) }
+@media(max-aspect-ratio:1/1) {
+  .scout { padding-top:.36em }
+  .scout h3 { display:none }
+  .scout canvas { max-height:10vh }
+  #landing { font-size:1.16em }
+}
+.places .tabs { margin:.9em 0 .6em; gap:.7em; justify-content:space-between }
 .place-list { display:grid; gap:.095em; max-height:44vh; padding-right:.18em; overflow:auto; scrollbar-width:thin; scrollbar-color:#69888d66 transparent }
 .place { display:flex; align-items:center; padding:.37em .92em; gap:.92em; font-weight:600; min-height:2.12em; border-bottom:1px solid #eafffc12 }
 .place em { width:1.48em; height:1.48em; border-radius:50%; font:700 .88em/1 var(--text); display:grid; place-items:center; color:var(--azul); background:var(--ivory) }
 .place .ico { font-size:.85em; color:#b6c8ce; margin-left:auto }
-.place.arena .ico { color:#ff7561 }
-.place.arena em { background:#ff7258 }
-.place.done .ico { color:var(--ice) }
-.place.done em { background:var(--ice) }
+.arena-entry .ico { color:#ff8066 }
+.arena-entry.done .ico { color:var(--ice) }
 .place.current em { background:var(--gold) }
 .collectible em { border-radius:.14em; width:2.04em; height:1.55em; background:var(--gold) }
 .collectible small { margin-left:auto; color:#a7c7cf; font-weight:600; font-variant-numeric:tabular-nums }
@@ -202,7 +223,7 @@ body[data-screen=map] #menu { background:radial-gradient(ellipse at 77% 48%,#164
 .map-actions button:disabled { color:#b4c7ca; background:#193948; cursor:default }
 @media(max-width:950px),(max-height:535px) {
   .places .collectible { gap:.48em; padding-inline:.5em; font-size:.94em }
-  .places .tabs { gap:1em; font-size:.93em }
+  .places .tabs { gap:.42em; font-size:.92em }
 }
 .travel-info { margin:1em 0; color:#bad2db; font-size:.94em; font-weight:600; padding-left:.6em; white-space:pre }
 .map-actions { display:flex; gap:.97em }
@@ -273,7 +294,8 @@ body[data-screen=map] #menu { background:radial-gradient(ellipse at 77% 48%,#164
 @media(max-height:425px) and (min-aspect-ratio:1/1) {
   .manual .eyebrow,.settings .eyebrow { display:none }
   .manual,.settings { max-height:78vh }
-  body[data-screen=pause] h2 { margin-bottom:.3em }
+  body[data-screen=pause] h2 { margin-bottom:.26em; font-size:3.82em }
+  body[data-screen=pause] .main-row { font-size:1.16em; height:1.96em }
 }
 @media(max-aspect-ratio:1/1) {
   body[data-screen=play] #unlock { top:auto; bottom:13vh }

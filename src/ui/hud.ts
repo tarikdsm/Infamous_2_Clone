@@ -177,7 +177,7 @@ export class Hud {
     const camera=g.camera.camera
     this.threats.update(g)
     let n=0
-    for(const arena of b.arenas) if(arena.active) {
+    for(const arena of b.encounters) if(arena.active) {
       for(const unit of arena.units) {
         if (unit.hp<=0 || n>=this.targets.length) continue
         projected.copy(unit.pos)
@@ -211,7 +211,7 @@ export class Hud {
       label(el,String(hit.damage))
     }
     for(;n<this.scores.length;n++) show(this.scores[n],false)
-    show(p.reticle,!!(g.aiming || b.action==='shoot' || b.active || b.lastHit) && !g.isDown)
+    show(p.reticle,!!(g.aiming || b.action==='shoot' || b.encounter || b.lastHit) && !g.isDown)
     p.reticle.classList.toggle('hit',b.lastHit>0)
     p.reticle.classList.toggle('target',!!b.target)
     p.reticle.classList.toggle('focus',!!g.aiming)

@@ -48,7 +48,7 @@ try {
       }
       game.save.settings.weather=weather
       gfx.atmosphere.weather(weather,20,game.time)
-      game.travel(game.city.landmarks.find(m=>m.id==='mercado'))
+      game.startArena(game.city.landmarks.find(m=>m.id==='mercado'))
       const camera=game.camera.camera
       camera.position.fromArray(eye)
       camera.lookAt(...focus)

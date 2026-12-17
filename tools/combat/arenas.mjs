@@ -97,7 +97,7 @@ async function play({ live, matrix, noAssist }) {
       const arena = b.arenas.find(a => a.mark.id === id)
       const usePad = plan === 'DualSense'
       send({}, usePad)
-      game.travel(arena.mark)
+      game.startArena(arena.mark)
       record = {
         plan, id, result: 'limite', wave: 0, kills: 0, seconds: 0, minHp: 100, hits: 0, warned: 0, red: 0,
         shots: 0, blows: 0, contacts: 0, pulses: 0, empty: 0, locked: 0, bearings: 0, radius: 0,

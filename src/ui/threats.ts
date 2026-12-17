@@ -59,7 +59,7 @@ export class Threats {
     const { battle:b, camera:cam, player:{pos},hurtDirection:h }=game
     this.n=0
     if(!game.isDown && !b.disabled) {
-      for(const arena of b.arenas) if(arena.active) for(const u of arena.units) {
+      for(const arena of b.encounters) if(arena.active) for(const u of arena.units) {
         if(u.hp<=0 || (u.mode!=='windup' && !(u.mode==='attack'&&u.kind==='hunter'))) continue
         location.copy(u.center()).project(cam.camera)
         const across=location.z>1 || location.z<0 || Math.abs(location.x)>.91 || Math.abs(location.y)>.86

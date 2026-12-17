@@ -8,13 +8,13 @@ import { suits } from './studio.ts'
 import { patterns, patternProgress } from '../wardrobe.ts'
 import { transferPanel } from './transfer.ts'
 
-export type Screen = 'home'|'pause'|'map'|'options'|'gear'|'guide'|'play'|'photo'|'pad'
+export type Screen = 'home'|'pause'|'map'|'options'|'gear'|'guide'|'play'|'photo'|'pad'|'explore'
 
 type Button = [string,string,Icon]
-function list(items: Button[]) {
+function list(items: Button[],mode='') {
   return '<nav class="menu-list">'+items.map(([action,label,glyph],i)=>`
      <button class="row main-row" data-row="${i}" data-action="${action}">
-       ${icon(glyph)}<span>${label}</span>${icon('next')}
+       ${icon(glyph)}<span>${label}</span>${mode&&action==='play'?' <small aria-hidden="true">'+mode+'</small>':''}${icon('next')}
      </button>`).join('')+'</nav>'
 }
 
@@ -25,17 +25,22 @@ export function home(g: Game) {
     ${list([
       ['play',g.visits?'Continuar':'Jogar','play'],
       ['gear','Personagem','hero'],['guide','Controles','pad'],['options','Opções','controls'],
-    ])}
+    ],g.activities.running?'Prova':g.battle.active?'Arena':g.battle.sparring?'Treino livre':'Exploração livre')}
   </div>`
 }
 export function pause(g: Game) {
   const inTrial=!!g.activities.running
   const rows: Button[]=[
-    ['play','Continuar','play'],['map','Mapa e provas','map'],
+    ['play','Continuar','play'],['map','Mapa da cidade','map'],
     ['gear','Personagem','hero'],['guide','Controles','pad'],['options','Opções','controls'],
     ['photo','Modo foto','camera'],
-    ['retry',inTrial?'Reiniciar prova':g.battle.active?'Reiniciar arena':'Voltar ao início','refresh'],
   ]
+  if(!inTrial && !g.down) {
+    const caption=g.battle.active?'Sair da arena':g.battle.sparring?'Dispensar máquinas':'Chamar máquinas'
+    rows.push(['spar',caption,'arena'])
+    if (!g.battle.active) rows.push(['explore','Exploração livre','controls'])
+  }
+  rows.push(['retry',inTrial?'Reiniciar prova':g.battle.active?'Reiniciar arena':'Voltar ao início','refresh'])
   if(inTrial) rows.push(['cancel','Abandonar prova','back'])
   rows.push(['home','Menu principal','home'])
   return `<div class="main-menu">
@@ -106,11 +111,19 @@ function cellList(g:Game,cells:Cell[]) {
 
 export function map(g: Game,page: number,cells:Cell[]=[]) {
   const destinations = g.city.landmarks.map((p,i)=>{
-    const arena = p.kind==='arena'
-    const done = g.save.arenas.includes(p.id)
-    return `<button class="row place ${arena?'arena':''} ${done?'done':''}" data-row="${i}">
+    return `<button class="row place" data-row="${i}">
       <em>${i+1}</em><span>${p.name}</span>
-      ${icon(done?'check':arena?'arena':p===g.activities.waypoint?'pin':p.kind==='start'?'home':'map')}
+      ${icon(p===g.activities.waypoint?'pin':p.kind==='start'?'home':'map')}
+    </button>`
+  }).join('')
+  const arenas = g.battle.arenas.map(({mark,pattern},i)=>{
+    const time=g.save.records[mark.id],done=g.save.arenas.includes(mark.id)
+    const machines=pattern.flat()
+    const heavy=machines.filter(u=>u==='warden').length
+    return `<button class="row route arena-entry ${done?'done':''}" data-row="${i}">
+      <b>${icon(done?'check':'arena')} ${mark.name}</b>
+      <span>${pattern.length} ondas   ·   ${machines.length} máquinas${heavy?'   ·   '+heavy+(heavy===1?' Bastião':' Bastiões'):''}</span>
+      <span class="record">Melhor tempo &nbsp; ${time?timeString(time):'—'}</span>
     </button>`
   }).join('')
   const routes = g.activities.routes.map((r,i)=>{
@@ -124,12 +137,17 @@ export function map(g: Game,page: number,cells:Cell[]=[]) {
     <div class="places">
       <div class="eyebrow">Mapa da cidade</div>
       <h2>Porto Âmbar</h2>
-      ${tabs(['Destinos','Provas','Células'],page)}
-      <div class="place-list">${page===2?cellList(g,cells):page?routes:destinations}</div>
+      ${tabs(['Destinos','Provas','Arenas','Células'],page)}
+      <div class="place-list">${page===3?cellList(g,cells):page===2?arenas:page?routes:destinations}</div>
+      ${page===0?`<div class="scout" hidden>
+        <h3>Ponto livre</h3>
+        <canvas width="768" height="296" aria-label="Área de chegada ampliada"></canvas>
+        <p id="landing"></p><p id="move-pin"></p>
+      </div>`:''}
       <div class="travel-info"></div>
       <div class="map-actions">
-        ${page===2?'':'<button data-action="take">'+icon(page?'run':'next')+(page?' Iniciar prova':' Viajar')+'</button>'}
-        ${page===1?'':'<button data-action="pin">'+icon('pin')+' <span>Marcar</span></button>'}
+        ${page===3?'':'<button data-action="take">'+icon(page===2?'arena':page?'run':'next')+[' Viajar',' Iniciar prova',' Iniciar arena'][page]+'</button>'}
+        ${page===1||page===2?'':'<button data-action="pin">'+icon('pin')+' <span>Marcar</span></button>'}
       </div>
     </div>
     <div class="cartography">
@@ -151,7 +169,7 @@ export function footer(screen: Screen,page: number,d: Device) {
   const switchTab = '<span>'+key(d,d==='keys'?'dash':'drop')+' '+key(d,'pulse')+' Abas</span>'
   let hints=''
   switch(screen) {
-    case 'home':case 'pause': hints=browse+accept; break
+    case 'home':case 'pause':case 'explore': hints=browse+accept; break
     case 'photo': hints='<span>'+key(d,'framing')+' Girar</span><span>'+key(d,'move')+' Enquadrar</span><span>'+
       key(d,'focusZoom')+' Zoom</span><span>'+key(d,'tools')+' Ajustes</span>'+
       button('restorePhoto',key(d,'select')+' Restaurar')+button('cleanPhoto',key(d,'drop')+' Ocultar')+
@@ -159,7 +177,7 @@ export function footer(screen: Screen,page: number,d: Device) {
     case 'gear': hints=switchTab+'<span>'+key(d,'rotate')+' Girar</span>'+button('zoom',key(d,'zoom')+' Zoom')+'<span>'+key(d,'accept')+' Vestir</span>'; break
     case 'options': hints=switchTab+(options[page]?'<span>'+key(d,'adjust')+' Ajustar</span>'+button('restore',key(d,'select')+' Restaurar'):browse+accept); break
     case 'pad': hints='<span>'+key(d,'adjust')+' Ajustar</span>'+button('testRumble',key(d,'select')+' Vibração')+button('applyZone',key(d,'accept')+' Aplicar'); break
-    case 'map': hints=switchTab+(page?'':button('pin',key(d,'select')+' Marcar'))+'<span>'+key(d,'accept')+([' Viajar',' Iniciar prova',' Marcar célula'][page])+'</span>';break
+    case 'map': hints=switchTab+(page?'':button('cursor',key(d,'cursor')+' Ponto livre')+button('pin',key(d,'select')+' Marcar'))+'<span>'+key(d,'accept')+([' Viajar',' Iniciar prova',' Iniciar arena',' Marcar célula'][page])+'</span>';break
     case 'guide': hints='<span>'+key(d,'adjust')+' Abas</span>'+button('repeatHints',key(d,'select')+' <span>Rever dicas no jogo</span>');break
   }
   return back+hints

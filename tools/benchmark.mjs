@@ -80,6 +80,7 @@ try {
   await p.keyboard.up('Shift')
   await p.keyboard.press('m')
   await p.locator('body[data-screen=map]').waitFor()
+  await p.getByRole('button',{name:'Arenas',exact:true}).click()
   await p.getByRole('button',{name:/Largo do Mercado/}).click()
   await p.locator('#mission').waitFor()
   await p.keyboard.press('x')
