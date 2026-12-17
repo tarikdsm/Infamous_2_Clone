@@ -22,8 +22,37 @@ Na planta revisada, 250 moradores adultos percorrem 63 circuitos. Há quatro mod
 
 As gaivotas em voo usam trajetórias acima dos prédios e sobre a baía. Os grupos pousados em lajes decolam quando alguém se aproxima e voltam depois que o jogador se afasta. A seleção de pousos verifica a folga da coluna de decolagem e da curva superior.
 
+## Moradores de perto
+
+As quatro silhuetas próximas representam adultos com ocupações, roupas e acessórios próprios. A mochila tem alças, bolso, fivela e zíper. A bolsa transversal acompanha o balanço do corpo. O uniforme traz faixas refletivas, bolsos e boné. O conjunto de verão inclui tênis com cadarços, meias e camiseta listrada. A superfície de tecido varia com as dobras e a trama aparece a curta distância.
+
+O rosto usa o relevo da testa, das maçãs e da mandíbula para posicionar olhos, nariz, lábios e sobrancelhas. A íris e o reflexo da luz ficam na superfície dos olhos. Cada morador pisca e olha ao redor em ritmo próprio. A expressão, a inclinação do tronco, a flexão dos cotovelos e o fechamento das mãos mudam quando a pessoa corre.
+
+A fase de apoio é calculada pela distância percorrida e pela escala de cada pessoa. A posição desejada do tornozelo define os ângulos da coxa e da canela. Um ajuste gradual no comprimento da perna evita travar o joelho no limite de extensão. Os testes limitam o ajuste a 5% para as proporções e velocidades amostradas. Os dois pés alternam apoio do calcanhar, transferência de peso e impulso do antepé. Quando alguém precisa desacelerar por causa de uma fila, a amplitude do passo também diminui.
+
+As instâncias próximas usam de 4.646 a 5.300 triângulos por adulto. A pose alimenta a renderização e o passe de sombras, e duas sombras de contato acompanham os pés. As figuras distantes têm de 314 a 354 triângulos, contornos simplificados, sinais gráficos do figurino e uma sombra de contato aproximada. A distância da troca foi reduzida para reservar o detalhe extra às pessoas mais próximas. A troca pode ser percebida com campo de visão muito estreito.
+
+| Perfil | Malha próxima até | Alcance dos moradores |
+| --- | ---: | ---: |
+| Baixo | 6 m | 41 m |
+| Médio | 8 m | 60 m |
+| Alto | 9,5 m | 75 m |
+| Ultra | 10,6 m | 86 m |
+
 ## Verificação
 
-- `node --import tsx --test tests/life.test.ts` verifica os trajetos inteiros, os limites dos desvios, as reações ao combate e à corrida, as transformações, a mudança de qualidade, a decolagem e o pouso.
-- `node tools/life/preview.mjs` usa o Chrome instalado, inicia o servidor local na porta 5192 e grava nove vistas em `output/life/`. O estúdio de Íris usa a mesma porta. Rodar os dois comandos de captura em sequência.
-- No Chrome com RTX 3070 Laptop e qualidade Ultra, as nove vistas de teste tiveram 7 a 10 chamadas e 43.524 a 66.926 triângulos enviados pelo módulo. A média em 3 mil atualizações isoladas foi de aproximadamente 0,11 ms. Esse tempo exclui o desenho da cena.
+- `node --import tsx --test tests/life*.test.ts` verifica os trajetos, desvios, reação a combate e corrida, transformação de instâncias, mudança de qualidade, geometria, piscar e olhar, apoio dos pés, amplitude das pernas, descarte, decolagem e pouso. `npm run check` confere a tipagem do projeto.
+- `node tools/life/preview.mjs after measure` abre um servidor Vite isolado sem observador de arquivos na porta 5192 e usa o Chrome com `--force-high-performance-gpu`. São 21 capturas de 1440 × 810 em `output/life/after/`. O argumento `measure` ativa o ensaio em lote. A pasta `before` guarda a referência anterior à revisão. Sem argumento de pasta, a saída fica em `output/life/`. Os estúdios de Íris e do trânsito usam a mesma porta, então execute uma captura por vez.
+- `node tools/life/preview.mjs diagnose` registra o mesmo retrato em três modos para comparar o efeito da composição final e das sombras.
+- O [comparador local](../tools/life/compare.html) abre no navegador e apresenta as duas séries lado a lado, incluindo seis etapas de uma passada separadas por 150 ms. O [retrato de referência](../output/life/comparacao.png) mostra a primeira comparação. As edições paralelas da cidade podem introduzir diferenças no fundo.
+
+### Ensaio de 17 de dezembro de 2026
+
+Chrome, ANGLE com Direct3D 11, GeForce RTX 3070 Laptop, 1440 × 810, resolução fixa. O tempo por quadro inclui moradores, aves, sombras, atualização da simulação e renderização. A câmera olha para a calçada do mercado. O restante da cidade e o pós-processamento ficam fora do ensaio. A mediana usa sete lotes de 24 quadros após aquecimento, sincronizados por leitura de um pixel ao final de cada lote. A coluna de CPU usa a mediana de cinco blocos de 1.200 atualizações sem renderizar.
+
+| Perfil | Antes, ms/quadro | Depois, ms/quadro | CPU antes, ms | CPU depois, ms |
+| --- | ---: | ---: | ---: | ---: |
+| Alto | 0,700 | 0,879 | 0,1055 | 0,1711 |
+| Ultra | 0,704 | 0,863 | 0,1134 | 0,1821 |
+
+Nas 21 vistas integradas em ultra, os lotes de vida ambiente passaram de 7–10 para 6–10 chamadas de desenho. A geometria submetida passou de 43.524–66.926 para 40.726–69.214 triângulos. Os contadores consideram apenas o passe principal. Os tempos variam entre execuções e medem o módulo isolado. O desempenho do jogo inteiro depende do restante da cena.

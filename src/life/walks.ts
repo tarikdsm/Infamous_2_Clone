@@ -23,6 +23,7 @@ export type Person = {
   direction: number
   speed: number
   sprint: number
+  effort: number
   yaw: number
   phase: number
   avoid: number
@@ -84,8 +85,8 @@ export function populate(layout: CityLayout, world: Queries): Person[] {
       const dir = i%3 === 1 ? -direction : direction
       people.push({
         walk:w,d,position,tangent,direction:dir,speed:pace+random()*.23,
-        sprint:0,yaw:Math.atan2(-dir*tangent.x,-dir*tangent.z),
-        phase:random()*tau,avoid:0,shift:0,size:new Vector3(width,height,width),
+        sprint:0,effort:1,yaw:Math.atan2(-dir*tangent.x,-dir*tangent.z),
+        phase:random()*tau,avoid:0,shift:0,size:new Vector3(width,height,.3*width+.7*height),
         kind,colors:Math.floor(random()*16),seed:random()*tau,
       })
       w.walkers.push(people[people.length-1])
@@ -136,6 +137,7 @@ export function stroll(p: Person, dt: number, player: Vector3, danger: boolean, 
     if (gap<2) advance=Math.min(advance,Math.max(0,(gap-.65)*3.7))
   }
   const speed = advance*p.direction
+  p.effort+=(Math.min(1,advance/.94)-p.effort)*(1-Math.exp(-dt*11))
   p.d = (p.d + dt*speed + w.length)%w.length
   sample(w,p.d,p.position,p.tangent,p.shift)
   p.phase = (p.phase + dt*tau*Math.abs(speed)/(p.size.y*(1.38+1.11*p.sprint)))%tau

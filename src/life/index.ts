@@ -4,10 +4,10 @@ import {
 } from 'three'
 import type { CityLayout, Quality, Queries } from '../contracts.ts'
 import { gulls } from './gulls.ts'
-import { walkerMaterial, walkers } from './people.ts'
+import { walkerDepth, walkerMaterial, walkers } from './people.ts'
 import { populate, stroll } from './walks.ts'
 
-const nearRange: Record<Quality, number> = {low:9,medium:13,high:16,ultra:18}
+const nearRange: Record<Quality, number> = {low:6,medium:8,high:9.5,ultra:10.6}
 const farRange: Record<Quality, number> = {low:41,medium:60,high:75,ultra:86}
 
 function footprints(capacity: number) {
@@ -44,13 +44,15 @@ export function createLife(layout: CityLayout, world: Queries) {
   const root = new Group()
   root.name='Vida de Porto Âmbar'
   const residents=populate(layout,world)
-  const material=walkerMaterial()
+  const close=walkerMaterial(true),far=walkerMaterial(false),depth=walkerDepth()
   const groups=Array.from({length:8},(_,i)=>{
     const kind=i%4
-    return walkers(kind,i<4,material,residents.filter(p=>p.kind===kind).length)
+    const batch=walkers(kind,i<4,i<4 ? close : far,residents.filter(p=>p.kind===kind).length)
+    if(i<4) batch.mesh.customDepthMaterial=depth
+    return batch
   })
   const birds=gulls(layout,world)
-  const shade=footprints(residents.length)
+  const shade=footprints(residents.length*2)
   const last=new Vector3()
   const matrix=new Matrix4()
   let initialized=false
@@ -72,8 +74,18 @@ export function createLife(layout: CityLayout, world: Queries) {
         stroll(p,dt,player,inCombat,rush)
         const d=p.position.distanceToSquared(camera)
         if (d>far2) continue
-        groups[p.kind+(d<near2 ? 0 : 4)].add(p,time)
-        if (d<48*48) {
+        const batch=groups[p.kind+(d<near2 ? 0 : 4)]
+        batch.add(p,time)
+        if(d<near2) {
+          const cos=Math.cos(p.yaw),sin=Math.sin(p.yaw)
+          for(let j=0;j<2;j++) {
+            const x=(j===0 ? -1 : 1)*(.091-(.024+.017*p.sprint)*p.effort)*p.size.x
+            const z=(batch.contacts[j]-.046)*p.size.z
+            const contact=1-batch.contacts[2+j]*(.43+.26*p.sprint)
+            matrix.makeScale(.43*contact,1,.53*contact).setPosition(p.position.x+x*cos+z*sin,.043,p.position.z+z*cos-x*sin)
+            shade.setMatrixAt(shade.count++,matrix)
+          }
+        } else if (d<48*48) {
           matrix.makeScale(p.size.y,1,p.size.y).setPosition(p.position.x,.046,p.position.z)
           shade.setMatrixAt(shade.count++,matrix)
         }
@@ -88,7 +100,9 @@ export function createLife(layout: CityLayout, world: Queries) {
         mesh.dispose()
         mesh.geometry.dispose()
       }
-      material.dispose()
+      close.dispose()
+      far.dispose()
+      depth.dispose()
       birds.dispose()
       shade.geometry.dispose()
       shade.material.dispose()
