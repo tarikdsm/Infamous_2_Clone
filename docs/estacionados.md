@@ -7,10 +7,26 @@ A frota tem 50 automóveis, 17 furgões de serviço e 15 ônibus da linha 05 Mar
 Cada vaga continua definida no gerador da cidade. A montagem em `fixtures.ts` chama `parkedVehicle` com a posição, as dimensões e o identificador existentes. O eixo local longitudinal positivo aponta à frente. O lado negativo transversal olha para a calçada. Os faróis, as lanternas e o campo de iluminação seguem o mesmo sinal de faixa. Assim, as duas portas sanfonadas do ônibus ficam do lado de embarque.
 
 - `vehicle-shape.ts` define seções de carroceria, projeção sobre os para-choques e os recortes arredondados.
-- `vehicle-body.ts` cobre caixas de roda escavadas, saias, capô, ombro da carroceria, cabine, pneus e cubos. Os arcos e o piso inferior são separados para manter o vão entre banda de rodagem e chapa.
+- `vehicle-body.ts` cobre caixas de roda escavadas, saias, capô, ombro da carroceria e cabine. Os arcos e o piso inferior são separados para manter o vão entre banda de rodagem e chapa.
+- `vehicle-wheel.ts` modela o pneu, o aro, os raios, o cubo e os parafusos. Os automóveis têm discos perfurados e pinças coloridas recuadas atrás dos raios. Os furgões e ônibus usam rodas de aço estampado. O eixo traseiro do ônibus tem cubos salientes. A camada de perto acrescenta o relevo dos raios sobre o aro simplificado, cujo contorno fica escondido atrás da borda usinada.
+- `vehicle-livery.ts` desenha os canais de chuva, os vidros do teto, as longarinas baixas, as saias, as grelhas de ventilação e os trilhos de porta. O corredor central do teto continua livre de carga.
 - `vehicle-fascia.ts` acompanha as superfícies curvas com grelhas, projetores, iluminação de posição, retrorrefletores, emblema, recortes e placas.
 - `vehicles.ts` monta os vidros abaulados, puxadores, limpadores, retrovisores, portas e acabamentos próprios dos ônibus e das entregas.
 - `vehicle-finish.ts` dá verniz à pintura e simula reflexos do horizonte e a paralaxe dos assentos em vidro opaco. Não exige outro alvo de renderização. Os vidros são uma aproximação visual e as cabines permanecem fechadas.
+
+### Modelos da revisão de acabamento
+
+As três carrocerias usam o mesmo espaço de estacionamento, com variações de entre-eixos, inclinação dos ombros da cabine, raios dos cantos, arcos das rodas e recorte dos para-choques. Cada uma conserva a posição original dos planos inclinados e a altura do teto. Os comandos e os filtros de oclusão continuam os mesmos.
+
+| Quantidade | Carroceria | Identificação visual | Triângulos por unidade de perto |
+| ---: | --- | --- | ---: |
+| 12 | Cupê | Duas portas, cabine afunilada, saídas de ar na lateral, teto panorâmico bipartido e cinco raios | 7.182 a 7.210 |
+| 17 | Utilitário compacto | Grade vertical, projetores quadrados, alargadores, teto contrastante, longarinas e seis raios | 7.582 a 7.622 |
+| 21 | Familiar | Três projetores de cada lado, lanternas auxiliares duplas, sete ou nove raios, teto solar em parte da frota | 7.684 a 7.836 |
+| 17 | Furgão | Anúncios de comerciantes locais, porta deslizante, dobradiças, duas janelas traseiras e rodas de oito aberturas | 6.870 a 6.914 |
+| 15 | Ônibus | Número de frota correspondente à placa, pictograma de acesso na porta da frente, rodas de dez aberturas | 7.468 a 7.564 |
+
+Os perfis e grafismos foram modelados para Porto Âmbar. A referência de comparação foi a frota em circulação do próprio jogo. A cabine de um veículo estacionado usa reflexos e formas projetadas dos bancos, encostos de cabeça, volante, espelho e painel. Os assentos e a paisagem através dos vidros não reproduzem a geometria do lado oposto da rua. O material dos freios usa a faixa de V de −21 a −20 na peça lisa do atlas e conserva o canal alfa da cena.
 
 Os carros, furgões e ônibus conservam respectivamente 1,50 m, 2,30 m e 3,10 m de altura física. Rodas apoiadas no zero e tetos na altura do colisor são verificados nos 82 veículos. As duas laterais de cada um passam pelo controlador de movimento a 120 Hz, em aproximações pelo asfalto e pela calçada. Espelhos e frisos são decorativos. O relevo técnico do teto do ônibus chega a 8,2 cm acima do apoio.
 
@@ -48,9 +64,9 @@ Os três níveis da cidade são aditivos. No Ultra, a camada intermediária acom
 
 ```powershell
 npm run check
-node --import tsx --test tests/city.vehicle.test.ts tests/city.geometry.test.ts
+node --import tsx --test tests/city.vehicle*.test.ts tests/city.geometry.test.ts
 node --import tsx tools/motion/climb.ts
-node --import tsx tools/estacionados-cpu.ts
+node --import tsx tools/estacionados-cpu.ts --sample
 node tools/estacionados-views.mjs --label=final --sample
 node tools/estacionados-views.mjs --label=controle --sample --empty hatch onibus rua
 node tools/estacionados-views.mjs --label=completa --sample hatch onibus rua
@@ -58,7 +74,41 @@ node tools/estacionados-views.mjs --label=completa --sample hatch onibus rua
 
 O controle `--empty` omite a escrita dessas malhas apenas na instância de avaliação do Vite. Preserva os volumes físicos, reflexos de rua, campo de contato e trânsito em movimento. Use os mesmos nomes e a mesma ordem de cenas nos dois casos. A leitura de um pixel após desenhar inclui o custo de sincronização com a GPU. O valor medido é o tempo de desenho de uma vista congelada. O cálculo da simulação e a espera pela próxima apresentação ficam fora da medição.
 
-## Resultados em 17 de dezembro de 2026
+## Medição da revisão de acabamento
+
+Foram verificadas 44 vistas antes e depois, inclusive de cima, ao nível do chão e à noite. `output/estacionados/comparacao-frota.jpg` mostra a base à esquerda e o resultado à direita. `output/estacionados/colecao-frota.jpg` reúne 16 vistas do acabamento. As câmeras de inspeção são fixas no referencial de cada carro. A vista `rua` usa a câmera de jogo em terceira pessoa.
+
+O verificador de tipos e os 157 testes de cidade, movimento e apoio das botas passaram. `tests/city.vehicle-trim.test.ts` confere a variação de carroceria e entre-eixos, a folga dos marcadores sobre os arcos, a profundidade dos quatro freios e o limite de altura das peças do teto. O teste de contato com os triângulos percorreu os três perfis de automóveis e o furgão.
+
+| Malha dos 82 estacionados | Triângulos | Bytes |
+| --- | ---: | ---: |
+| Permanente | 102.976 | 2.847.564 |
+| Intermediária | 119.258 | 3.892.540 |
+| Detalhes | 386.622 | 11.447.396 |
+| Total | 608.856 | 18.187.500 |
+
+O armazenamento passou de 16,68 para 17,34 MiB. São 5.960 triângulos a mais, ou 0,99% sobre a frota da base `13cb6c7`. Nenhum lote foi acrescentado e nenhum setor passou a usar índices de 32 bits por conta da frota. Os alcances nominais continuam em 50 m na Alta e 83 m na Ultra para detalhes, com peças intermediárias até 113 e 170 m respectivamente.
+
+O ensaio de CPU monta e empacota os 82 veículos com três malhas por vaga em Node, sem desenhar na GPU. Foram 15 passagens medidas após quatro de aquecimento. As medianas de duas execuções na base foram 242,9 e 258,3 ms. Nesta revisão foram 195,0 e 215,2 ms. A geração ocorre durante a montagem da cidade. Os números refletem o estado da máquina e a coleta de memória naquele momento.
+
+### Desenho na RTX
+
+Chrome em modo headless, ANGLE D3D11, RTX 3070 Laptop, Ultra a 1600 × 900, resolução dinâmica desligada. A cada amostra o ensaio força a leitura de um pixel após desenhar, sem avançar a simulação do jogo. Cada câmera teve 12 desenhos de aquecimento e 80 cronometrados por execução. As colunas mostram medianas em milissegundos. A primeira é a base visual anterior. A sequência final alterna frota completa, dois controles sem geometria estacionada e frota completa outra vez. Os controles continuam a incluir o shader e as vagas físicas.
+
+| Câmera | Base anterior | Completa 1 | Vazio 1 | Vazio 2 | Completa 2 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mercado | 10,0 | 7,7 | 8,6 | 9,0 | 7,0 |
+| Ônibus | 9,2 | 7,4 | 6,7 | 7,3 | 8,7 |
+| Familiar | 9,1 | 6,3 | 6,1 | 5,7 | 6,0 |
+| Rua | 10,9 | 9,3 | 7,0 | 6,6 | 7,8 |
+| Utilitário | 7,7 | 6,7 | 6,0 | 6,3 | 7,1 |
+| Cupê | 9,0 | 8,1 | 7,1 | 7,9 | 5,9 |
+
+Nas seis vistas medidas, o número de chamadas de desenho foi o mesmo na base anterior e na revisão. A diferença média entre as medianas das duas rodadas completas e dos controles foi de +0,31 ms. Por câmera, essa diferença variou de −1,45 a +1,75 ms. O percentil 90 chegou a 18,7 ms na sequência completa. A oscilação entre as rodadas impede atribuir ao acabamento uma melhora de velocidade. Medições de desenho com a cena parada também não incluem o custo total de uma partida.
+
+Os registros de cada rodada ficam em `views.json` nas pastas `base-13cb`, `acabamento`, `sem-frota-1`, `sem-frota-2` e `acabamento-2` dentro de `output/estacionados`. Para repetir as quatro rodadas na revisão atual, use `node tools/estacionados-views.mjs --label=nome --sample` com um nome novo por execução e acrescente `--empty` às duas centrais. O conjunto cronometrado é composto por `hatch`, `onibus`, `sol`, `rua`, `orla` e `canal`. Na reprodução, faça as mesmas escolhas de vistas nas quatro rodadas para conservar a ordem do tráfego.
+
+## Registro da primeira revisão de 17 de dezembro de 2026
 
 O verificador de tipos passou, assim como os 137 testes de cidade e movimento. O ensaio específico chegou ao teto em 164 de 164 entradas pelas laterais. A varredura geral de escalada chegou pelas quatro faces de todos os veículos, com 328 êxitos e nenhuma partida obstruída.
 

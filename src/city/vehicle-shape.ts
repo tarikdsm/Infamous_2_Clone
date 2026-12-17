@@ -16,16 +16,16 @@ export function bodyShape(layers: Layers,site: Site<Fixture>) {
   const model=id%3, fleet=id%4
   const facing=laneSign(x,z,w,d)
   const edge=Math.min(w,d)*.5, end=Math.max(w,d)*.5
-  const radius=bus?.465:van?.354:.33, well=radius+(bus?.061:.053)
-  const axle=end-(bus?1.83:van?.91:.772)
-  const sill=bus?.237:.193
+  const radius=bus?.465:van?.354:[.338,.344,.33][model], well=radius+(bus?.061:.053)
+  const axle=end-(bus?1.83:van?.91:[.791,.78,.772][model])
+  const sill=bus?.237:car&&model===0?.172:car&&model===1?.211:.193
   const pad=bus?.436:van?.389:.327
   const paint=car ? carColours[(id*7+model)%carColours.length] : bus ? [teal,navy,0xb43c29,0x167485][fleet] :
     [0xe1cfac,0xacc2b4,0xd6dedb,0xf3dfc8][fleet]
-  const roof=car ? model===0?0x25313c:model===1?0xf3e5c5:paint : 0xeee4cb
+  const roof=car ? model===0?0x23313c:model===1?(fleet===3?0x273039:0xf3e5c5):paint : 0xeee4cb
   const {top,waist,belt,nose,tail,front,rear}=cabinProfile(bus?'bus':van?'van':'car',id,end,h)
-  const lowW=edge-(bus?.031:.044), highW=lowW-(bus?.034:van?.081:.145)
-  const bevel=bus?.169:van?.125:.123
+  const lowW=edge-(bus?.031:.044), highW=lowW-(bus?.034:van?.081:[.186,.093,.143][model])
+  const bevel=bus?.169:van?.125:[.162,.105,.129][model]
 
   function p(u:number,y:number,v:number):Point {
     return d>w?[x+u*facing,y,z+v*facing]:[x+v*facing,y,z-u*facing]
@@ -54,8 +54,11 @@ export function bodyShape(layers: Layers,site: Site<Fixture>) {
   const widths=bus
     ? [.039,.014,.005,.008,.003,0,.013,edge-lowW]
     : [.074,.033,.017,.009,0,.005,.018,edge-lowW]
-  const chamfer=bus?.418:van?.376:.37
-  const limits=[.092,.019,0,.006,.033,.058,.084,.128]
+  const chamfer=bus?.418:van?.376:[.422,.303,.37][model]
+  const limits=car&&model===0 ? [.097,.017,0,.009,.045,.102,.139,.196]
+    : car&&model===1 ? [.079,.021,0,.003,.013,.051,.074,.136]
+    : car ? [.091,.019,0,.006,.032,.069,.106,.157]
+    : [.092,.019,0,.006,.033,.058,.084,.128]
   const section=(values:number[],y:number)=>{
     for(let i=1;i<rows.length;i++){
       if(y<=rows[i])return mix(values[i-1],values[i],(y-rows[i-1])/(rows[i]-rows[i-1]))
@@ -77,7 +80,7 @@ export function bodyShape(layers: Layers,site: Site<Fixture>) {
   const mid=(edge-chamfer)
   const curve=[0,mid*.55,mid,...[1,2,3,4].map(i=>mid+chamfer*Math.sin(i*Math.PI/8))]
   const columns=curve.slice(1).reverse().map(v=>-v).concat(curve)
-  const glassWidth=(q:number)=>mix(lowW,highW,q)+(bus?.006:van?.011:.025)*4*q*(1-q)
+  const glassWidth=(q:number)=>mix(lowW,highW,q)+(bus?.006:van?.011:model===1?.012:.026)*4*q*(1-q)
   const cabin=(s:number,v:number,q:number,lift=0)=>p(s*(glassWidth(q)+lift),mix(belt,top,q),v)
 
   return { ...layers, id,h,bus,van,car,model,fleet,edge,end,radius,well,axle,sill,waist,pad,paint,roof,top,belt,

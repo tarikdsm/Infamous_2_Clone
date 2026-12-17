@@ -60,3 +60,25 @@ for(const key of ['solid','nearby','detail'] as const){
 console.log('Incremento nos 64 setores fixos, antes do descarte por distância e campo de visão')
 console.table(delta)
 console.log('Variação total de bytes',delta.solid.bytes+delta.nearby.bytes+delta.detail.bytes)
+
+if(process.argv.includes('--sample')){
+  const bays=fixtures.filter(f=>f.solid.kind==='vehicle')
+  const times:number[]=[]
+  let checksum=0
+  for(let i=-4;i<15;i++){
+    const tick=performance.now()
+    // Time geometry generation and index packing, without a GL context.
+    for(const bay of bays){
+      const layers=stream()
+      dress(layers,bay)
+      for(const batch of Object.values(layers)){
+        const geo=batch.finish()!
+        checksum+=geo.index!.count
+        geo.dispose()
+      }
+    }
+    if(i>=0)times.push(performance.now()-tick)
+  }
+  times.sort((a,b)=>a-b)
+  console.log('Geração local em milissegundos',{count:bays.length,p50:times[7],p90:times[13],checksum})
+}

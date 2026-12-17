@@ -5,7 +5,8 @@ import {
   bodyShape, bright, cherry, cream, gold, iron, mix, panel, rubber, seal, seam, sides, teal, white, type Shape,
 } from './vehicle-shape.ts'
 import { bodywork } from './vehicle-body.ts'
-import { fascias } from './vehicle-fascia.ts'
+import { flankDetails } from './vehicle-livery.ts'
+import { busNumber, fascias } from './vehicle-fascia.ts'
 
 export function parkedVehicle(layers:Layers,site:Site<Fixture>){
   const body=bodyShape(layers,site)
@@ -33,18 +34,34 @@ function windows(a:Shape,s:number){
     const topEdge=upper-inset*.63-(bus?.009:.051)*x*x
     return windshieldAt(x,mix(bottom,topEdge,k),lift)
   }
-  panel(solid,(t,q)=>wind(t,q,.014,.007),0x233442,s>0?windshield:glass,.087,.155,8)
-  // A rolled rubber gasket surrounds the clear aperture. Its edges align
-  // with the wiper pivot and with the first few centimetres of the A pillar.
-  panel(detail,(t,q)=>wind(t,q,-.011,0),seal,0,.092,.143,8)
-  seam(detail,(t,q)=>wind(t,-.017+.032*q,-.009,.009),8,iron)
-  if(s>0||!bus){
+  if(van&&s<0){
+    // Rear glazing belongs to the two swinging cargo doors. Maintain the
+    // continuous centre mullion and match the offset latch below.
+    for(const k of sides){
+      const u=k===1?.038:.551
+      panel(solid,(t,q)=>wind(u+.411*t,.194+.731*q,.014,.008),0x233442,glass,.109,.137,4)
+      panel(detail,(t,q)=>wind(u-.009+.429*t,.179+.764*q,.014,.003),seal,0,.111,.138,4)
+      seam(detail,(t,q)=>wind(u+.414*t,.172+.013*q,.014,.014),4,iron)
+    }
+  }else{
+    panel(solid,(t,q)=>wind(t,q,.014,.007),0x233442,s>0?windshield:glass,.087,.155,8)
+    // A rolled rubber gasket surrounds the clear aperture. Its edges align
+    // with the wiper pivot and the beginning of the A pillar.
+    panel(detail,(t,q)=>wind(t,q,-.011,0),seal,0,.092,.143,8)
+    seam(detail,(t,q)=>wind(t,-.017+.032*q,-.009,.009),8,iron)
+  }
+  if(s>0){
     for(const k of sides){
       const blade=(t:number,dy:number,lift:number)=>windshieldAt(
         s*(k*.436+mix(.322,-.38,t)),lower+.061+.105*t+dy,lift)
       detail.tube(blade(.017,-.031,.024),blade(.533,.007,.022),.009,iron,4)
       for(let j=0;j<4;j++)detail.tube(blade(j/4,0,.018),blade((j+1)/4,0,.018),.012,seal,5)
     }
+  }
+  if(s<0 && car&&model===1){
+    const at=(t:number)=>windshieldAt((t-.5)*1.042,lower+.067+.105*t,.023)
+    detail.tube(at(-.05),at(.54),.013,iron,4)
+    for(let j=0;j<4;j++)detail.tube(at(.235+.187*j),at(.422+.187*j),.012,seal,4)
   }
   if(s<0 && car){
     for(let i=0;i<6;i++)seam(detail,(t,q)=>wind(.061+.878*t,.23+i*.107+q*.006,.014,.014),8,iron)
@@ -64,8 +81,8 @@ function windows(a:Shape,s:number){
     const at=(t:number,k:number,inset:number,lift:number)=>{
       const u=mix(inset,1-inset,s>0?1-t:t)
       const edge=dl?1-u:u
-      const beltLift=car&&dl ? (.105+.019*model)*edge*edge : 0
-      const crown=car?(.067+.038*model)*edge*edge*edge:van?.042*edge*edge:0
+      const beltLift=car&&dl ? [.302,.061,.165][model]*edge*edge : 0
+      const crown=car?[.239,.048,.127][model]*edge*edge*edge:van?.042*edge*edge:0
       const q=mix(q0+inset*.68+beltLift,q1-inset*.48-crown,k)
       return cabin(s,mix(l+q*dl,r+q*dr,u),q,lift)
     }
@@ -77,20 +94,21 @@ function windows(a:Shape,s:number){
     else {
       seam(nearby,(t,q)=>at(t,-.037+.048*q,-.023,.024),6,bright,chrome)
       seam(detail,(t,q)=>at(.131+t*.738,1+.027*q,-.031,.024),5,bright,chrome)
-      if(car && dl && model!==1){
+      if(car && dl && model!==0){
         detail.surface(1,5,(i,j)=>at(s>0?.763+.032*i:.204+.032*i,.022+.962*j/5,.009,.027),seal)
       }
     }
   }
   if(bus)busWindows(a,s,pane)
   else {
-    const post=van?nose-1.425:car&&model===0?-.376:-.264
+    const post=van?nose-1.425:model===0?-.602:model===1?-.101:-.268
     pane(post+.014,nose-bevel-.013,0,front-nose,.052,.951,s>0?sidePort:sideStarboard)
     if(car){
       pane(-tail+bevel+.018,post-.029,tail-rear,0,.046,.933,s>0?sidePort:sideStarboard)
       detailLatches(a,s,post)
     }else vanPanels(a,s,post)
     door(a,s,post)
+    flankDetails(a,s)
     if(van){
       panel(nearby,(t,q)=>a.side(s,post+.193+s*.178*(.5-t),waist-.197+.053*q,.012),rubber,0,.159,.213)
     }
@@ -104,7 +122,7 @@ function door(a:Shape,s:number,post:number) {
     const at=(t:number,j:number)=>{
       const y=mix(sill+.117,waist+.043,t)
       let v=end
-      if(end>0){
+      if(end!==post){
         v-=.119*(1-t)*(1-t)
         v+=Math.max(0,t-.677)**2*(nose-end)*7.91
       }
@@ -122,26 +140,34 @@ function door(a:Shape,s:number,post:number) {
   }
   if(car){
     detail.surface(5,2,(i,j)=>rib(i/5,j*.5-.5),a.paint,enamel,.53)
-    seam(nearby,(t,q)=>side(s,s*mix(gap-.119,-gap+.119,t),.431+q*(model===1?.066:.029),.006),3,model===1?iron:bright,chrome)
+    seam(nearby,(t,q)=>side(s,s*mix(gap-.119,-gap+.119,t),.431+q*(model===1?.033:.021),.006),3,model===1?iron:bright,chrome)
   }
   nearby.surface(1,5,(i,j)=>cabin(s,post+s*.084*(.5-i),.018+.941*j/5,.024),seal)
   seam(detail,(t,j)=>cabin(s,post-s*j*.012,.938-.871*t,.028),3,iron)
   if(car){
     const span=a.end-a.pad-.021
-    seam(detail,(t,q)=>side(s,s*span*(1-t*2),mix(waist-.056,peak+.031,t)+.014*q,.006),8,a.paint,enamel)
+    detail.surface(6,3,(i,j)=>{
+      const t=i/6,y=waist-.038+(.011-.021*t)+.011*j
+      return side(s,s*span*(1-t*2),y,[.001,.006,.012,.002][j])
+    },a.paint,enamel,.64)
   }
 }
 
 function detailLatches(a:Shape,s:number,post:number){
-  const {nearby,detail,tail,side,waist,peak,model,axle,well}=a
+  const {nearby,detail,tail,side,waist,model,axle,well,radius}=a
   const offset=-axle+well+.041
-  seam(nearby,(t,j)=>{
-    const y=mix(waist,a.sill+.115,t)
-    const n=Math.max(0,Math.min(1,(y-peak+.139)/(waist-peak+.139)))
-    const v=mix(offset+.041*t,-tail+.124,n*n)
-    return side(s,v-s*j*.011,y,.007)
-  },8,iron)
-  for(const v of [post+.204,-tail+.349]){
+  if(model!==0){
+    // Keep the panel gap continuous around the wheel lip. The rear
+    // handle sits ahead of that cut, away from the quarter marker.
+    const r=well+(model===1?.089:.079)
+    nearby.surface(1,10,(i,j)=>{
+      const t=(j-1)*Math.PI/12
+      const y=j===0?a.sill+.113:j===8?waist:j===9?waist+.04:j===10?a.belt:radius+r*Math.sin(t)
+      const v=j===0?r-axle:j>7?mix(-axle,-tail+.238,(j-7)/3):-axle+r*Math.cos(t)
+      return side(s,v-s*(i-.5)*.012,y,j===7||j===8?.016:.011)
+    },iron)
+  }
+  for(const v of model===0?[post+.204]:[post+.204,offset+.035]){
     const at=(t:number,k:number,lift:number)=>side(s,v+s*.207*(.5-t),waist-.108+.063*k,lift)
     panel(nearby,(t,k)=>at(t,k,.009),rubber,0,.144,.286)
     panel(detail,(t,k)=>at(.065+.814*t,.36+.51*k,.019),model===2?bright:a.paint,chrome,.087,.213,2)
@@ -149,7 +175,7 @@ function detailLatches(a:Shape,s:number,post:number){
   if(s>0){
     detail.surface(14,1,(i,j)=>{
       const angle=i*TAU/14,r=j?.035:.042
-      return side(s,-axle+.145+r*Math.sin(angle),peak+.095+r*Math.cos(angle),.006)
+      return side(s,-axle-.334+r*Math.sin(angle),waist-.088+r*Math.cos(angle),.006)
     },iron,0,1,true)
   }
 }
@@ -161,15 +187,16 @@ function mirror(a:Shape,s:number){
   const u=edge+(bus?.102:.098)
   const rw=bus?.087:.102,rh=bus?.222:van?.116:.076
   const center=p(s*u,y,v)
+  const shell=bus||a.car&&a.model===0?iron:a.car&&a.model===1?a.roof:paint
   const curve=(t:number)=>Math.sign(t)*Math.pow(Math.abs(t),.63)
   const at=(theta:number,scale:number,d:number)=>p(s*u+rw*curve(Math.cos(theta))*scale,y+rh*curve(Math.sin(theta))*scale,v+d)
   nearby.tube(p(s*(edge-.103),y+(bus?.495:-.098),v+.026),center,bus?.033:.025,iron,6)
-  nearby.surface(12,3,(i,j)=>at(i*TAU/12,[.87,1,.923,.106][j],[-.055,.016,.048,.084][j]),
-    bus?iron:paint,enamel,.87,true)
+  nearby.surface(12,3,(i,j)=>at(i*TAU/12,[.87,1,.923,.043][j],[-.055,.016,.048,.084][j]),
+    shell,enamel,.87,true)
   const window=(t:number,q:number,r:number,d:number)=>p(s*u+rw*(1-2*t)*r,y+rh*(2*q-1)*r,v+d)
   panel(nearby,(t,q)=>window(t,q,.889,-.056),seal,0,.297,.246)
   panel(detail,(t,q)=>window(t,q,.754,-.059),bright,chrome,.258,.209,2)
-  panel(detail,(t,q)=>window(1-t,q,.131,.085),bus?iron:paint,enamel)
+  panel(detail,(t,q)=>window(1-t,q,.045,.085),shell,enamel)
   if(bus){
     nearby.tube(p(s*(edge-.053),y+.445,v-.173),p(s*(edge+.148),y+.286,v),.026,iron,5)
     nearby.tube(p(s*(edge+.148),y+.286,v),p(s*(edge+.148),y+.108,v),.027,iron,5)
@@ -190,14 +217,22 @@ function vanPanels(a:Shape,s:number,post:number){
   const gap=axle-well-.023
   panel(nearby,(t,q)=>side(s,s*gap*(1-2*t),.566+.131*q,.011),fleet%2?teal:cherry)
   panel(detail,(t,q)=>side(s,s*gap*(1-2*t),.713+.022*q,.013),gold)
-  panel(detail,(t,q)=>side(s,post-.16+s*.133*(.5-t),.742+.055*q,.01),rubber,0,.211,.245)
+  panel(detail,(t,q)=>side(s,post-.224+s*.133*(.5-t),.742+.055*q,.01),rubber,0,.211,.245)
   if(s<0){
-    seam(detail,(t,q)=>face(-1,q*.018,mix(.551,waist,t),.009),5,seal)
-    nearby.tube(p(0,belt,-tail-.086),p(0,top,-rear-.086),.035,iron,6)
-    panel(detail,(t,q)=>p(.131-.169*t,1.272+.061*q,-tail-.096),seal,0,.076,.123)
+    seam(detail,(t,q)=>face(-1,q*.018,mix(.608,waist,t),.049),5,seal)
+    nearby.tube(p(0,belt,-tail-.012),p(0,top,-rear-.012),.018,iron,6)
+    panel(detail,(t,q)=>p(.237-.195*t,1.199+.074*q,-tail-.018),seal,0,.076,.123)
+    panel(detail,(t,q)=>p(.216-.156*t,1.243+.018*q,-tail-.022),bright,chrome)
   }
+  // Sliding cargo leaf behind the passenger door. The track meets the
+  // rear skin before the wheel arch, with a pair of offset hinge straps.
+  const slide=s<0?post-.095:-axle+.432
+  seam(detail,(t,q)=>cabin(s,slide+s*q*.018,.037+t*.895,.016),4,iron)
+  if(s<0)seam(detail,(t,q)=>side(s,slide+s*q*.013,.306+t*.594,.017),4,seal)
   for(const q of [.133,.893]){
-    box(detail,s*(a.glassWidth(q)-.114),mix(belt,top,q),-mix(tail,rear,q),.081,.065,.118,iron)
+    const u=s*(a.glassWidth(q)-.114),y=mix(belt,top,q),v=-mix(tail,rear,q)
+    box(detail,u,y,v,.122,.064,.046,iron)
+    detail.tube(p(u,y-.048,v-.019),p(u,y+.048,v-.019),.018,bright,6)
   }
   for(let i=0;i<3;i++){
     const u=s*(.135+i*.213)
@@ -256,6 +291,18 @@ function busWindows(shape:Shape,s:number,pane:(l:number,r:number,dl?:number,dr?:
   }
   plate(detail,s,edge+.01,.452,-4.008,.673,.415,iron,Tile.Louvre)
   plate(detail,s,edge+.015,.924,-4.008,.592,.027,bright,Tile.Plain,chrome)
+  busNumber(shape,s,s>0?3.96:-.011)
+  if(s<0){
+    // Ramp marker on the lower glass of the forward folding door.
+    const v=4.126
+    plate(nearby,s,edge+.025,.574,v,.23,.23,0x225397)
+    const sign=(u:number,y:number)=>p(s*(edge+.029),.684+y,v+u)
+    detail.surface(10,1,(i,j)=>sign(-.017+Math.cos(i*TAU/10)*(.058-j*.014),
+      -.02+Math.sin(i*TAU/10)*(.058-j*.014)),white,0,1,true)
+    detail.tube(sign(-.017,.018),sign(-.014,.079),.012,white,5)
+    detail.tube(sign(-.012,.014),sign(.052,.014),.009,white,5)
+    detail.tube(sign(.048,.013),sign(.076,-.048),.009,white,5)
+  }
   flat(detail,s*.82,h+.01,0,.035,8.796,iron)
   for(const k of sides)box(detail,s*.753,h+.029,k*2.28,.079,.049,3.746,bright)
   if(s<0)return

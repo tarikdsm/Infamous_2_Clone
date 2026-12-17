@@ -65,6 +65,27 @@ const views=[
   ['flor',397,'sunset',3.55,1.235,-4.98,0,1.173,-1.74],
   ['estacionamento',527,'sunset',8.3,7.49,10.64,0,.71,0],
   ['panorama',439,'sunset',3.1,21,32.6,0,1.3,1],
+  ['orla',529,'sunset',3.55,1.35,4.26,0,.75,.49],
+  ['orla-cima',529,'sunset',1.83,5.39,2.69,0,.7,0],
+  ['orla-pneu',529,'sunset',2.15,.561,1.92,.93,.37,1.33],
+  ['orla-lado',529,'sunset',4.27,.91,-1.33,0,.69,-.26],
+  ['orla-noite',529,'night',3.55,1.35,4.26,0,.75,.49],
+  ['canal',507,'sunset',-2.81,1.22,4.39,0,.739,.53],
+  ['canal-cima',507,'sunset',2.66,5.95,-2.96,0,.871,-.19],
+  ['canal-pneu',507,'sunset',2.07,.579,1.865,.92,.322,1.355],
+  ['canal-perfil',507,'sunset',3.89,1.09,.48,0,.678,0],
+  ['canal-noite',507,'night',-2.81,1.22,4.39,0,.739,.53],
+  ['canal-farois',507,'sunset',-.739,.808,3.69,-.31,.68,2],
+  ['sul',527,'sunset',-3.57,.981,3.46,0,.731,.498],
+  ['sul-cima',527,'sunset',1.92,5.32,-2.29,0,.855,-.18],
+  ['sul-fundo',527,'sunset',3.07,1.28,-3.97,0,.745,-.411],
+  ['sul-noite',527,'night',3.16,1.19,4.24,0,.73,.52],
+  ['entrega',397,'sunset',-3.91,2.08,-4.37,0,1.11,-.56],
+  ['entrega-pneu',397,'sunset',-2.37,.72,2.16,-.912,.436,1.708],
+  ['entrega-cima',397,'sunset',2.98,6.417,3.21,0,1.48,.221],
+  ['circular',399,'sunset',-3.03,1.091,6.76,-.761,1.124,3.29],
+  ['circular-pneu',399,'sunset',-2.849,.701,3.343,-1.065,.489,2.867],
+  ['circular-cima',399,'sunset',3.72,9.36,5.96,0,3.11,.28],
 ]
 const results=[]
 let browser
@@ -133,7 +154,7 @@ try {
     console.log(name,state.mode,state.calls,state.triangles)
     await page.screenshot({path:output+'/'+name+'.jpg',quality:96})
     const row={name,...state}
-    if(args.includes('--sample') && ['hatch','onibus','rua'].includes(name)) {
+    if(args.includes('--sample') && ['hatch','onibus','rua','orla','canal','sol'].includes(name)) {
       row.samples=await page.evaluate(async()=>{
         const {game:g}=window.lab
         const durations=[]
