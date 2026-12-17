@@ -12,6 +12,7 @@ Este primeiro distrito é uma área livre para testar a movimentação, a câmer
 
 - Na cobertura da Gráfica Estrela, siga a faixa amarela para entrar no primeiro cabo. Acelere e aponte para a rua que deseja seguir antes do cruzamento. Solte a direção para parar. Use o impulso na direção do cabo para ganhar velocidade ou aponte para o lado para sair.
 - Corra em direção a um prédio ou poste para subir. Mantenha o salto pressionado durante a descida para planar. Para descer sem se prender a novos apoios, segure **C** ou **L1**.
+- Na rua, ande contra a lateral da cabine e segure o salto para subir em um veículo. Solte a direção para viajar no teto e salte de novo para sair com o embalo da curva. Também dá para pousar direto no teto ou saltar do capô de um carro estacionado.
 - Para correr pela parede, agarre uma fachada larga, aponte para o lado e toque **Q**, **○** ou **B** no Xbox. Use o salto para se lançar em direção à parede oposta ou a um cabo. Soltar a direção interrompe a corrida sem soltar a parede.
 - No jogo livre, mire em um cabo a até 32 metros. Quando aparecer o losango azul, use **Q** com o botão direito pressionado para saltar até o ponto indicado. A Tração custa 15 de carga. Use **C** para interromper o voo se precisar descer.
 - No fio, no poste ou ao lado de uma das 32 caixas elétricas, segure **R** e toque **Espaço**. A Ascensão elétrica gasta 25 de carga. Continue segurando o salto para planar depois da subida.
@@ -23,7 +24,7 @@ Este primeiro distrito é uma área livre para testar a movimentação, a câmer
 - A **Barca Luz da Maré** liga a estação ao Cargueiro Sul. O destino 17 acompanha o convés. Também dá para pegar a barca a partir da água, subir as escadas e saltar em movimento. Um ponto de retorno a bordo segue a embarcação.
 - Na Estação das Marés, surfe pelo canal sob as passarelas. Use a Ascensão no círculo azul da água com corrida para o norte para chegar ao mezanino. Há mais dois pontos de indução na margem da claraboia. Também dá para escalar a torre do relógio e seguir pela rede de cima.
 - Se quiser um desafio, abra **Mapa → Arenas** para enfrentar ondas ou **Mapa → Provas** para correr. **T** ou **↑** abre a lista. A largada só aparece ao confirmar uma prova. Nessas atividades a carga e a vida seguem as regras normais.
-- Personalize Íris em **Personagem**. Escolha capuz, tranças, lenço ou visor desde o início. Combine com quatro cores e cinco estampas, com desenhos extras por completar a coleção de 20 células, ganhar ouro nas três provas e vencer as três arenas. Use **R** para testar movimentos, **X** para pausar a animação, **A / D** para girar e **F** para aproximar. No controle, use **△ / Y** para trocar o movimento e **R3 / RS** para pausar.
+- Personalize Íris em **Personagem**. Escolha capuz, tranças, lenço ou visor desde o início. Na aba **Rosto**, selecione **Máscara**, **Sem máscara** ou **Respirador**. Combine com quatro cores e cinco estampas, com desenhos extras por completar a coleção de 20 células, ganhar ouro nas três provas e vencer as três arenas. Use **R** para testar movimentos, **X** para pausar a animação, **A / D** para girar e **F** para aproximar. No controle, use **△ / Y** para trocar o movimento e **R3 / RS** para pausar.
 - Para levar seus recordes, conquistas e fantasmas entre o jogo online e o portátil, use **Opções → Progresso**.
 - Volte à prova para correr com o fantasma de sua melhor volta. Cada arco mostra a diferença de tempo. Em **Opções → Controles** você pode ocultá-lo. Só ficam gravadas as trajetórias de até três minutos.
 
@@ -93,13 +94,17 @@ node tools/qa-free.mjs
 node tools/qa-practice.mjs
 node tools/qa-levels.mjs
 node tools/qa-station.mjs
+node tools/qa-ferry.mjs
 node tools/qa-style.mjs
+node tools/qa-preview.mjs
 node tools/qa-link.mjs
 node tools/qa-current.mjs
 node tools/qa-controls.mjs
 ```
 
 Os scripts `qa-*.mjs` listados acima abrem o Chrome em segundo plano e simulam entradas de controle pela Gamepad API. Também aceitam uma URL como argumento para verificar uma versão publicada.
+
+Os testes de manobras de precisão usam a versão de desenvolvimento. Rode `npm run test:wall` para testar a transição da corrida na parede até um fio e `npm run test:boarding` para subir pela lateral de um furgão, viajar no teto e saltar em movimento.
 
 O jogo usa TypeScript, Three.js, WebGL 2 e Web Audio. A simulação avança com passos de 1/120 s. O modo automático escolhe a qualidade de partida e a resolução dinâmica reage ao custo dos quadros. Em **Opções** é possível ajustar o clima, a qualidade, as sensibilidades, a quantidade de tremor e o som.
 

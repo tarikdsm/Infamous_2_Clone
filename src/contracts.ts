@@ -69,6 +69,8 @@ export interface MotionInput {
   linkPressed?: boolean
   /** Available only during free traversal, with a clear lateral input. */
   wallRunEnabled?: boolean
+  /** Allow an intentional pull-up on the side of a traffic cabin. */
+  boardingEnabled?: boolean
   slamPressed: boolean
   sprint: boolean
   /** Hold to drop from or avoid grabbing vertical surfaces and wires. */
@@ -141,7 +143,7 @@ export interface HeroPose {
   /** Along a vertical face, progressing sideways instead of up. */
   wallRunning?: boolean
   /** Climbing support in world space. Borrowed, read-only for this frame. */
-  grip?: { min: Vector3; max: Vector3; radius: number; kind?: SolidKind } | null
+  grip?: Pick<import('./motion/collision.ts').Collider,'min'|'max'|'radius'|'kind'|'local'> | null
   /** Preview before wall contact. Posing only, no effect on motion. */
   approach?: { min: Vector3; max: Vector3; radius: number; kind?: SolidKind } | null
   /** Unit direction from the body towards the selected wire during a magnetic dash. */

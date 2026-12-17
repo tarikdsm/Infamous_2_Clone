@@ -107,7 +107,14 @@ export class Grip {
     // the outward normal even after the pelvis crosses the lip of a roof.
     const c=this.closest
     this.height=grip ? grip.max.y-root.y : mantle ? 1.12*(1-smooth(0,.6,progress)) : 10
-    if(grip) {
+    const cabin=mantle && grip?.kind==='vehicle' ? grip.local : undefined
+    if(cabin) {
+      // A cabin is split fore and aft. Its two sides share a single straight
+      // lip along local X, including across that seam. Project onto the real
+      // side plane instead of the bounding box corner in a turn.
+      this.depth=(root.x-cabin.x)*n.x+(root.z-cabin.z)*n.z-cabin.max.z
+      c.copy(root).addScaledVector(n,-this.depth)
+    } else if(grip) {
       c.copy(root).clamp(grip.min,grip.max).setY(root.y)
       if(!mantle && root.distanceToSquared(c)>.001) n.subVectors(root,c).normalize()
       if(mantle) {
@@ -139,7 +146,7 @@ export class Grip {
       c.copy(root).addScaledVector(n,-.32-radius)
       this.depth=.32
     }
-    this.atCorner=this.circular ? 0 : Math.abs(n.x*n.z)*2
+    this.atCorner=this.circular || cabin ? 0 : Math.abs(n.x*n.z)*2
     this.point.copy(n).applyQuaternion(inverse)
     this.yaw=Math.atan2(this.point.x,this.point.z)
     this.frame.setFromEuler(this.euler.set(0,this.yaw,0))
@@ -164,6 +171,13 @@ export class Grip {
     if(mantle && this.circular) this.y-=.033*smooth(.52,.68,progress)*(1-smooth(.71,.87,progress))
     this.z=.115-.131*load+.037*Math.abs(this.side)+.042*this.clearance
     this.pitch=-.21-.875*load
+    if(cabin) {
+      // A low car meets the rising body sooner than a building ledge.
+      // Keep the chest above the palms until the lead boot takes the load.
+      const tuck=Math.max(0,.235-h)*(1-smooth(.41,.72,progress))
+      this.y-=.46*tuck
+      this.pitch-=1.68*tuck
+    }
     this.shoulders=.089*extend-.125*this.side+.119*load
     this.twist=-.151*extend+.094*this.side+.203*load
     this.tilt=.059*extend+.073*this.side-.106*load
@@ -183,7 +197,7 @@ export class Grip {
       point.set(c.x+nx*radius,c.y,c.z+nz*radius)
     } else {
       point.set(c.x+n.z*x,c.y,c.z-n.x*x)
-      if(box && !this.bridge) {
+      if(box && !box.local && !this.bridge) {
         point.clamp(box.min,box.max)
         const atX=point.x===box.min.x||point.x===box.max.x
         const atZ=point.z===box.min.z||point.z===box.max.z

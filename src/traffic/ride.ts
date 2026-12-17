@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import type { MotionState, Queries } from '../contracts.ts'
-import { HERO_HEIGHT, HERO_RADIUS } from '../motion/controller.ts'
+import { HERO_HEIGHT, HERO_RADIUS, MotionController } from '../motion/controller.ts'
 import type { Collider } from '../motion/collision.ts'
 import type { Vehicle } from './drivers.ts'
 import type { Point } from './roads.ts'
@@ -31,7 +31,9 @@ export class Passenger {
     const { mode, pos, vel } = player
     const previous = this.car
     this.car = null
-    if (mode === 'ground' && pos.y > 0.5 && pos.y < 2.5) {
+    if (mode === 'mantle' && player instanceof MotionController && player.grip?.local) {
+      this.car = this.owner.get(player.grip.id) ?? null
+    } else if (mode === 'ground' && pos.y > 0.5 && pos.y < 2.5) {
       const floor = this.world.groundAt(pos.x, pos.z, pos.y + 0.001, HERO_RADIUS)
       if (floor && Math.abs(pos.y - floor.y) < 0.001) this.car = this.owner.get(floor.solidId) ?? null
     } else if (previous && mode === 'air' && (player.events.includes('jump') || vel.y === 0)) {
@@ -67,9 +69,12 @@ export class Passenger {
     for (const part of car.sections) list.push(part)
     if (this.swept.distanceToSquared(this.target) > 1e-10 ||
       !this.world.canStand(this.target, HERO_RADIUS, HERO_HEIGHT)) return false
-    pos.copy(this.target)
+    const boarding = player.mode === 'mantle' && player instanceof MotionController
+    if (boarding) {
+      if (!player.carry(this.delta, cos, sin)) return false
+    } else pos.copy(this.target)
     this.momentum.copy(this.delta).multiplyScalar(1 / dt)
-    if (player.vel.lengthSq() < 0.01) {
+    if (!boarding && player.vel.lengthSq() < 0.01) {
       facing.set(cos * facing.x - sin * facing.z, 0, sin * facing.x + cos * facing.z)
     }
     return true

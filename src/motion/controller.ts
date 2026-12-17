@@ -4,6 +4,7 @@ import { CollisionWorld, Contacts, POLE_GAP, type Collider } from './collision.t
 import { WireLink } from './link.ts'
 import { Ride, type Track } from './wires.ts'
 import { WallRun } from './wallrun.ts'
+import { Boarding } from './boarding.ts'
 
 export const HERO_RADIUS = 0.32
 export const HERO_HEIGHT = 1.78
@@ -35,6 +36,12 @@ function ease(t: number) {
   return t * t * (3 - 2 * t)
 }
 
+/** Transform a point in the same rotating frame as the passenger. */
+function carried(point: Vector3, origin: Vector3, target: Vector3, cos: number, sin: number, out: Vector3) {
+  const x = point.x - origin.x, z = point.z - origin.z
+  return out.set(target.x + cos * x - sin * z, point.y + target.y - origin.y, target.z + sin * x + cos * z)
+}
+
 /** Advance once per fixed game tick. The controller owns the root of the character. */
 export class MotionController implements MotionState {
   readonly pos = new Vector3()
@@ -59,6 +66,8 @@ export class MotionController implements MotionState {
   private readonly mantleFrom = new Vector3()
   private readonly mantleOver = new Vector3()
   private readonly mantleTo = new Vector3()
+  private readonly boarding = new Boarding()
+  private readonly destination = new Vector3()
   private readonly poleFrame = new Vector3()
   private readonly cornerFrame = new Vector3()
   private readonly cornerInput = new Vector3()
@@ -98,16 +107,35 @@ export class MotionController implements MotionState {
 
   /** Apply a swept displacement of the support. During a pull-up the
    * validated path belongs to the same moving frame as the player's hands. */
-  carry(delta: Vector3) {
+  carry(delta: Vector3, cos = 1, sin = 0) {
+    if (this.mode === 'mantle' && this.wall?.local) {
+      const next = this.destination.copy(this.pos).add(delta)
+      const over = carried(this.mantleOver, this.pos, next, cos, sin, this.start)
+      const to = carried(this.mantleTo, this.pos, next, cos, sin, this.delta)
+      // A beam ahead of a turning car can block the rest of the pull-up
+      // while the current pose still fits. Reject the whole car step.
+      if (this.progress < .6 && !this.clear(next, over)) return false
+      if (!this.clear(this.progress < .6 ? over : next, to)) return false
+      carried(this.mantleFrom, this.pos, next, cos, sin, this.mantleFrom)
+      this.mantleOver.copy(over)
+      this.mantleTo.copy(to)
+      const n = this.support
+      n.set(cos * n.x - sin * n.z, 0, sin * n.x + cos * n.z)
+      this.facing.copy(n).negate()
+      this.pos.copy(next)
+      return true
+    }
     this.pos.add(delta)
     if (this.mode === 'mantle' || this.joint) {
       this.mantleFrom.add(delta)
       this.mantleOver.add(delta)
       this.mantleTo.add(delta)
     }
+    return true
   }
 
   teleport(pos: Vector3,wireId?:number,yaw=0) {
+    this.boarding.reset()
     this.events.length = 0
     this.pos.copy(pos)
     this.vel.set(0, 0, 0)
@@ -125,6 +153,7 @@ export class MotionController implements MotionState {
   }
 
   knockback(impulse: Vector3) {
+    this.boarding.reset()
     this.detach(0.24)
     this.coyote = this.buffered = 0
     this.vel.add(impulse)
@@ -187,6 +216,12 @@ export class MotionController implements MotionState {
     this.peakY = flying ? Math.max(this.peakY, this.pos.y) : this.pos.y
     this.move.set(input.move.x, 0, input.move.z)
     if (this.move.lengthSq() > 1) this.move.normalize()
+    this.boarding.begin(input, this.mode, this.move, this.vel, dt)
+    if (this.mode === 'mantle' && this.wall?.local && (!input.boardingEnabled || input.drop)) {
+      this.detach(.2)
+      this.vel.set(0, -2.8, 0)
+      this.buffered = 0
+    }
     // A launch consumes its own jump edge, even under a blocked ceiling. It
     // cannot queue itself on a future landing or use the ordinary coyote time.
     const launch = input.launchPressed && !this.launchPressed
@@ -387,6 +422,13 @@ export class MotionController implements MotionState {
     const approach = wall ? Math.max(0, -this.vel.dot(normal)) : 0
     if (wall) this.vel.addScaledVector(normal, approach)
 
+    // Only a deliberate ground jump can use a vehicle side during the
+    // normal post-jump lockout. Airborne wall catching stays unchanged.
+    if (input.boardingEnabled && !input.sprint && !input.drop && (grounded || this.mode === 'air')) {
+      const cabin = this.boarding.contact(grounded, wall, normal, this.move, dt)
+      if (cabin && this.vel.y > 0 && this.beginBoarding(cabin)) return
+    }
+
     if (!slam && !this.avoid && !this.ascending) {
       if ((this.vel.y <= 0 || this.ramp) && this.catchWire(grounded)) return
       if (wall?.climbable && this.intendsClimb(wall, normal, input, dt) && wall.max.y - this.pos.y > 0.04) {
@@ -426,6 +468,41 @@ export class MotionController implements MotionState {
     if (strength < 0.07) return false
     const corner = !wall.radius && Math.abs(normal.x * normal.z) > 1e-5
     return -this.move.dot(normal) > strength * (corner ? 0.85 : 0.45)
+  }
+
+  private beginBoarding(cabin: Collider) {
+    const rise = cabin.max.y - this.pos.y
+    if (rise < .1 || rise > LEDGE_REACH) return false
+    const frame = cabin.local!
+    const along = (this.pos.x - frame.x) * frame.dx + (this.pos.z - frame.z) * frame.dz
+    if (along < frame.min.x - 1e-6 || along > frame.max.x + 1e-6) return false
+    const n = this.boarding.normal
+    // Confirm the very same face, including after the stick is released.
+    const first = this.world.grip(this.probe.copy(this.pos), this.offset.copy(n).multiplyScalar(-.044),
+      HERO_RADIUS, HERO_HEIGHT, this.contacts.normal)
+    if (first !== cabin || this.contacts.normal.dot(n) < .999) return false
+    this.mantleFrom.copy(this.pos)
+    this.mantleOver.copy(this.pos).setY(cabin.max.y)
+    if (!this.clear(this.mantleFrom, this.mantleOver)) return false
+    this.mantleTo.copy(this.mantleOver).addScaledVector(n, -(HERO_RADIUS + .38))
+    if (!this.clear(this.mantleOver, this.mantleTo)) {
+      // A taxi's raised sign can occupy the middle of the landing. Finish
+      // on the clear strip beside it, never on the sign or through a beam.
+      const blocker = this.world.grip(this.probe.copy(this.mantleOver),
+        this.offset.subVectors(this.mantleTo, this.mantleOver), HERO_RADIUS, HERO_HEIGHT, this.contacts.normal)
+      if (!blocker?.local || blocker.max.y <= cabin.max.y) return false
+      this.mantleTo.copy(this.mantleOver).addScaledVector(n, -(HERO_RADIUS + .15))
+      if (!this.clear(this.mantleOver, this.mantleTo)) return false
+    }
+    this.wall = cabin
+    this.support.copy(n)
+    this.facing.copy(n).negate()
+    this.mode = 'mantle'
+    this.coyote = this.buffered = this.progress = this.vaultSpeed = 0
+    this.vel.set(0, 0, 0)
+    this.events.push('mantle')
+    this.boarding.reset()
+    return true
   }
 
   private stepUp(wall: Collider) {
@@ -825,6 +902,7 @@ export class MotionController implements MotionState {
 
   private mantle(dt: number) {
     const duration = MANTLE_TIME - Math.min(0.09, this.vaultSpeed * 0.008)
+    const rising = this.progress < .6
     this.progress = Math.min(1, this.progress + dt / duration)
     this.start.copy(this.pos)
     // Both swept legs were validated against the static world before entering.
@@ -832,6 +910,19 @@ export class MotionController implements MotionState {
       this.pos.lerpVectors(this.mantleFrom, this.mantleOver, ease(this.progress / 0.6))
     } else {
       this.pos.lerpVectors(this.mantleOver, this.mantleTo, ease((this.progress - 0.6) / 0.4))
+    }
+    if (this.wall?.local) {
+      // A tick crossing the lip has two legs. A diagonal sweep here would
+      // clip the very roof we just cleared and reject a valid handhold.
+      const free = rising && this.progress >= .6
+        ? this.clear(this.start, this.mantleOver) && this.clear(this.mantleOver, this.pos)
+        : this.clear(this.start, this.pos)
+      if (!free) {
+        this.pos.copy(this.start)
+        this.detach(.2)
+        this.vel.set(0, -2.8, 0)
+        return
+      }
     }
     this.vel.subVectors(this.pos, this.start).multiplyScalar(1 / dt)
     if (this.progress < 1) return

@@ -34,10 +34,20 @@ O motorista freia ao detectar risco de atropelamento. Quando os pés já estão 
 
 As provas continuam com condução defensiva e sem carona. A viagem rápida, o resgate ou uma nova largada encerram o vínculo com o veículo.
 
+### Embarque pela lateral
+
+Na exploração livre, encoste Íris na lateral da cabine, mantenha a direção contra o carro e segure o salto. Quando as mãos alcançarem a borda, solte a direção para ficar no teto. Para sair com o embalo do carro, salte de novo. É possível apertar salto durante a subida para guardar esse comando até o primeiro apoio dos pés.
+
+Ao saltar de perto, outra opção é aliviar o direcional assim que o corpo encostar na lateral, mantendo o salto. Um segundo toque de salto contra a mesma lateral durante a subida também vale. Para passar por cima do carro, salte em movimento e continue apontando para o outro lado. O comando de soltar interrompe a pega antes de os pés passarem sobre a borda.
+
+A assistência usa o contato real da personagem com as faces retas das duas seções da cabine. O primeiro salto precisa sair do chão em direção ao veículo. A pressão prévia na lateral dura pelo menos 75 ms. O gesto de segurar o salto dura pelo menos 105 ms. A janela fecha depois de 300 ms, ao começar a descida ou quando os pés ultrapassam a borda. Uma corrida, um toque simples de salto, passar rente à carroceria e tocar o para-choque preservam a movimentação normal. Provas e arenas desativam a assistência.
+
+Durante os 310 ms da subida, os três pontos da trajetória, a orientação das mãos e a direção do corpo acompanham o giro do carro. O motorista freia se o deslocamento proposto obstruir o restante da subida. Se surgir um obstáculo sobre a personagem na posição atual, ela solta a pega. O letreiro do táxi permite uma chegada mais curta na faixa livre ao lado dele.
+
 ## Integração dinâmica
 
 1. Crie o trânsito com `createTraffic(city, world)`, adicione `traffic.root` à cena e atribua `world.dynamic = traffic.colliders` uma vez, após a construção da malha estática.
-2. Chame `traffic.step(dt, player, storm, !activities.running)` logo após o passo de locomoção de 1/120 s. A previsão de travessia verifica o movimento contínuo do jogador, inclusive durante uma investida ou queda rápida. O módulo subdivide intervalos maiores em passos de até 1/60 s, com limite de 125 ms por chamada.
+2. Habilite `MotionInput.boardingEnabled` apenas na exploração livre. Chame `traffic.step(dt, player, storm, !activities.running)` logo após o passo de locomoção de 1/120 s. A previsão de travessia verifica o movimento contínuo do jogador, inclusive durante uma investida ou queda rápida. O módulo subdivide intervalos maiores em passos de até 1/60 s, com limite de 125 ms por chamada.
 3. Cada veículo conserva quatro ou cinco colisores de IDs negativos exclusivos para capô, teto, traseira e, quando presente, carga ou letreiro. A lista compartilhada inclui carros a até 26 m do jogador. O `CollisionWorld` transforma raios, deslocamentos e contatos para o espaço local de cada seção. As laterais permanecem sem escalada automática.
 4. `traffic.riding` indica o apoio móvel. `traffic.rideVelocity` fornece a velocidade do ponto de contato em coordenadas de mundo, em m/s, ou `undefined` fora da carona. O vetor é reutilizado. A velocidade do controlador continua relativa ao apoio até a saída, para que a personagem parada no teto mantenha os pés firmes.
 5. Chame `traffic.present(time, camera.position, quality, storm, night, fraction)` no desenho com a mesma fração de interpolação dos pés de Íris. A apresentação lê as duas poses adjacentes e preserva as posições de colisão.
@@ -52,6 +62,8 @@ A velocidade controla o giro das rodas. Para orientar as dianteiras e as pinças
 
 ## Verificação
 
+- `npm run test:boarding` inicia a versão de desenvolvimento junto a um furgão na Avenida da Maré e reproduz o embarque com teclado, PlayStation e Xbox simulados em diferentes climas. As capturas de cada transição e os registros de altura, deslocamento no teto, distância da câmera e salto de saída ficam em `output/qa-boarding/`.
+- `node --import tsx --test tests/traffic.boarding.test.ts` verifica as duas laterais dos quatro modelos, tentativas de atravessar a rua, entrada em atividade, obstáculos antes e durante a subida, curva, interrupção da pega e salto de saída.
 - `node --import tsx --test tests/traffic*.test.ts` executa os testes de trânsito. A cobertura inclui folga entre veículos, prédios e pedestres, paradas, filas, retomada, investida a 125 ms, pousos, caronas, colisões em curva, salto para o poste, proteção sob uma viga, viagem rápida, dimensões das malhas, articulações, sincronização dos vidros, acomodação da suspensão e liberação dos recursos.
 - `node tools/traffic/ride.mjs` abre o laboratório em um Vite isolado na porta 5251 com Chrome. Íris começa na rua a 2,2 m do eixo do furgão. O roteiro usa A e Espaço para embarcar, acompanha a curva e salta para o passeio. Verifica a posição de retorno durante a viagem e salva cinco imagens em `output/traffic/ride-*.png`.
 - Na revisão funcional, os 49 veículos completaram o respectivo circuito com apoio no teto. Outro ensaio incluiu 825 aproximações válidas com saltos, corridas, impulsos e mergulhos junto à frota, sem sobreposição do corpo com veículos ou obstáculos. O roteiro de Chrome percorreu mais de 64 m até a saída da curva, com os pés a 2,14 m do piso.

@@ -235,7 +235,11 @@ test('o convite para carona só aparece diante de um veículo próximo na rua', 
   g.camera.front.set(0, 0, 1)
   assert.doesNotMatch(read(1), /carona/)
   g.camera.front.copy(north)
-  assert.match(read(.3), /Espaço.*teto.*carona/)
+  assert.match(read(.3), /carona.*lateral.*segure.*Espaço/)
+  for(const [device,key] of [['ps',/carona.*✕/],['pad',/carona.*>A</]] as const) {
+    g.input.device=device
+    assert.match(read(.1),key)
+  }
   g.traffic.riding = true
   assert.match(read(6), /De carona.*Saltar.*Impulso/)
   assert.equal(read(), '')

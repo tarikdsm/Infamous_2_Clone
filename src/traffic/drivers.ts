@@ -55,6 +55,9 @@ export function fleet(city:CityLayout,world:Queries) {
       const d=track.length*(i+.31+rng()*.27)/count
       const sections=Array.from({length:kind===1 || kind===3 ? 5 : 4},(_,j)=>({
         id:-10000-5*cars.length-j,min:new Vector3(),max:new Vector3(),radius:0,climbable:false,
+        // Only the two cabin sides accept a deliberate handhold. Keep all
+        // sections out of automatic wall climbing, including the cabin.
+        kind:j===1 || j===2 ? 'vehicle' as const : undefined,
         local:{x:0,z:0,dx:1,dz:0,min:new Vector3(),max:new Vector3(),radius:0},
       }))
       const car: Vehicle = {

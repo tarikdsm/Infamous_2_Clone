@@ -27,6 +27,9 @@ para planar. Corra em direção a fachadas e postes para subir.
 Na fachada, aponte para o lado e toque Q para correr pela parede.
 Salte para a parede oposta na viela ou use o impulso para chegar a um fio.
 
+Para pegar carona, ande contra a lateral da cabine e segure o salto. Solte
+a direção no teto. Salte outra vez para sair com o embalo do veículo.
+
 Para usar a Tração, mire num cabo com o botão direito do mouse. Ao ver o
 losango azul, pressione Q. Custa 15 de carga e alcança até 32 metros.
 Segure C para soltar o fio ou interromper o voo.
@@ -58,7 +61,8 @@ Mantenha a corrida para o norte para alcançar o mezanino. Outros dois
 círculos na margem do salão dão acesso à cobertura pela claraboia.
 
 Em Personagem, troque a cor e a estampa da jaqueta de Íris e escolha entre
-capuz, tranças, lenço e visor. Use Q e E para alternar as abas.
+capuz, tranças, lenço e visor. Abra Rosto para escolher entre Máscara,
+Sem máscara e Respirador. Use Q e E para alternar as abas.
 R muda a animação, X pausa ou retoma, A e D giram e F aproxima.
 No controle, use Triângulo ou Y para trocar a animação, R3 ou RS para
 pausar, analógico direito para girar e Quadrado ou X para aproximar.

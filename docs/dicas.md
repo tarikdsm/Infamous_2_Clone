@@ -15,7 +15,7 @@ No telhado da Gráfica Estrela, siga a faixa até o fio. Basta avançar. Ao cheg
 | Golpear no chão ou mergulhar do alto | F | □ | X |
 | Abrir o mapa | M | Create | View |
 
-Para subir, avance contra a parede ou o poste. Para pegar carona, salte na direção de um carro próximo e pouse sobre o teto. Outro salto permite sair com o embalo do veículo.
+Para subir, avance contra a parede ou o poste. Para pegar carona na exploração livre, avance contra a lateral da cabine e segure o salto. Ao alcançar o teto, solte a direção para ficar em cima do veículo. Também dá para pousar direto sobre ele. Salte outra vez para sair com o embalo da curva.
 
 ## Treino livre
 

@@ -30,7 +30,7 @@ function commands(d: Device) {
     wallRun: 'Aponte para o lado e use ' + key(d,'dash') + ' para correr pela parede',
     wallKick: key(d,'jump') + ' Saltar da parede &nbsp; ' + key(d,'drop') + ' Soltar',
     glide: key(d,'jump') + ' Segure para planar',
-    ride: key(d,'jump') + ' Pule no teto para pegar carona',
+    ride: 'Para pegar carona, encoste na lateral e segure ' + key(d,'jump'),
     riding: 'De carona &nbsp; ' + key(d,'jump') + ' Saltar &nbsp; ' + key(d,'dash') + ' Impulso',
     ascent: key(d,'ascent') + ' Ascensão elétrica',
     water: key(d,'sprint') + ' Acelerar na água &nbsp; ' + key(d,'jump') + ' Saltar',

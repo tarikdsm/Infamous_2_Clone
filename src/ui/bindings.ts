@@ -46,7 +46,7 @@ export const topics = [
   },
   {
     name: 'Exploração',
-    tip: 'Em Ponto livre, mude de nível para viajar ao fio, à rua ou à água. Provas e arenas são opcionais.',
+    tip: 'No mapa, escolha um nível em Ponto livre. Para pegar carona, avance contra a lateral do veículo e segure o salto. Provas e arenas são opcionais.',
     rows: [
       ['map','Mapa e viagem rápida'],['spar','Chamar ou dispensar máquinas'],['trial','Ver provas ou sair da atual'],['cursor','Ponto livre no mapa'],['drain','Mudar nível no mapa'],
       ['pause','Pausar'],['help','Consultar controles'],['photo','Modo foto'],['hud','Mostrar ou ocultar interface'],['stats','Desempenho'],

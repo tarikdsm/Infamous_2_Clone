@@ -146,16 +146,20 @@ Em `src/hero/pattern.ts` a posição anterior à animação serve de molde. Um a
 
 Na carona, o movimento relativo determina a passada. A velocidade do apoio determina a pressão do vento e a transferência lateral do peso. A figura flexiona os joelhos e afasta os pés em repouso. A cinemática inversa mantém os pés plantados, inclusive nas curvas.
 
-## Cabeça, cabelo e acessórios
+Ao subir pela lateral de um veículo, a normal da porta acompanha a curva. A pressão das mãos usa o plano da cabine e continua através da junção das duas seções do teto. Em carros baixos, Íris flexiona mais o quadril e o tronco até apoiar o pé direito. Os testes em `tests/hero.boarding.test.ts` medem o contato a 30, 60, 120 e 165 Hz.
 
-Na tela **Personagem**, abra **Cabeça**. O provador aproxima a câmera do rosto e lembra a distância usada para a roupa ao voltar de aba. Use o mouse, A e D ou o analógico direito para girar. **F**, **□** ou **X** no controle Xbox alterna o zoom. Confirmar aplica a cor, a estampa disponível e o acessório de uma vez. Voltar descarta as mudanças. Todos os acessórios ficam disponíveis desde o início.
+## Cabeça, rosto e acessórios
 
-| Opção | Característica | Triângulos ativos do conjunto |
-| --- | --- | ---: |
-| Capuz | Modelo inicial, com gola alta e detalhes na cor do traje | 39.882 |
-| Tranças | Fecho de cobre e quatro articulações que respondem a curvas e velocidade | 40.382 |
-| Lenço | Coque trançado e nó na lateral da faixa | 40.264 |
-| Visor | Lentes azul-petróleo, hastes e rebites metálicos | 40.810 |
+Na tela **Personagem**, abra **Cabeça**. O provador aproxima a câmera do rosto e lembra a distância usada para a roupa ao voltar de aba. Use o mouse, A e D ou o analógico direito para girar. **F**, **□** ou **X** no controle Xbox alterna o zoom. Em **Rosto** dá para usar máscara, deixar o rosto descoberto ou vestir um respirador. Confirmar aplica a cor, a estampa disponível, o cabelo e o rosto de uma vez. Voltar descarta as mudanças. Todos os acessórios ficam disponíveis desde o início.
+
+| Opção | Característica |
+| --- | --- |
+| Capuz | Gola alta e detalhes na cor do traje |
+| Tranças | Fecho de cobre e cabelo que responde a curvas e velocidade |
+| Lenço | Coque trançado e nó na lateral da faixa |
+| Visor | Lentes azul-petróleo, hastes e rebites metálicos |
+
+Veja as [contagens por combinação de rosto e cabelo](iris.md).
 
 A malha mantém quatro materiais. A parte variável de cada conjunto de vértices e índices é atualizada pela seleção, sem desmontar o esqueleto nem mudar os apoios, a altura de colisão ou o alcance. Cada conjunto reserva espaço para a maior opção daquele material. Íris e o fantasma usam a mesma geometria e a mesma ordem de articulações, com animações independentes.
 

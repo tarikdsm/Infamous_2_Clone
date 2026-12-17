@@ -436,6 +436,8 @@ export class Game {
     }
     m.slamPressed=melee && !ground
     m.wallRunEnabled=b.training && !this.aiming && !b.locked && !this.down && !c.held('drop')
+    m.boardingEnabled=!a.running && b.training && !b.encounter && !this.down &&
+      (p.mode==='mantle' || !this.aiming && !b.locked && !melee)
     m.sprint=c.held('sprint')
     m.drop=c.held('drop') && !this.launchChord && !m.launchPressed
     if (this.aiming && ground) m.move.multiplyScalar(.7)
