@@ -110,7 +110,7 @@ body[data-screen=options] #menu,body[data-screen=guide] #menu {
 .tabs button.chosen,.tabs button:hover { color:var(--gold) }
 .tabs button.chosen::after { content:''; position:absolute; left:0; right:0; bottom:-.05em; height:.16em; background:var(--gold) }
 .option,.binding { display:flex; align-items:center; justify-content:space-between; width:100%; gap:.48em; min-height:2.49em; padding:0 .74em; border-bottom:1px solid #e3edf119; font-weight:600 }
-.option { height:2.97em }
+.option { height:2.8em }
 .option.current,.place.current,.route.current { background:linear-gradient(90deg,#ffb93d21,#ffb23b0f); box-shadow:inset .19em 0 var(--gold); color:var(--gold) }
 .adjust,.value { display:flex; align-items:center; justify-content:center; gap:.75em; height:100% }
 .adjust i { display:flex; align-items:center; justify-content:center; height:100%; font-size:.97em; color:#bdd1d5 }
@@ -122,11 +122,14 @@ body[data-screen=options] #menu,body[data-screen=guide] #menu {
 .toggle { display:inline-block; text-align:center }
 .pct { min-width:2.5em; text-align:right; font-variant-numeric:tabular-nums }
 .tip { line-height:1.42; font-size:1em; font-weight:500; color:#cbdbdf; margin:1.07em 0 0 .56em; max-width:38em }
-.reset { display:flex; align-items:center; gap:.45em; margin:1.62em 0 0 .56em; font-size:.9em; font-weight:600 }
+.reset { display:flex; align-items:center; gap:.45em; margin:1.18em 0 0 .56em; font-size:.9em; font-weight:600 }
 .binding { display:grid; grid-template-columns:1.4fr 1fr .68fr }
 .binding>*:not(:first-child) { justify-self:center }
 .binding.headers { font:600 .89em/1 var(--display); text-transform:uppercase; letter-spacing:.1em; color:#9cbac2; min-height:2.12em }
 .binding kbd { font-size:.82em }
+.manual .binding { min-height:2.28em }
+.manual .tip { font-size:.95em }
+.manual .tabs { margin-top:1.08em }
 body[data-screen=gear] #menu { background:linear-gradient(90deg,#061721f7 0%,#041821cd 24%,transparent 57%) }
 .wardrobe { width:23em; z-index:2 }
 .wardrobe h2 { font-size:5.8em }
@@ -209,9 +212,27 @@ body[data-screen=map] #menu { background:radial-gradient(ellipse at 77% 48%,#164
   .city-caption { margin-bottom:1.6em }
   .main-row { font-size:1.31em }
   .panel { font-size:.91em }
+  .manual .binding { min-height:2.14em }
+  .manual .tip,.settings .tip { margin-top:.72em; font-size:.96em }
+  .manual .tabs,.settings .tabs { margin:.5em 0 .4em }
+  .manual h2,.settings h2 { font-size:3.1em }
+  .settings .option { height:2.72em }
+  .settings .reset { margin-top:.8em }
+  body[data-screen=pause] .main-row { font-size:1.25em }
   .cartography { width:min(43vw,62vh) }
   .place-list { max-height:39vh }
   #legend { bottom:3vh }
+}
+@media(max-height:425px) and (min-aspect-ratio:1/1) {
+  .manual .eyebrow,.settings .eyebrow { display:none }
+  .manual,.settings { max-height:78vh }
+  body[data-screen=pause] h2 { margin-bottom:.3em }
+}
+@media(max-aspect-ratio:1/1) {
+  body[data-screen=play] #unlock { top:auto; bottom:13vh }
+  #actions { top:max(5.8vh,3.6em) }
+  #gpu { top:max(12vh,7em) }
+  #unlock { top:1vh }
 }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation:none!important; transition-duration:.001s!important }

@@ -31,6 +31,7 @@ A cada etapa o terminal mostra o resultado. As capturas numeradas ficam em `outp
 | Reta da Maré | O direcional permite iniciar a prova e voltar ao arco anterior. Pausar com o analógico inclinado conserva a seleção em Continuar e congela o relógio. É possível reiniciar e abandonar pela pausa. Na prova completa, um toque em L3 e o analógico para frente levam Íris pelos seis arcos até o ouro. |
 | Largo do Mercado | A pausa permite reiniciar a arena. O controle Xbox usa o analógico direito para procurar máquinas, RS para fixar o alvo, RT parcial para disparar e X para golpear. A escolha depende dos nomes, da trava e da barra de carga visíveis. Íris vence as duas ondas. |
 | Recordes | Após recarregar, os tempos da prova e da arena coincidem com os exibidos nas vitórias. O console permanece sem erros. |
+| Fantasma | A indicação aparece no mapa depois do primeiro recorde. Repetir a prova sem correr mostra o atraso no primeiro arco. Desligar a opção em Controles oculta a parcial e a indicação no mapa. Religar a opção recupera a mesma parcial e conserva o recorde. |
 
 Na execução local de 17 de dezembro de 2026, o DualSense simulado registrou **00:12,11** na Reta da Maré e o Xbox simulado registrou **00:06,97** no Largo do Mercado. São tempos do cronômetro do jogo. O teste aceita variações entre execuções e compara o recorde salvo com o resultado da própria partida.
 

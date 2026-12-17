@@ -7,10 +7,10 @@
 }
 /* Keep the menu in control of hidden. A nonzero alpha below one 8-bit
    step lets Chrome rasterize the HUD without showing it over the poster. */
-body[data-screen=home] #hud[hidden][aria-hidden=true] {
+body:is([data-screen=loading],[data-screen=home]) #hud[hidden][aria-hidden=true] {
   display:block!important; opacity:.001; z-index:4;
 }
-body[data-screen=home] #hud[hidden][aria-hidden=true] #reticle {
+body:is([data-screen=loading],[data-screen=home]) #hud[hidden][aria-hidden=true] #reticle {
   display:block!important;
 }
 .meters,#objectives,#prompt,#hint,#nav,#powers,#stats {
@@ -120,5 +120,5 @@ body[data-screen=home] #hud[hidden][aria-hidden=true] #reticle {
   .compass { width:8em; height:8em }
   .district { display:none }
   #hint { bottom:var(--edge); font-size:.94em; white-space:normal; max-width:41vw }
-  #prompt { top:5%; font-size:.9em }
+  #prompt { top:max(12.5%,8em); font-size:.9em }
 }

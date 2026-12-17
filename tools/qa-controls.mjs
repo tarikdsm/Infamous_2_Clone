@@ -124,6 +124,14 @@ async function run(page, url) {
   }
   const click = action => at('#content [data-action="' + action + '"]').click()
   const mapRow = name => at('.place').filter({ hasText: name })
+  const selectOption = async name => {
+    const count = await at('.option').count()
+    for (let i = 0; i < count; i++) {
+      if ((await text('.option.current')).startsWith(name)) return
+      await tap('down')
+    }
+    assert.fail('Opção não encontrada pelo direcional: ' + name)
+  }
 
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 })
   await ready()
@@ -182,12 +190,21 @@ async function run(page, url) {
   await key('f')
   await check('.current', /Automática/)
   await connect('ps')
-  await tap('next', 'up', 'right')
+  await tap('next')
+  await selectOption('Vibração')
+  await tap('right')
   await check('.current', /Vibração.*Não/)
   await tap('left')
   await check('.current', /Vibração.*Sim/)
   assert.ok(await page.evaluate(() => window.qaPad.effects.some(e => e.kind === 'dual-rumble' && e.duration > 0)))
-  await tap('down', 'down', 'right')
+  await selectOption('Fantasma nas provas')
+  await check('.current', /Fantasma nas provas.*Sim/)
+  await tap('left')
+  await check('.current', /Fantasma nas provas.*Não/)
+  await tap('right')
+  await check('.current', /Fantasma nas provas.*Sim/)
+  await selectOption('Sensibilidade do controle')
+  await tap('right')
   await check('.current', /Sensibilidade do controle.*110%/)
   await shot('05-opcoes')
   await tap('next', 'left')
@@ -294,6 +311,7 @@ async function run(page, url) {
   await check('#notice', /Exploração livre/)
   await tap('map', 'next')
   await check('.route.current', /Reta da Maré/)
+  assert.doesNotMatch(await text('.travel-info'), /Fantasma/)
   await shot('08-provas')
   await tap('accept')
   await check('#time', /00:00,00/)
@@ -342,9 +360,40 @@ async function run(page, url) {
   assert.ok((await text('.travel-info')).includes(arena))
   await key('e')
   assert.ok((await text('.route.current .record')).includes(race))
+  await check('.travel-info', /Fantasma/)
   await shot('13-recordes')
+  console.log('OK • recordes após recarregar')
+
+  // The previous run used sprint. Walk to the first gate to separate the two runners.
+  await key('Enter')
+  await screen('play')
+  await page.keyboard.down('w')
+  await at('#goal').filter({ hasText: /01 · 06/ }).waitFor()
+  await page.keyboard.up('w')
+  await check('#split', /\d+,\d{2} s atrás/)
+  const split = await text('#split')
+  await shot('14-fantasma')
+  for (const enabled of [false, true]) {
+    await key('p')
+    await click('options')
+    await key('e')
+    const ghost = at('.option').filter({ hasText: 'Fantasma nas provas' })
+    await ghost.click()
+    assert.match(await ghost.textContent(), enabled ? /Sim/ : /Não/)
+    await key('Escape', 'Escape')
+    await screen('play')
+    await visible('#mission')
+    if (enabled) assert.equal(await text('#split:not([hidden])'), split)
+    else await at('#split').waitFor({ state: 'hidden' })
+    await key('m', 'e')
+    await check('.route.current', /Reta da Maré/)
+    assert.equal((await text('.travel-info')).includes('Fantasma'), enabled)
+    assert.ok((await text('.route.current .record')).includes(race))
+    await key('m')
+    await screen('play')
+  }
   assert.deepEqual(errors, [])
-  console.log('OK • recordes após recarregar, sem erros no console')
+  console.log('OK • fantasma, parcial e exibição opcional, sem erros no console')
 }
 
 let server, browser, page

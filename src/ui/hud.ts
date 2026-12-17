@@ -85,7 +85,7 @@ export class Hud {
   /** Give the browser one paint for the radar, bars and crosshair before play. */
   prime() {
     if(this.warmup!=='cold' || this.game.visits || !this.root.hidden ||
-        !this.root.isConnected || document.body.dataset.screen!=='home') return
+        !this.root.isConnected || !['loading','home'].includes(document.body.dataset.screen ?? '')) return
     this.warmup='painting'
     this.root.setAttribute('aria-hidden','true')
     this.paint()

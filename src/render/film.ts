@@ -5,6 +5,7 @@ import {
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import type { Quality } from '../contracts.ts'
 import { sunDir } from './sky.ts'
+import { reflectionShader } from './reflections.ts'
 
 const screen = `
 varying vec2 tex;
@@ -35,6 +36,7 @@ varying vec2 tex;
 uniform sampler2D image, depthMap, nearBlur, midBlur, farBlur;
 uniform vec2 pixel;
 uniform vec2 distanceRange;
+uniform vec2 lens;
 uniform vec3 sunSpot;
 uniform float effects;
 uniform float damage;
@@ -49,6 +51,7 @@ float viewDistance(vec2 loc) {
 float rand(vec2 p) {
   return fract(52.982 * fract(dot(p, vec2(.06711056,.00583715))));
 }
+${reflectionShader}
 // Pairwise horizon estimate. Opposing taps cancel depth changes from a flat, sloping surface.
 float contact(vec2 p, float z) {
   if(z > 53. || effects < 1.5) return 1.;
@@ -85,13 +88,38 @@ vec3 edgeAA(vec2 p, vec3 center) {
   d *= pixel * (.57 / m);
   return center * .4 + .3 * (texture2D(image,p+d).rgb + texture2D(image,p-d).rgb);
 }
+// A small disk of confusion in a frozen photo. Weight samples by depth
+// so background lights do not leak over the silhouette in focus.
+vec3 photoFocus(vec2 p, float z, vec3 original) {
+  if (lens.y<=0.) return original;
+  float blur = smoothstep(.048,.67,abs(1.-lens.x/max(.12,z))) * lens.y;
+  if (blur<.015) return original;
+  vec3 sum=original;
+  float weight=1.;
+  vec2 dir=vec2(0.,1.);
+  for(int i=0;i<22;i++){
+    float r = sqrt((float(i)+.4)/22.);
+    vec2 coord=p + dir * vec2(1./aspect,1.) * (.013*r*blur);
+    float depth=viewDistance(coord);
+    vec3 sampleLight=textureLod(image,coord,0.).rgb;
+    float nearObject=1.-smoothstep(.06,.25,abs(1.-depth/z));
+    float w=nearObject*(1.+min(1.5,lum(sampleLight)));
+    weight+=w;
+    sum+=sampleLight*w;
+    dir=mat2(-.737369,.67549,-.67549,-.737369)*dir;
+  }
+  return sum/weight;
+}
 void main() {
   vec2 p = tex;
   vec2 uv = p-.5;
-  vec3 c = texture2D(image,p).rgb;
+  vec4 source = texture2D(image,p);
+  vec3 c = source.rgb;
   float dist = viewDistance(p);
   if(effects < 2.5) c = edgeAA(p,c);
+  c = roadReflection(c,p,dist,1.-source.a);
   c *= contact(p,dist);
+  c = photoFocus(p,dist,c);
   vec3 halo = blur4(nearBlur,p,pixel*2.7)*.17 + blur4(midBlur,p,pixel*6.1)*.12 + blur4(farBlur,p,pixel*13.)*.12;
   c += halo;
   if (sunSpot.z > 0.) {
@@ -121,7 +149,7 @@ void main() {
 }
 `
 
-export type FilmState = { damage: number; speed: number; time: number; glare: number }
+export type FilmState = { damage: number; speed: number; time: number; glare: number; storm?: number; night?: number }
 function target(depth: boolean) {
   const dst = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: depth, minFilter: LinearFilter, magFilter: LinearFilter })
   if (depth) dst.depthTexture = new DepthTexture(1, 1, UnsignedIntType)
@@ -142,6 +170,8 @@ export class Film {
       farBlur: { value: this.pyramid[2].texture }, pixel: { value: new Vector2() }, effects: { value: 2 },
       distanceRange: { value: new Vector2() }, sunSpot: { value: new Vector3() }, damage: { value: 0 },
       speed: { value: 0 }, aspect: { value: 1 }, time: { value: 0 },
+      rainNight: { value: new Vector2() }, tanHalfFov: { value: new Vector2() }, viewToWorld: { value: null },
+      lens: { value: new Vector2() },
     },
     vertexShader: screen, fragmentShader: compose, depthTest: false, depthWrite: false,
   })
@@ -150,6 +180,11 @@ export class Film {
   private sun = new Vector3()
   private front = new Vector3()
   constructor(private renderer: WebGLRenderer) {}
+
+  get supportsFocus() { return !this.direct }
+  setFocus(distance: number, strength: number) {
+    this.output.uniforms.lens.value.set(distance,strength)
+  }
 
   /** Start shader work for the same color output used by draw. The GL target
    * is only borrowed while issuing the compile, never while awaiting the GPU. */
@@ -210,6 +245,10 @@ export class Film {
     u.damage.value = state.damage
     u.speed.value = state.speed
     u.time.value = state.time
+    u.rainNight.value.set(state.storm ?? 0, state.night ?? 0)
+    const projection = camera.projectionMatrix.elements
+    u.tanHalfFov.value.set(1/projection[0],1/projection[5])
+    u.viewToWorld.value = camera.matrixWorld
     this.quad.material = this.output
     gl.setRenderTarget(null)
     this.quad.render(gl)

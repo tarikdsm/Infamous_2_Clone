@@ -4,9 +4,9 @@ import { Vector3 } from 'three'
 import { Controls, padType, stick, worldMove } from '../src/input.ts'
 import { readSave, writeSave } from '../src/save.ts'
 
-function pad(id = 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)') {
+function pad(id = 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', index = 1) {
   return {
-    id, index: 1, connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
+    id, index, connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
     buttons: Array.from({ length: 18 }, () => ({ value: 0, touched: false, pressed: false })),
   } as unknown as Gamepad
 }
@@ -64,6 +64,88 @@ test('wireless is not a brand and only Sony layouts receive PlayStation glyphs',
   assert.equal(padType(pad('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)')), 'ps')
   assert.equal(padType(pad('Wireless Controller (Vendor: 054C Product: 09cc)')), 'ps')
   assert.equal(padType(pad('Wireless Controller')), 'ps')
+})
+
+test('alternar entre dois controles conectados mantém a partida e solta os comandos antigos', () => {
+  const c = new Controls(), ps = pad(), xbox = pad('Xbox Wireless Controller', 0)
+  const pads = [xbox, ps]
+  let pauses = 0
+  c.onDeviceLost = () => { pauses++ }
+  c.setPlaying(true)
+  Object.assign(ps.buttons[6], { value: .42 })
+  Object.assign(ps.buttons[10], { pressed: true })
+  ;(ps.axes as number[])[2] = .9
+  c.poll(pads)
+  assert.equal(c.device, 'ps')
+  assert.ok(c.held('aim') && c.held('sprint'))
+  // A lower slot number must not steal the controls during simultaneous input.
+  Object.assign(xbox.buttons[0], { pressed: true })
+  c.poll(pads)
+  assert.equal(c.activePad, ps)
+  Object.assign(ps.buttons[6], { value: 0 })
+  Object.assign(ps.buttons[10], { pressed: false })
+  ;(ps.axes as number[])[2] = 0
+  ;(xbox.axes as number[])[1] = -1
+  c.poll(pads)
+  assert.equal(c.device, 'pad')
+  assert.equal(c.moveZ, -1)
+  assert.equal(c.consumeTargetSwitch(), 0)
+  assert.ok(!c.held('aim') && !c.held('sprint') && !c.press('sprint'))
+  assert.ok(c.press('jump'))
+  c.poll(pads)
+  assert.ok(!c.press('jump'))
+  ;(xbox.axes as number[])[1] = 0
+  Object.assign(xbox.buttons[0], { pressed: false })
+  Object.assign(ps.buttons[7], { value: .4 })
+  c.poll(pads)
+  assert.equal(c.device, 'ps')
+  assert.equal(c.moveZ, 0)
+  assert.ok(!c.held('jump') && c.press('shoot'))
+  c.poll([null, ps])
+  assert.equal(pauses, 0)
+})
+
+test('desconectar o controle ativo pausa uma vez, sem confirmar com outro controle já pressionado', () => {
+  const c = new Controls(), ps = pad(), xbox = pad('Xbox Wireless Controller', 0)
+  let pauses = 0
+  c.setPlaying(true)
+  c.onDeviceLost = () => { pauses++; c.setPlaying(false) }
+  Object.assign(xbox.buttons[7], { value: .46 })
+  c.poll([xbox, ps])
+  Object.assign(ps.buttons[0], { pressed: true })
+  ;(ps.axes as number[])[1] = -1
+  c.poll([xbox, ps])
+  assert.equal(c.activePad, xbox)
+  Object.assign(xbox, { connected: false })
+  c.poll([xbox, ps])
+  c.poll([null, ps])
+  assert.equal(pauses, 1)
+  assert.equal(c.menuY, 0)
+  assert.ok(!c.held('shoot') && !c.press('shoot') && !c.press('jump'))
+  Object.assign(ps.buttons[0], { pressed: false })
+  ;(ps.axes as number[])[1] = 0
+  c.poll([null, ps])
+  Object.assign(ps.buttons[0], { pressed: true })
+  c.poll([null, ps])
+  assert.equal(c.device, 'ps')
+  assert.ok(c.press('jump'))
+  assert.equal(pauses, 1)
+})
+
+test('desligar o controle durante uso do teclado mantém o movimento e a tecla do modo foto', () => {
+  const c = new Controls(), ps = pad()
+  c.onDeviceLost = () => assert.fail('O jogador está usando o teclado')
+  c.setPlaying(true)
+  Object.assign(ps.buttons[6], { value: .42 })
+  c.poll([null, ps])
+  c.endTick()
+  c.key('KeyW', true)
+  c.key('F2', true)
+  c.poll([])
+  assert.equal(c.device, 'keys')
+  assert.equal(c.moveZ, -1)
+  assert.ok(c.press('photo'))
+  assert.ok(!c.held('aim'))
 })
 
 test('sprint via L3 toggles and an idle controller does not steal mouse input', () => {

@@ -48,6 +48,7 @@ const paths = {
   pin: '<path d="M12 22c-3-4-8-9-8-13a8 8 0 0 1 16 0c0 4-5 9-8 13Z"/><circle cx="12" cy="9" r="2.7"/>',
   refresh: '<path d="M4 10a8 8 0 1 1 1 7m-4-7h6V4"/>',
   eye: '<path d="M1 12Q12-4 23 12 12 28 1 12Z"/><circle cx="12" cy="12" r="4"/>',
+  camera: '<path d="M2 7H7L9 4H15L17 7H22V20H2Z"/><circle cx="12" cy="13" r="4.4"/><path d="M19 10h.2"/>',
   sun: '<circle cx="12" cy="12" r="5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/>',
   check: '<path d="M3 12l6 6L21 5" stroke-width="3"/>',
   zoom: '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/>',

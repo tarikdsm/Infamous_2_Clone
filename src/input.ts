@@ -5,7 +5,7 @@ export type Action =
   | 'jump' | 'dash' | 'melee' | 'drain' | 'drop' | 'pulse' | 'aim' | 'shoot'
   | 'sprint' | 'lock' | 'map' | 'pause' | 'trial' | 'shoulder' | 'help' | 'hud'
   | 'forward' | 'backward' | 'left' | 'right' | 'up' | 'down' | 'west' | 'east'
-  | 'accept' | 'back' | 'stats' | 'reset'
+  | 'accept' | 'back' | 'stats' | 'reset' | 'photo'
 
 const keys: Record<string, Action> = {
   KeyW: 'forward', KeyS: 'backward', KeyA: 'left', KeyD: 'right',
@@ -14,7 +14,7 @@ const keys: Record<string, Action> = {
   KeyF: 'melee', KeyQ: 'dash', KeyE: 'pulse', KeyR: 'drain', KeyX: 'lock',
   Mouse0: 'shoot', Mouse2: 'aim', Mouse1: 'melee',
   KeyM: 'map', Tab: 'map', KeyT: 'trial', KeyG: 'shoulder', KeyC: 'drop',
-  KeyH: 'hud', KeyK: 'help', F3: 'stats', Escape: 'pause', KeyP: 'pause',
+  KeyH: 'hud', KeyK: 'help', F2:'photo', F3: 'stats', Escape: 'pause', KeyP: 'pause',
   Enter: 'accept', NumpadEnter: 'accept', Backspace: 'back', KeyV: 'reset',
 }
 const buttons: readonly Action[] = [
@@ -24,6 +24,10 @@ const buttons: readonly Action[] = [
 
 export function padType(pad: Pick<Gamepad, 'id'>): Device {
   return /dualsense|dualshock|^wireless controller$|playstation|\b054c\b/i.test(pad.id) ? 'ps' : 'pad'
+}
+
+function buttonDown(button: GamepadButton, i: number) {
+  return button.pressed || button.value > (i === 6 || i === 7 ? .24 : .5)
 }
 
 /** Return camera-relative keyboard/pad movement with the original analog magnitude. */
@@ -55,6 +59,7 @@ export class Controls {
   private heldKeys = new Set<Action>()
   private edges = new Set<Action>()
   private padBits = 0
+  private awaitNeutralPad = false
   private padX = 0
   private padZ = 0
   private running = false
@@ -133,20 +138,24 @@ export class Controls {
       try { pads = navigator.getGamepads?.() ?? [] }
       catch { pads = [] }
     }
+    const previous = this.activePad
     let pad: Gamepad | undefined
-    let active = false
+    let active = false, previousConnected = false
     for (const candidate of pads) {
       if (!candidate?.connected || candidate.axes.length < 2 || candidate.buttons.length < 4) continue
-      const touched = candidate.buttons.some(b => b.pressed || b.value > .28)
+      const current = previous?.index === candidate.index && previous.id === candidate.id
+      if (current) previousConnected = true
+      const touched = candidate.buttons.some(buttonDown)
         || Math.hypot(candidate.axes[0], candidate.axes[1]) > .18
         || Math.hypot(candidate.axes[2] || 0, candidate.axes[3] || 0) > .18
-      if (touched || !pad || this.activePad?.index === candidate.index) {
+      // Prefer the active controller when both are being used, regardless of slot order.
+      if (!pad || (touched && !active) || (current && touched === active)) {
         pad = candidate
         active = touched
-        if (active) break
+        if (current && active) break
       }
     }
-    if (this.activePad && this.activePad.index !== pad?.index) {
+    if (previous && (!previousConnected || previous.index !== pad?.index)) {
       this.running = false
       this.stickReady = true
       this.padBits = 0
@@ -154,15 +163,19 @@ export class Controls {
       if (this.device !== 'keys') {
         this.device = 'keys'
         this.clear()
-        this.onDeviceLost()
+        if (!previousConnected) {
+          // Do not let a button already held on another pad dismiss the pause menu.
+          this.awaitNeutralPad = true
+          this.onDeviceLost()
+        }
       }
     }
     this.activePad = pad ?? null
-    if (!pad) return
+    if (!active) this.awaitNeutralPad = false
+    if (!pad || this.awaitNeutralPad) return
     let mask = 0
     for (let i = 0; i < Math.min(buttons.length, pad.buttons.length); i++) {
-      const b = pad.buttons[i]
-      if (b.pressed || b.value > (i === 6 || i === 7 ? .24 : .5)) mask |= 1 << i
+      if (buttonDown(pad.buttons[i], i)) mask |= 1 << i
     }
     const pressed = mask & ~this.padBits
     if (pressed || active) this.device = padType(pad)

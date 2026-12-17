@@ -20,16 +20,17 @@ export async function init(canvas: HTMLCanvasElement) {
   const gfx=new Graphics(canvas,save.settings)
   await new Promise(requestAnimationFrame)
   const game=new Game(gfx,save,input,audio)
-  await game.prepare(status)
   const menu=new Menus(game)
-  // Queue optional work once the first interactive menu has reached the display.
-  requestAnimationFrame(()=>{
-    requestAnimationFrame(()=>{
-      menu.hud.prime()
-      void menu.warmStudio()
-      if (menu.screen==='home' && !document.hidden) audio.prime()
-    })
-  })
+  // The studio shares the city's lighting. Compile both while the poster is visible.
+  await Promise.all([
+    game.prepare(status),
+    gfx.atmosphere.ready.then(()=>{
+      if(!document.hidden) audio.prime()
+      requestAnimationFrame(()=>menu.hud.prime())
+      return menu.warmStudio()
+    }),
+  ])
+  menu.open()
   const events=new AbortController()
   const signal=events.signal
   const sound=document.querySelector<HTMLButtonElement>('#unlock')!

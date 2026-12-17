@@ -11,6 +11,8 @@ const names = {
   back: ['Esc','○','B'], accept: ['Enter','✕','A'], list: ['↑ ↓','L','L'],
   adjust: ['← →','← →','← →'], rotate: ['A D','R','R'], zoom: ['Q','□','X'],
   select: ['F','□','X'], hud:['H','PS','Guia'], stats:['F3','—','—'],
+  photo:['F2','Pausa','Pausa'], focusZoom:['Roda','L2 R2','LT RT'],
+  framing:['Arrastar','R','R'], tools:['↑ ↓ ← →','Direcional','Direcional'],
 }
 type Command = keyof typeof names
 export function key(d: Device, which: Command) {
@@ -44,7 +46,7 @@ export const topics = [
     tip: 'Use o mapa para viajar, marcar um destino ou disputar uma prova. Seus tempos, as células e as arenas concluídas ficam salvos neste navegador.',
     rows: [
       ['map','Mapa e viagem rápida'],['trial','Iniciar ou encerrar prova'],['reset','Voltar ao arco anterior'],
-      ['pause','Pausar'],['help','Consultar controles'],['hud','Mostrar ou ocultar interface'],['stats','Desempenho'],
+      ['pause','Pausar'],['help','Consultar controles'],['photo','Modo foto'],['hud','Mostrar ou ocultar interface'],['stats','Desempenho'],
     ],
   },
 ] as const

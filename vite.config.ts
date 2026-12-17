@@ -18,6 +18,14 @@ export default defineConfig({
       },
     },
   },
-  server: { host: '127.0.0.1' },
+  server: {
+    host: '127.0.0.1',
+    // Keep captures, local experiments and temporary packages out of the watcher.
+    watch: { ignored: ['**/output/**','**/.local/**','**/.tmp/**'] },
+    fs: { deny: [
+      '.env','.env.*','*.{crt,pem,key,p12,pfx,cer,der}','.npmrc','.yarnrc.yml','**/.git/**',
+      '**/.local/*','**/.tmp/*','**/output/**','**/*.log',
+    ] },
+  },
   preview: { host: '127.0.0.1' },
 })

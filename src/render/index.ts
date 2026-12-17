@@ -132,6 +132,8 @@ export class Graphics {
       this.shadowEye.copy(camera.position)
     }
     this.atmosphere.update(camera.position, center)
+    this.state.storm = this.atmosphere.storm
+    this.state.night = this.atmosphere.night
     this.state.glare = MathUtils.damp(this.state.glare, world.raycast(camera.position, sunDir, 190) ? 0 : 1-this.atmosphere.storm-this.atmosphere.night, 7, dt)
     this.film.draw(this.scene, camera, this.state)
   }

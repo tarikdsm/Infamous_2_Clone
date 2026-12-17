@@ -4,6 +4,7 @@ import type { Device } from '../input.ts'
 import { timeString } from '../activities.ts'
 import { Hud } from './hud.ts'
 import { Studio, suits } from './studio.ts'
+import { Photography } from './photo.ts'
 import { icon } from './art.ts'
 import { commandTable } from './bindings.ts'
 import { modify, options, valueWidget, qualityNames } from './options.ts'
@@ -16,6 +17,7 @@ export class Menus {
   screen: Screen='home'
   readonly hud: Hud
   private studio?: Studio
+  private photo?: Photography
   private index=0
   private page=0
   private backTo: Screen='home'
@@ -58,6 +60,8 @@ export class Menus {
       if(this.screen==='gear' && this.studio) this.studio.zoom=e.deltaY<0
     },{signal})
     this.c.onBlur=this.c.onUnlock=this.c.onDeviceLost=()=>this.autoPause()
+  }
+  open() {
     this.show('home')
   }
   async warmStudio() {
@@ -66,10 +70,14 @@ export class Menus {
     await this.studio.prepare()
   }
   private autoPause() {
-    if(this.screen==='play') this.show('pause')
+    if(this.screen==='play') {
+      this.show('pause')
+      this.waitForNeutral=true
+    }
   }
   refreshBackdrop() {
     if(this.screen==='gear') this.studio?.frame(0)
+    else if(this.screen==='photo') this.photo?.draw()
     else if(this.screen!=='play' && !this.poster.hidden) return
     else this.game.draw(0)
   }
@@ -92,6 +100,10 @@ export class Menus {
   }
   private show(next: Screen, selection=0, page=0) {
     const prev=this.screen
+    if(prev==='photo') {
+      this.photo?.dispose()
+      this.photo=undefined
+    }
     if(next!=='play' && next!=='home' && next!=='pause' && next!==prev) {
       this.backTo=prev
       this.backIndex=this.index
@@ -125,7 +137,7 @@ export class Menus {
       selection=suits.findIndex(s=>s.id===g.save.settings.palette)
       this.studio.wear(g.save.settings.palette)
       this.studio.frame(0)
-    } else if(prev==='gear' || (next==='pause' && prev==='options')) {
+    } else if(prev==='gear' || prev==='photo' || (next==='pause' && prev==='options')) {
       this.refreshBackdrop()
     }
     this.chrome()
@@ -136,6 +148,7 @@ export class Menus {
       case 'guide': this.content.innerHTML=guide(page,this.device); selection=page; break
       case 'options': this.content.innerHTML=settings(g,page); break
       case 'gear': this.content.innerHTML=gear(); break
+      case 'photo': this.photo=new Photography(g,this.content); break
     }
     this.content.scrollTop=0
     this.rows=Array.from(this.content.querySelectorAll<HTMLButtonElement>('[data-row]'))
@@ -250,8 +263,11 @@ export class Menus {
     const g=this.game, s=g.save.settings
     g.audio.ui(true)
     switch(action) {
-      case 'home':case 'play':case 'map':case 'gear':case 'guide':case 'options':
+      case 'home':case 'play':case 'map':case 'gear':case 'guide':case 'options':case 'photo':
         this.show(action); return
+      case 'savePhoto': this.photo?.save(); return
+      case 'cleanPhoto': this.photo?.toggle(); return
+      case 'restorePhoto': this.photo?.reset(); return
       case 'back': this.back();return
       case 'retry': g.retry();this.show('play');return
       case 'cancel': g.stopChallenge();this.show('play');return
@@ -299,6 +315,7 @@ export class Menus {
     const c=this.c,g=this.game
     if(this.screen==='play') {
       if(c.press('pause')) this.show('pause')
+      else if(c.press('photo')) this.show('photo')
       else if(c.press('map')) this.show('map')
       else if(c.press('help')) this.show('guide')
       return
@@ -306,6 +323,16 @@ export class Menus {
     if(this.device!==c.device) {
       this.chrome()
       if(this.screen==='guide') get('#command-table').innerHTML=commandTable(this.page,this.device)
+    }
+    if(this.screen==='guide' && this.device!=='keys' && c.padLookY) {
+      get('.manual',this.content).scrollTop+=dt*c.padLookY*440
+    }
+    if(this.screen==='photo') {
+      if(c.press('back')||c.press('pause')||c.press('photo')||(c.device!=='keys'&&c.press('dash'))) this.back()
+      else this.photo?.frame(dt)
+      c.endTick()
+      if(!g.active) g.audio.update(dt,g.currentTrack,g.player,g.camera.right)
+      return
     }
     const hasTabs=this.screen==='map'||this.screen==='options'||this.screen==='guide'
     const back=c.press('back') || c.press('pause') || (c.device!=='keys' && c.press('dash'))
@@ -318,6 +345,7 @@ export class Menus {
       else this.activate(this.rows[this.index]?.dataset.action)
     }
     else if(c.press('map') && this.screen==='pause') this.show('map')
+    else if(c.press('photo') && this.screen==='pause') this.show('photo')
     else if(c.device==='keys' && c.press('help') && (this.screen==='pause'||this.screen==='home')) this.show('guide')
     else if(this.screen==='map' && !this.page && c.press('melee')) this.activate('pin')
     else if(this.screen==='options' && c.press('melee')) this.activate('restore')
@@ -353,6 +381,7 @@ export class Menus {
   }
   dispose() {
     this.listeners.abort()
+    this.photo?.dispose()
     this.studio?.dispose()
   }
 }
