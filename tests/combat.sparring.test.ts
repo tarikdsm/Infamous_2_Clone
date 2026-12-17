@@ -247,8 +247,15 @@ test('treino | Ascensão, absorção e troca de alvo continuam disponíveis junt
   tick({ lock: true, shoot: true })
   assert.ok(battle.locked)
   const initial = battle.locked
-  tick({ switchTarget: -1 })
-  assert.ok(battle.locked && battle.locked !== initial)
+  const other = battle.sparring!.units.find(u => u!==initial)!
+  // Facing north, compare screen bearings instead of relying on the
+  // positions assigned to the two machines by the placement search.
+  const angle=(p:typeof body.pos)=>Math.atan2(p.x-body.pos.x,body.pos.z-p.z)
+  const side=angle(other.pos)<angle(initial.pos) ? -1 : 1
+  tick({ switchTarget: side })
+  assert.equal(battle.locked,other)
+  tick({ switchTarget: side===1 ? -1 : 1 })
+  assert.equal(battle.locked,initial)
   for (let i = 0; i < 30; i++) tick({ drain: true })
   assert.equal(battle.action, 'drain')
   assert.ok(battle.requestLaunch(body))

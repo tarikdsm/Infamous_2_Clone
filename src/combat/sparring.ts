@@ -64,11 +64,19 @@ export class Sparring {
 
   private findSite(slot: Slot, kind: MachineKind, chest: Vector3, yaw: number, elevation: number) {
     const feet = this.arena.mark.pos, spec = specs[kind]
-    // Probe the front and flanks, then the exact axes of narrow lanes and ship aisles.
-    for (const r of radii) {
+    // On a narrow roof the first unit often has to appear to one side.
+    // Put the second on the opposite side of the reticle when space allows.
+    const first=this.slots[0].unit?.pos
+    const right=first && (first.x-feet.x)*Math.cos(yaw)+(first.z-feet.z)*Math.sin(yaw)>.25
+    const bearing=yaw+(right ? -1 : 1)*slot.index*.64
+    // A nearer target in front is easier to see than one behind the
+    // camera at the ideal radius. Include the axes of narrow ship aisles.
+    for (let pass=0;pass<2;pass++) for (const r of radii) {
       for (let i = 0; i < 20; i++) {
         const angle = i >= 16 ? (i - 16) * Math.PI / 2 :
-          yaw + slot.index * .64 + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * Math.PI / 8
+          bearing + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * Math.PI / 8
+        const facing=Math.cos(angle-yaw)
+        if ((facing>=.62) !== (pass===0)) continue
         pos.set(feet.x + Math.sin(angle) * r, feet.y + elevation, feet.z - Math.cos(angle) * r)
         if (!this.world.canStand(pos, spec.radius + .07, spec.height)) continue
         if (this.arena.units.some(u => u !== slot.unit && u.pos.distanceToSquared(pos) < 3 ** 2)) continue
