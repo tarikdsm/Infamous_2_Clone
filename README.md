@@ -14,6 +14,7 @@ Este primeiro distrito é uma área livre para testar a movimentação, a câmer
 - Corra em direção a um prédio ou poste para subir. Mantenha o salto pressionado durante a descida para planar. Para descer sem se prender a novos apoios, segure **C** ou **L1**.
 - Na rua, ande contra a lateral da cabine e segure o salto para subir em um veículo. Solte a direção para viajar no teto e salte de novo para sair com o embalo da curva. Também dá para pousar direto no teto ou saltar do capô de um carro estacionado.
 - Segure **Z** para caminhar devagar. No controle, segure **L2** e depois **L1** no PlayStation ou **LT** e depois **LB** no Xbox. No jogo livre, caminhe assim até uma borda aberta para virar e descer. Solte a direção durante o giro. Solte o comando de descida para ficar na parede. Também funciona ao descer postes.
+- Para experimentar o [rolamento de ombro](docs/rolamento.md), saia correndo de uma cobertura alta na direção de uma rua ou praça livre. Mantenha a corrida e a direção até tocar o chão. Em uma queda curta, ao planar ou quando falta espaço, Íris dobra os joelhos. O rolamento também aparece em câmera lenta na prévia de **Personagem**.
 - Para correr pela parede, agarre uma fachada larga, aponte para o lado e toque **Q**, **○** ou **B** no Xbox. Use o salto para se lançar em direção à parede oposta ou a um cabo. Soltar a direção interrompe a corrida sem soltar a parede.
 - No jogo livre, mire em um cabo a até 32 metros. Quando aparecer o losango azul, use **Q** com o botão direito pressionado para saltar até o ponto indicado. A Tração custa 15 de carga. Use **C** para interromper o voo se precisar descer.
 - No fio, no poste ou ao lado de uma das 32 caixas elétricas, segure **R** e toque **Espaço**. A Ascensão elétrica gasta 25 de carga. Continue segurando o salto para planar depois da subida.
@@ -100,6 +101,7 @@ node tools/qa-ferry.mjs
 node tools/qa-style.mjs
 node tools/qa-preview.mjs
 node tools/qa-descent.mjs
+node tools/qa-roll.mjs
 node tools/qa-link.mjs
 node tools/qa-current.mjs
 node tools/qa-controls.mjs

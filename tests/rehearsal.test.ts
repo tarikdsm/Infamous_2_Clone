@@ -6,10 +6,10 @@ import { GRAVITY,JUMP } from '../src/motion/controller.ts'
 import { buildRig } from '../src/hero/rig.ts'
 import { animate } from '../src/hero/motion.ts'
 
-test('O provador reproduz oito movimentos, segura qualquer quadro e some com a prévia anterior ao sair',()=>{
+test('O provador reproduz nove movimentos, segura qualquer quadro e some com a prévia anterior ao sair',()=>{
   const scene=new Rehearsal()
   const labels=[]
-  for(let i=0;i<8;i++){
+  for(let i=0;i<9;i++){
     labels.push(scene.name)
     assert.equal(scene.frozen,false)
     assert.equal(scene.advance(.1),true)
@@ -23,7 +23,7 @@ test('O provador reproduz oito movimentos, segura qualquer quadro e some com a p
     scene.change()
     assert.equal(scene.name,expected)
   }
-  assert.deepEqual(labels,['Em pé','Caminhada','Corrida','Salto','Combate','Planar','Luva','Fio'])
+  assert.deepEqual(labels,['Em pé','Caminhada','Corrida','Salto','Combate','Planar','Luva','Fio','Rolamento'])
   assert.equal(scene.name,'Em pé')
   scene.change();scene.change()
   scene.advance(.1)
@@ -116,4 +116,28 @@ test('a prévia Fio percorre os apoios, o impulso e a parada sem herdar a direç
   assert.equal(scene.pose.mode,'ground')
   assert.equal(scene.height,0)
   assert.equal(scene.pose.support,undefined)
+})
+
+test('o rolamento em câmera lenta fica parado na pose escolhida e solta a aba seguinte',()=>{
+  const scene=new Rehearsal()
+  for(let i=0;i<8;i++)scene.change()
+  assert.equal(scene.name,'Rolamento')
+  assert.equal(scene.rate,.43)
+  const steps:number[]=[]
+  for(let i=0;i<167;i++){
+    assert.ok(scene.advance(1/120))
+    assert.ok(!scene.pose.support&&scene.height===0)
+    if(scene.pose.roll!==undefined)steps.push(scene.pose.roll)
+  }
+  const phase=steps.at(-1)!
+  assert.ok(phase>.4&&phase<.52)
+  assert.ok(steps.every((t,i)=>t>=0 && (i===0 || t>steps[i-1])))
+  scene.frozen=true
+  assert.equal(scene.advance(.083),false)
+  assert.equal(scene.pose.roll,phase)
+  scene.change()
+  scene.advance(1/60)
+  assert.equal(scene.pose.roll,undefined)
+  assert.equal(scene.name,'Em pé')
+  assert.equal(scene.rate,1)
 })

@@ -119,12 +119,14 @@ export class Studio {
     if(motion.advance(dt)) {
       this.rail.visible=motion.pose.mode==='wire'
       this.hero.root.position.y=motion.height
-      this.hero.update(dt,motion.pose)
+      this.hero.update(dt*motion.rate,motion.pose)
       this.state.time+=dt
     }
     this.hero.sockets.head.getWorldPosition(this.subject)
     this.subject.y-=motion.height+1.58
+    const dip=this.subject.y
     this.subject.multiplyScalar(this.face)
+    if(motion.pose.roll!==undefined) this.subject.y+=.82*dip*(this.close-this.face)
     this.center.lerp(this.subject,1-Math.exp(-dt*15))
     this.lift=MathUtils.damp(this.lift,motion.height,48,dt)
     const {innerWidth:w,innerHeight:h}=window

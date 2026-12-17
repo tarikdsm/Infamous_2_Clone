@@ -27,6 +27,11 @@ para planar. Corra em direção a fachadas e postes para subir.
 Na fachada, aponte para o lado e toque Q para correr pela parede.
 Salte para a parede oposta na viela ou use o impulso para chegar a um fio.
 
+Segure Z para andar devagar. Caminhe até uma beirada livre para virar e
+descer. Solte a direção no giro e solte Z para ficar na parede. Também dá
+para descer de um poste. C solta o apoio. Para rolar ao pousar, mantenha
+a corrida e a direção durante uma queda alta em direção a uma rua livre.
+
 Para pegar carona, ande contra a lateral da cabine e segure o salto. Solte
 a direção no teto. Salte outra vez para sair com o embalo do veículo.
 
@@ -64,6 +69,7 @@ Em Personagem, troque a cor e a estampa da jaqueta de Íris e escolha entre
 capuz, tranças, lenço e visor. Abra Rosto para escolher entre Máscara,
 Sem máscara e Respirador. Use Q e E para alternar as abas.
 R muda a animação, X pausa ou retoma, A e D giram e F aproxima.
+A última das nove prévias mostra o rolamento em câmera lenta.
 No controle, use Triângulo ou Y para trocar a animação, R3 ou RS para
 pausar, analógico direito para girar e Quadrado ou X para aproximar.
 
@@ -82,6 +88,8 @@ esquerdo para andar e o direito para a câmera. L3 alterna a corrida. Na
 fachada, aponte para o lado e toque círculo ou B para correr nela. Use
 triângulo e L1 ou Y e LB para a Ascensão. Use L2 e círculo ou LT e B para a
 Tração até o cabo. R3 ou RS ativa o cursor no mapa. Triângulo ou Y muda o nível.
+Para o passo lento e a descida, segure L2 e depois L1 ou LT e depois LB.
+Solte os dois para parar na fachada. L1 ou LB sozinho solta o apoio.
 Chame máquinas pelo menu de pausa. Em Opções > Controles é possível
 calibrar analógicos e testar a vibração. Pressione U se o navegador pedir
 um toque no teclado para liberar o som.

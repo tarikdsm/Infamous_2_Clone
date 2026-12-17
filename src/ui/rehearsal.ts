@@ -2,9 +2,10 @@ import { Vector3 } from 'three'
 import { durations } from '../combat/timing.ts'
 import { DASH_SPEED, DASH_TIME, GRAVITY, JUMP } from '../motion/controller.ts'
 import { wireHeight } from './conductor.ts'
+import { rollDuration } from '../motion/landing.ts'
 import type { HeroPose, HeroTerrain } from '../contracts.ts'
 
-const scenes=['Em pé','Caminhada','Corrida','Salto','Combate','Planar','Luva','Fio'] as const
+const scenes=['Em pé','Caminhada','Corrida','Salto','Combate','Planar','Luva','Fio','Rolamento'] as const
 const tangent=new Vector3(0,0,-1)
 const floor={max:new Vector3(),kind:'ground' as const,id:0}
 const landing:HeroTerrain={supportAt:()=>floor,step(){}}
@@ -20,6 +21,7 @@ export class Rehearsal {
   height=0
   frozen=false
   get name(){return scenes[this.index]}
+  get rate(){return this.name==='Rolamento'?.43:1}
   get next(){return scenes[(this.index+1)%scenes.length]}
   reset() {
     this.index=this.age=this.height=0
@@ -34,13 +36,14 @@ export class Rehearsal {
   advance(dt:number) {
     if(this.frozen)return false
     if(!dt && !this.cut)return false
-    this.age+=dt
+    this.age+=dt*this.rate
     this.height=0
     const pose=this.pose
     pose.cut=this.cut
     this.cut=false
     pose.mode='ground'
     pose.progress=0
+    pose.roll=undefined
     pose.rest=undefined
     pose.action=pose.side=pose.terrain=pose.support=undefined
     pose.velocity.set(0,0,0)
@@ -82,6 +85,14 @@ export class Rehearsal {
         pose.support=tangent
         this.height=wireHeight
         pose.velocity.copy(tangent).multiplyScalar(speed)
+        break
+      }
+      case 'Rolamento': {
+        // Start on a running stride. Keep the pose, fabric and return
+        // to full extension on the same slow-motion clock.
+        const t=this.age%1.47-.4
+        pose.velocity.z=-10.8
+        if(t>=0 && t<rollDuration)pose.roll=t/rollDuration
         break
       }
       case 'Planar':
