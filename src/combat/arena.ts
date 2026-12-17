@@ -98,7 +98,7 @@ export interface EnemyActions {
 const dir = new Vector3(), step = new Vector3(), temp = new Vector3()
 
 /** A committed wind-up never tracks a last-moment dodge. */
-export function stepUnit(game: EnemyActions, unit: Unit, target: Vector3, dt: number) {
+export function stepUnit(game: EnemyActions, unit: Unit, target: Vector3, dt: number, attacks=true) {
   const { pos, spec, kind, arena, facing } = unit
   const flying = kind === 'wasp'
   unit.age += dt
@@ -120,7 +120,7 @@ export function stepUnit(game: EnemyActions, unit: Unit, target: Vector3, dt: nu
   if (unit.mode === 'stun' && unit.progress >= 1) unit.start('idle', 1)
   if (unit.mode === 'idle') {
     if (horizontal > .05) facing.lerp(dir, 1 - Math.exp(-dt * 10)).normalize()
-    const ready = unit.cooldown <= 0 && distance <= spec.reach && (kind !== 'hunter' || Math.abs(dy) < 1.5)
+    const ready = attacks && unit.cooldown <= 0 && distance <= spec.reach && (kind !== 'hunter' || Math.abs(dy) < 1.5)
     if (ready && visible(game.world, from, target, .07)) {
       if (horizontal > .05) facing.copy(dir)
       unit.start('windup', spec.windup)

@@ -24,7 +24,9 @@ async function play(page, url, output, test) {
     await page.screenshot({ path: output + name + '.png', animations: 'disabled' })
   }
   const ready = async () => {
-    await at('body[data-screen="home"]').waitFor({ timeout: 60000 })
+    await at('body[data-screen="home"], #loader .reload').first().waitFor({ timeout: 60000 })
+    assert.deepEqual(errors,[])
+    if(await at('#loader .reload').isVisible()) assert.fail(await text('#loader'))
     await page.evaluate(() => document.fonts.ready)
   }
   const frames = n => page.evaluate(async count => {

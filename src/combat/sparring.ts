@@ -2,6 +2,15 @@ import { Vector3 } from 'three'
 import type { CityLayout, MachineKind, MotionState, Queries } from '../contracts.ts'
 import { Arena, specs, stepUnit, Unit, visible, type EnemyActions } from './arena.ts'
 
+export const practiceGroups={
+  mixed:{label:'Dupla mista',types:['hunter','wasp']},
+  melee:{label:'Rastreador',types:['hunter']},
+  heavy:{label:'Bastião',types:['warden']},
+  flight:{label:'Duas Vespas',types:['wasp','wasp']},
+  trio:{label:'Trio',types:['hunter','wasp','warden']},
+} as const satisfies Record<string,{label:string,types:readonly MachineKind[]}>
+export type PracticeGroup=keyof typeof practiceGroups
+
 class Slot {
   unit: Unit | null = null
   wait = 0
@@ -16,17 +25,18 @@ class Slot {
 const pos = new Vector3(), center = new Vector3(), before = new Vector3(), sample = new Vector3()
 const radii = [6.5, 4.5, 8.5, 3.5, 2.6]
 
-/** A pair of independent opponents. Only the anchor follows the player.
+/** A group of independent opponents. Only the anchor follows the player.
  * Live machines always move by collision sweep, never by shifting the group. */
 export class Sparring {
   readonly arena = new Arena({
     kind: 'arena', id: 'livre', name: 'Treino livre', pos: new Vector3(), radius: 0,
   }, true)
-  private readonly slots = [new Slot(0, 'hunter'), new Slot(1, 'wasp')]
+  private readonly slots:Slot[]
   private readonly floors = new Set<number>()
   private rest = 0
 
-  constructor(private world: Queries, private map: CityLayout) {
+  constructor(private world: Queries, private map: CityLayout,private group:PracticeGroup='mixed') {
+    this.slots=practiceGroups[group].types.map((kind,i)=>new Slot(i,kind))
     for (const s of map.solids) {
       if (s.kind !== 'water' && s.kind !== 'vehicle' && s.kind !== 'tree') this.floors.add(s.id)
     }
@@ -120,7 +130,7 @@ export class Sparring {
           this.remove(slot)
           slot.fraction = 1
           slot.wait = 4.4 + slot.index * .5
-          if (u.kind !== 'wasp') slot.kind = u.kind === 'hunter' ? 'warden' : 'hunter'
+          if (this.group==='mixed' && u.kind !== 'wasp') slot.kind = u.kind === 'hunter' ? 'warden' : 'hunter'
         }
         continue
       }
@@ -145,9 +155,9 @@ export class Sparring {
     }
   }
 
-  step(game: EnemyActions, u: Unit, chest: Vector3, dt: number) {
+  step(game: EnemyActions, u: Unit, chest: Vector3, dt: number, attacks=true) {
     before.copy(u.pos)
-    stepUnit(game, u, chest, dt)
+    stepUnit(game, u, chest, dt, attacks)
     if (!u.hp || u.kind === 'wasp') return
     if (!u.pos.equals(before) && !this.footing(u.pos, u.spec.radius)) {
       u.pos.copy(before)

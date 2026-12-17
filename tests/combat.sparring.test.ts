@@ -405,3 +405,53 @@ test('arena opcional | sair, cancelar ou vencer encerra o desafio mesmo voltando
     assert.ok(tick().some(e => e.type === 'begin'))
   }
 })
+
+test('treino | escolha de parceiro em uma praça livre e substituição segura no mar',()=>{
+  const {body,battle,tick,world}=game()
+  for(const [group,expected] of [
+    ['mixed',['hunter','wasp']],['melee',['hunter']],['heavy',['warden']],
+    ['flight',['wasp','wasp']],['trio',['hunter','wasp','warden']],
+  ] as const){
+    body.teleport(market.pos)
+    battle.practiceGroup=group
+    assert.ok(battle.startSparring(body,0))
+    tick()
+    const squad=battle.sparring!
+    assert.deepEqual(squad.units.map(u=>u.kind),expected)
+    for(const u of squad.units)assert.ok(world.canStand(u.pos,u.spec.radius,u.spec.height))
+    battle.stopSparring()
+    body.teleport(water)
+    battle.startSparring(body,0)
+    tick()
+    const air=battle.sparring!.units
+    assert.equal(air.length,expected.length)
+    assert.ok(air.every(u=>u.kind==='wasp'))
+    battle.stopSparring()
+  }
+})
+
+test('treino | alvos se movem, aceitam dano e reaparecem sem atacar. A arena conserva seus ataques',()=>{
+  const {body,battle,tick}=game()
+  body.teleport(market.pos)
+  battle.practiceGroup='heavy'
+  battle.practiceAttacks=false
+  battle.unlimitedCharge=true
+  battle.startSparring(body,0)
+  const target=battle.sparring!.units[0], start=target.pos.clone()
+  for(let i=0;i<1250;i++){
+    tick()
+    assert.equal(target.mode,'idle')
+    assert.equal(battle.projectiles.length,0)
+  }
+  assert.ok(target.pos.distanceTo(start)>1.75)
+  assert.equal(battle.health,100)
+  for(let i=0;i<640 && target.hp>0;i++)tick({shoot:true,lock:!battle.locked})
+  assert.equal(target.hp,0)
+  for(let i=0;i<800;i++)tick()
+  assert.deepEqual(battle.sparring!.units.map(u=>u.kind),['warden'])
+  assert.equal(battle.health,100)
+  battle.selectArena(market.id)
+  for(let i=0;i<600 && battle.health===100;i++)tick()
+  assert.ok(battle.health<100)
+  assert.ok(battle.active)
+})

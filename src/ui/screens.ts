@@ -171,7 +171,8 @@ export function footer(screen: Screen,page: number,d: Device) {
   const switchTab = '<span>'+key(d,d==='keys'?'dash':'drop')+' '+key(d,'pulse')+' Abas</span>'
   let hints=''
   switch(screen) {
-    case 'home':case 'pause':case 'explore': hints=browse+accept; break
+    case 'home':case 'pause': hints=browse+accept; break
+    case 'explore': hints=browse+'<span>'+key(d,'adjust')+' Trocar grupo</span>'+accept;break
     case 'photo': hints='<span>'+key(d,'framing')+' Girar</span><span>'+key(d,'move')+' Enquadrar</span><span>'+
       key(d,'focusZoom')+' Zoom</span><span>'+key(d,'tools')+' Ajustes</span>'+
       button('restorePhoto',key(d,'select')+' Restaurar')+button('cleanPhoto',key(d,'drop')+' Ocultar')+

@@ -152,7 +152,7 @@ export class Hints {
     }
     if (b.canDrain && (b.energy < 72 || b.health < 83) && left.drain) return this.show('drain', dt, d)
     // Free training follows the player. It must not consume the arena tutorial
-    // or take over navigation while the pair of machines keeps respawning.
+    // or take over navigation while the machines keep respawning.
     const mobile = b.sparring
     if (mobile && this.sparring && mobile.units.some(u => u.hp > 0)) {
       this.sparring = Math.max(0, this.sparring - dt)
@@ -174,7 +174,7 @@ export class Hints {
         return this.show('path', dt, d)
       }
       if (start) return ''
-      if (p.pos.y < .3) {
+      if (p.pos.y < .3 && !b.locked && !c.held('aim')) {
         if (left.ride && carAhead(g)) {
           this.vehicleTime += dt
           if (this.vehicleTime >= .2) return this.show('ride', dt, d)

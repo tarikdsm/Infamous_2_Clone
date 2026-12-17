@@ -8,7 +8,7 @@ import { equipped, patterns, patternIndex, patternProgress, type Pattern } from 
 import type { Palette } from '../contracts.ts'
 import { scout } from './scout.ts'
 import { MapCursor } from './cursor.ts'
-import { explore, practiceHint } from './explore.ts'
+import { chooseGroup, explore, practiceHint } from './explore.ts'
 import { Photography } from './photo.ts'
 import { Calibration } from './calibration.ts'
 import { downloadProgress, openProgress, transferHints } from './transfer.ts'
@@ -340,6 +340,10 @@ export class Menus {
       this.adjust(el.closest('[data-dec]')?-1:1,box?(e.clientX-box.x)/box.width:undefined)
       return
     }
+    if(btn.dataset.action==='practiceGroup' && el.closest('[data-dec]')) {
+      this.activate('previousGroup')
+      return
+    }
     this.activate(btn.dataset.action)
   }
   private tab(page: number) {
@@ -408,6 +412,15 @@ export class Menus {
       case 'chargeFree': case 'noDamage':
         if(action==='chargeFree') g.battle.unlimitedCharge=!g.battle.unlimitedCharge
         else g.battle.invulnerableTraining=!g.battle.invulnerableTraining
+        this.show('explore',this.index)
+        return
+      case 'practiceGroup': case 'previousGroup':
+        chooseGroup(g,action==='previousGroup'?-1:1)
+        this.show('explore',this.index)
+        return
+      case 'attacks':
+        g.battle.configurePractice(g.player,g.camera.yaw,g.battle.practiceGroup,!g.battle.practiceAttacks)
+        g.hitNumbers.length=0
         this.show('explore',this.index)
         return
       case 'pick': this.show('map');this.plot(true);return
@@ -564,6 +577,8 @@ export class Menus {
         this.delay=(this.horizontal!==x||this.vertical!==y)?.34:.16
         if(this.screen==='guide') this.tab(this.page+(x||y))
         else if(y) this.select(this.index+y)
+        else if(this.screen==='explore' && this.rows[this.index]?.dataset.action==='practiceGroup')
+          this.activate(x<0?'previousGroup':'practiceGroup')
         else if(this.screen==='options') this.adjust(x)
         else if(this.screen==='map') this.tab(this.page+x)
         else if(this.screen==='gear' && c.device!=='keys') this.studio!.rotation+=x*.34

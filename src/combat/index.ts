@@ -2,7 +2,7 @@ import { Vector3 } from 'three'
 import type { CityLayout, HeroAction, MotionState, Queries, Solid } from '../contracts.ts'
 import { HERO_HEIGHT, HERO_RADIUS } from '../motion/index.ts'
 import { Arena, stepUnit, Unit, visible, type Projectile } from './arena.ts'
-import { Sparring } from './sparring.ts'
+import { Sparring, type PracticeGroup } from './sparring.ts'
 import { GridTarget, shockRange } from './grid.ts'
 
 export interface BattleInput {
@@ -67,6 +67,8 @@ export class Combat {
   clock = 0
   private life = 100
   private charge = 100
+  practiceGroup:PracticeGroup='mixed'
+  practiceAttacks=true
   unlimitedCharge = false
   invulnerableTraining = false
   chain = 0
@@ -132,11 +134,21 @@ export class Combat {
     if (this.disabled || this.health <= 0) return false
     if (this.mobile) return true
     this.selectArena(null)
-    this.mobile = new Sparring(this.world, this.map)
+    this.mobile = new Sparring(this.world, this.map, this.practiceGroup)
     this.groups = [this.mobile.arena]
     this.chest.copy(body.pos).setY(body.pos.y + 1.12)
     this.mobile.update(body, this.chest, yaw, 0, null)
     return true
+  }
+
+  configurePractice(body:MotionState,yaw:number,group:PracticeGroup,attacks:boolean){
+    this.practiceGroup=group
+    this.practiceAttacks=attacks
+    if(!this.mobile)return
+    // A new selection is a fresh group. Cancel the previous wind-ups, shots
+    // and lock immediately, without recharging or moving the player.
+    this.stopSparring()
+    this.startSparring(body,yaw)
   }
 
   stopSparring() {
@@ -650,7 +662,7 @@ export class Combat {
       let live = 0
       for (const unit of arena.units) {
         const prev = this.projectiles.length
-        if (this.mobile) this.mobile.step(this, unit, this.chest, dt)
+        if (this.mobile) this.mobile.step(this, unit, this.chest, dt, this.practiceAttacks)
         else stepUnit(this, unit, this.chest, dt)
         if (this.projectiles.length > prev) this.events.push({ type: 'missile', pos: unit.center().clone(), unit })
         if (unit.hp > 0) live++

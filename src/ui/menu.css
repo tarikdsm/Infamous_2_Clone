@@ -136,7 +136,16 @@ body[data-screen=explore] #menu,body[data-screen=options] #menu,body[data-screen
 .tallies b { display:block; margin-top:.28em; font:700 2em/1 var(--display); font-variant-numeric:tabular-nums }
 .settings .progress-note { margin:.83em .55em; max-width:34em; color:#c5d5da; font-size:.92em; line-height:1.42 }
 .settings .unsaved { color:var(--gold) }
-.practice h2 { margin-bottom:.45em }
+.practice h2 { margin-bottom:.31em }
+.practice .option { min-height:2.25em }
+.practice .adjust .ico { margin:0 }
+.practice .adjust .value { min-width:6.2em }
+@media(max-width:760px),(max-height:640px) {
+  .settings.practice { font-size:.91em }
+  .practice .option { height:auto; min-height:2.18em }
+  .practice .adjust { gap:.22em }
+  .practice .tip { margin-top:.66em }
+}
 .practice .session { font-size:.83em; line-height:1.28; color:#9cb6c1; margin:.77em 0 0 .67em }
 .practice [aria-disabled=true]:not(.current) { color:#8ca7b1 }
 .practice .option .ico { margin-right:.6em }
