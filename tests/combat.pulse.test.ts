@@ -135,7 +135,7 @@ test('pausa, viagem, prova e mudança de movimento cancelam a onda sem consumir 
     if (reason === 'pause') {
       // Invoke the actual menu pause path without creating a renderer.
       const game: Game = Object.assign(Object.create(Game.prototype), {
-        battle, input: new Controls(), audio: { setPaused() {} },
+        battle, input: new Controls(), audio: { setPaused() {} }, retrySave() {},
       })
       game.pause()
     } else if (reason === 'reset') battle.reset(body)
