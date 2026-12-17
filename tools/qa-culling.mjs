@@ -46,31 +46,40 @@ try {
     const next=()=>new Promise(requestAnimationFrame)
     const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)]
     async function measure(){
-      const queue=[],times=[[],[]]
+      const queue=[],pairs=[]
       function collect(){
         const skip=gl.getParameter(ext.GPU_DISJOINT_EXT)
         while(queue.length&&(skip||gl.getQueryParameter(queue[0].q,gl.QUERY_RESULT_AVAILABLE))){
-          const {q,index}=queue.shift()
-          if(!skip)times[index].push(gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6)
+          const {q,index,pair}=queue.shift()
+          if(!skip)pair[index]=gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6
           gl.deleteQuery(q)
         }
       }
-      for(let i=-24;i<192;i++){
+      // Submit both paths within one presentation interval. Alternate AB
+      // and BA so each sees the same number of first and second positions.
+      // Pairs spanning a disjoint timer reset are discarded together.
+      for(let i=-32;i<128;i++){
         await next()
         collect()
-        const step=(i+32)%16
-        const index=+(step>=4 && step<12)
-        select(index)
-        if(i<0){draw();continue}
-        const q=gl.createQuery()
-        gl.beginQuery(ext.TIME_ELAPSED_EXT,q)
-        draw()
-        gl.endQuery(ext.TIME_ELAPSED_EXT)
-        queue.push({q,index})
+        const pair=[NaN,NaN]
+        if(i>=0)pairs.push(pair)
+        for(let j=0;j<2;j++){
+          const index=(j+i)&1
+          select(index)
+          if(i<0){draw();continue}
+          const q=gl.createQuery()
+          gl.beginQuery(ext.TIME_ELAPSED_EXT,q)
+          draw()
+          gl.endQuery(ext.TIME_ELAPSED_EXT)
+          queue.push({q,index,pair})
+        }
       }
       for(let i=0;i<60&&queue.length;i++){await next();collect()}
-      if(times.some(t=>t.length<75))throw Error('Amostras insuficientes.')
-      return times.map(t=>+median(t).toFixed(4))
+      for(const {q} of queue)gl.deleteQuery(q)
+      const valid=pairs.filter(pair=>pair.every(t=>Number.isFinite(t)&&t>0))
+      if(valid.length<108)throw Error('Amostras insuficientes.')
+      const medians=[0,1].map(i=>+median(valid.map(row=>row[i])).toFixed(4))
+      return {gpu:medians,n:valid.length,delta:+median(valid.map(([a,b])=>b-a)).toFixed(4)}
     }
     const views=[]
     const marks=g.city.landmarks
@@ -109,8 +118,8 @@ try {
           read(control)
           for(let k=0;k<ref.length;k++)if(control[k]!==ref[k])noiseA++
         }
-        const gpu=timing?await measure():undefined
-        views.push({mark:mark.name,weather,j,diff,peak,noiseA,noiseB,calls,triangles,gpu})
+        const measurements=timing?await measure():{}
+        views.push({mark:mark.name,weather,j,diff,peak,noiseA,noiseB,calls,triangles,...measurements})
         select(true)
         await next()
       }

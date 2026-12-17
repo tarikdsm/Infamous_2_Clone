@@ -15,6 +15,7 @@
     "check:dist": "node tools/check-dist.mjs",
     "portable": "npm run check && node tools/portable.mjs",
     "test:culling": "node tools/qa-culling.mjs",
+    "test:session": "node tools/qa-session.mjs",
     "test:delivery": "node tools/qa-delivery.mjs",
     "test:preview": "node tools/qa-preview.mjs",
     "test:ferry": "node tools/qa-ferry.mjs",
