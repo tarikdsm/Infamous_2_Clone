@@ -1,6 +1,8 @@
 import { Group, Object3D } from 'three'
 import { Joint } from './sculpt.ts'
 import { HeadBraid } from './headBraid.ts'
+import { Drape } from './drape.ts'
+import { Tendons } from './gauntlet.ts'
 
 export type Side = -1 | 1
 export const sides = [-1, 1] as const
@@ -54,7 +56,9 @@ export function buildRig() {
  * the same joints, even when an accessory is changed during a race. */
 export function buildCharacter() {
   const rig=buildRig()
-  return {rig,tail:new HeadBraid(rig)}
+  const tail=new HeadBraid(rig),cloth=new Drape(rig)
+  const hands=rig.limbs.map(limb=>new Tendons(rig.bones,limb))
+  return {rig,tail,cloth,hands}
 }
 
 export type Rig = ReturnType<typeof buildRig>

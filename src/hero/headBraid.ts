@@ -65,7 +65,8 @@ export class HeadBraid {
     dt=Number.isFinite(dt) ? Math.max(0,Math.min(.1,dt)) : 0
     const yaw=this.rig.root.rotation.y
     const target=Math.min(1,pose.velocity.length()*.076+(pose.mode==='glide' ? .29 : 0))
-    if(!this.active) {
+    if(!this.active || pose.cut) {
+      this.phase=0
       this.lastYaw=yaw
       this.speed=this.turn=0
       this.stream=target

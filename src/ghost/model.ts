@@ -93,6 +93,8 @@ export class GhostModel {
     const elapsed=dt > 0.2 || dt < 0 ? 0.1 : dt
     this.update(elapsed, pose)
     this.character.tail.update(elapsed,pose,this.hero.headStyle==='trancas')
+    this.character.cloth.update(elapsed,pose)
+    for(const hand of this.character.hands) hand.update()
     this.time = time
   }
 

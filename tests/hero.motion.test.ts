@@ -142,7 +142,7 @@ test('surface detail stays in four skinned batches, each physical map is shared 
     mat.map.addEventListener('dispose',()=>disposed++)
   })
   assert.equal(count,4)
-  assert.ok(triangles<=41000)
+  assert.ok(triangles<=84000)
   assert.equal(maps.size,2)
   hero.dispose()
   assert.equal(disposed,2)

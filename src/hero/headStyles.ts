@@ -36,34 +36,75 @@ function collar(m:Sculpt,rig:Rig) {
   m.stitch('trim',seam,1.16,.077)
 }
 
-// Follow the six short cornrows at the forehead up and around the skull.
-// Each lock has a shallow alternating ridge and a warm highlight.
-function comb(m:Sculpt,rig:Rig,tied:boolean) {
-  m.on(rig.head).mat('cloth')
-  for(const s of sides) {
-    for(let i=0;i<4;i++) {
-      const x=[1.42,4.13,6.7,8.94][i]
-      const start=24.81-1.16*i-.81*(i===3 ? 1 : 0)
-      const meet=tied ? 1.24+.67*i : 5.4+.86*i
-      const endY=tied ? 22.51-.56*i : 18.6-1.03*i
-      const shift=tied ? 2.32 : 0
-      const path:Pt[]=[
-        [s*(x+.26),start,-9.18+i*.89],[s*(x+.41),start+1.59,-7.42+.52*i],
-        [s*(x+.9),start+2.68,-5.26],[s*(x+.72),start+3.24,-2.54],
-        [s*(x+.45),start+3.43,.19],[s*x,start+3.17,3.04],
-        [s*(x-.31),start+2.34,6.05],[s*(x-.39)+shift*.28,start+1.31,8.39-.44*i],
-        [s*(.68*x+.32*meet)+shift*.63,start+.06,10.51-.68*i],
-        [s*meet+shift,endY+.57,11.35-.56*i],[s*meet+shift,endY,11.72-.52*i],
-      ]
-      const r=i===3 ? 1.44 : 1.54
-      m.tube(i%2 ? 0x271722 : umber,path,
-        path.map((_,k)=>k===0||k===10 ? .35 : r+.107*Math.cos(k*3.07+i)),6)
-      const glints=path.slice(1,9).map(([x,y,z],k):Pt=>{
-        const a=(k-3)*.32
-        return [x+.39*s+.114*Math.sin(4*k),y+(r-.056*i)*Math.cos(a),z+r*Math.sin(a)]
-      })
-      m.tube(0x553239,glints,[.018,.092,.085,.136,.153,.086,.119,.015],3)
+// Roots sweep gently towards the parting and gather again at the nape.
+// Each row runs continuously from inside the hairline to the tie. Leave
+// the crown untied and under the lining when the work hood is raised.
+export function comb(m:Sculpt,rig:Rig,tied:boolean,covered=false) {
+  m.on(rig.head).mat('cloth','hair')
+  const roots=[
+    // x, hairline, crown x, crown y, radius, sweep
+    [-6.91,18.43,-8.17,24.4,1.09,-.17],
+    [-5.13,18.81,-6.11,26.14,1.14,.06],
+    [-3.64,19.19,-4.27,27.11,1.37,.39],
+    [-1.86,19.46,-2.14,27.81,1.26,1.42],
+    [.09,19.24,.17,28.07,1.24,1.64],
+    [1.8,19.34,2.86,27.72,1.36,1.12],
+    [4.13,19.26,5.39,26.81,1.44,.79],
+    [6.32,18.53,7.82,24.88,1.23,.44],
+  ]
+  for(const [i,[x0,y0,crown,top,radius,sweep]] of roots.entries()) {
+    const side=Math.sign(crown)
+    const path:Pt[]=[],width:number[]=[]
+    for(let j=0;j<=7;j++) {
+      const t=j/7,a=t*Math.PI*.5
+      const x=x0+(crown-x0)*t+sweep*Math.sin(t*Math.PI)
+      const y=y0+(top-y0)*Math.sin(a)
+      const depth=Math.sqrt(1-(x/9.69)**2)
+      const z=-depth*(11.56*Math.cos(a)**.711+1.07*Math.sin(a*2))
+      path.push([x,y,z+(j===0?1.09:0)])
+      width.push(radius*[.06,.442,.659,.806,.917,.99,1.062,1][j])
     }
+    if(covered) {
+      const p=path[5]
+      path.splice(6,2,[p[0]*.92,p[1]-.77,p[2]+2.68])
+      width.splice(6,2,.28)
+    } else {
+      const tie=tied?2.34+.47*crown:side*(4.17+.63*Math.abs(crown))
+      const end=tied?22.71-.16*Math.abs(crown):19.84-.57*Math.abs(crown)
+      for(let j=1;j<=6;j++) {
+        const t=j/6,turn=t*Math.PI*.5
+        const x=crown*(1-t*t)+tie*t*t
+        const y=top+(end-top)*(1-Math.cos(turn))
+        const d=11.67-.061*x*x+.61*Math.sin(turn*2)
+        path.push([x,y,d*Math.sin(turn)])
+        width.push(radius*(1-.68*t**5))
+      }
+    }
+    const hue=[0x231520,0x321e25,0x291923,0x362029][i%4]
+    m.lock(hue,path,width,(i%2 ? -1.51 : 1.67)+.27*Math.cos(i),9)
+    // Shorter rooted wisps fill tiny steps in the hairline without
+    // forcing the braids themselves to spread across the forehead.
+    for(let k=0;k<2;k++) {
+      const x=x0+.164*(k-.5),y=y0+.44*Math.sin(1.61*i)
+      const wisp=(l:number,h:number,d:number):Pt=>{
+        const xx=x+l
+        return [xx,y+h,-11.36*Math.sqrt(1-(xx/9.36)**2)-d]
+      }
+      m.tube(0x291923,[
+        wisp(.43*sweep,1.74,.54),wisp(.13*sweep+.08,.76,.48),
+        wisp(-.11,.17,.26),wisp(-.49,-.19,.17),wisp(-.79,-.49-k*.17,.19),
+        wisp(-.69,-.863-k*.067,.16)],
+        [.11,.139,.097,.074,.053,.004],4)
+    }
+  }
+  for(const s of sides) {
+    m.lock(0x291b23,[[8.02*s,18.73,-5.17],[8.9*s,19.11,-4.93],[9.38*s,19.77,-4.25],
+      [9.88*s,20.89,-2.84],[10.05*s,21.91,-.35],[9.79*s,22.01,2.51],
+      [9.14*s,21.81,4.18],[7.61*s,20.68,6.89],[6.27*s,19.96,8.84]],
+      [.19,.56,.79,1.06,1.22,1.24,1.16,1.17,.71],-1.72,8)
+    m.lock(0x281b23,[[8.38*s,17.64,-4.17],[8.94*s,17.93,-3.94],[9.62*s,18.13,-2.46],
+      [10.06*s,18.19,-.81],[10.04*s,18.42,1.32],[9.64*s,18.71,3.61],
+      [8.74*s,18.93,6.11],[5.44*s,19.61,8.61]],[.16,.47,.86,1.06,1.19,1.23,1.36,.51],1.4,8)
     m.tube(black,[[9.12*s,16.93,1.47],[8.54*s,17.21,5.28],[7.31*s,17.96,8.26],
       [4.91*s,18.41,10.16],[1.98*s,19.54,11.46]],[.84,1.23,1.51,1.47,1.32],7)
   }
@@ -77,7 +118,8 @@ export function trancas(m:Sculpt,rig:Rig,tail:HeadBraid) {
 
 export function lenco(m:Sculpt,rig:Rig) {
   collar(m,rig)
-  m.on(rig.head).mat('cloth')
+  comb(m,rig,false,true)
+  m.on(rig.head).mat('cloth','hair')
   // A row of gathered braids runs into a compact off-centre bun. Braids
   // follow a closed spiral over a core, with a small tuck at the centre.
   m.oval(black,[-1.45,23.37,10.63],[7.11,6.34,5.35],16,10)
@@ -91,6 +133,7 @@ export function lenco(m:Sculpt,rig:Rig) {
     m.tube(i%2 ? umber : 0x271823,path,path.map((_,j)=>1.28-.48*(j/14)**3),6)
   }
   m.oval(0x2f1d26,[-1.31,23.54,16.34],[1.61,1.52,.93],9,5)
+  m.mat('cloth')
   const band=[
     [18.65,10.41,12.1],[18.85,10.75,12.69],[19.36,10.98,12.89],[20.38,10.73,12.96],
     [20.92,11.21,13.48],[21.66,11.07,13.18],[22.72,11.33,13.4],[23.44,11.07,12.98],
@@ -138,7 +181,7 @@ export function visor(m:Sculpt,rig:Rig) {
   m.mat('hard').strap(0x354455,[[-3.1,16.31,12.02],[0,16.52,12.76],[3.1,16.31,12.02]],[0,0,1],3.34,.84)
   m.mat('lit').tube(0x4cfcff,[[-1.49,16.31,13.05],[0,16.48,13.23],[1.49,16.31,13.05]],.152,6)
   for(const s of sides) {
-    m.on(rig.head,rig.hood,y=>Math.min(.66,Math.max(0,(17-y)/18))).mat('cloth')
+    m.on(rig.head,rig.hood,y=>Math.min(.66,Math.max(0,(17-y)/18))).mat('cloth','hair')
     for(let k=0;k<2;k++) {
       const path=Array.from({length:14},(_,j):Pt=>[
         (5.01+.92*Math.cos(k*Math.PI+j*1.55)+j*.154)*s,
@@ -153,7 +196,7 @@ export function visor(m:Sculpt,rig:Rig) {
       const y=15.16+r*(2.36*v+.34*u+.24*u*v)
       return [x*s,y,-14.42+.052*x*x+.044*(y-15)**2+d]
     }
-    m.mat('hard').rings(0x12617b,20,5,(i,a)=>lens(a,i*.25),s===1,
+    m.mat('hard','glass').rings(0x12617b,20,5,(i,a)=>lens(a,i*.25),s===1,
       (i,a)=>.49+(i/4)*(1.37*Math.max(0,Math.sin(a))+.14*Math.sin(3*a)))
     const rim=Array.from({length:21},(_,i)=>lens(i*tau/20))
     m.mat('cloth').tube(black,rim,.427,6)

@@ -4,7 +4,7 @@ import {
   Skeleton, SkinnedMesh, Sphere, Uint16BufferAttribute, Vector3,
 } from 'three'
 import type { Palette } from '../contracts.ts'
-import { surfaceMap } from './material.ts'
+import { tailoredShader, surfaceMap } from './material.ts'
 import { patternIndex, type HeadStyle, type Pattern } from '../wardrobe.ts'
 import { headSlot } from './headSlot.ts'
 import { patternShader } from './pattern.ts'
@@ -41,6 +41,10 @@ export class Joint extends Bone {
 }
 
 class Batch {
+  readonly finish: number[] = []
+  readonly fibers=new Map<number,number>()
+  readonly panels=new Map<number,number>()
+  treatment = 0
   readonly xyz: number[] = []
   readonly colors: number[] = []
   readonly triangles: number[] = []
@@ -65,14 +69,23 @@ class Batch {
       c.fromArray(this.xyz,this.triangles[i+2]*3).sub(a)
       b.cross(c)
       const x = Math.abs(b.x), y = Math.abs(b.y), z = Math.abs(b.z)
-      const axis = x > y && x > z ? 0 : y > z ? 1 : 2
+      let axis = x > y && x > z ? 0 : y > z ? 1 : 2
+      // If two corners already belong to the same projection, keep the
+      // weave continuous across their diagonal when the loss of area is
+      // small. A fold still switches to its own chart as the angle grows.
+      const a0=axes[this.triangles[i]],a1=axes[this.triangles[i+1]],a2=axes[this.triangles[i+2]]
+      const same=a0===a1||a0===a2?a0:a1===a2?a1:-1
+      if(same>=0 && (same===0?x:same===1?y:z)>=.812*Math.max(x,y,z))axis=same
+      axis=this.panels.get(i)??axis
       for (let j=i;j<i+3;j++) {
         const v = this.triangles[j]
+        if(this.finish[v]===4)continue
         let copy = copies[3*v+axis]
         if (copy < 0) {
           copy = axes[v] < 0 ? v : this.xyz.length/3
           copies[3*v+axis] = copy
           if (copy !== v) {
+            this.finish.push(this.finish[v])
             for (let d=0;d<3;d++) {
               this.xyz.push(this.xyz[v*3+d])
               outputNormals.push(normals.array[v*3+d])
@@ -89,6 +102,14 @@ class Batch {
         this.triangles[j] = copy
       }
     }
+    // Encode the tangent around each braid as a unit circle. Its last
+    // strand and first strand then share the same filtered highlight.
+    for(const [v,a] of this.fibers) {
+      uv[v*2]=.5+.38*Math.cos(a)
+      uv[v*2+1]=.5+.38*Math.sin(a)
+    }
+    this.fibers.clear()
+    this.panels.clear()
     const count = this.tints.length
     for (let i=0;i<count;i++) {
       const {vertex,dye,amount} = this.tints[i]
@@ -101,6 +122,7 @@ class Batch {
   }
 
   vertex(position: Pt, main: Joint, second: Joint, blend: number, color: Pigment, shade: number) {
+    this.finish.push(this.treatment)
     const index = this.xyz.length / 3
     this.xyz.push((position[0] + main.bind.x) / 100, (position[1] + main.bind.y) / 100, (position[2] + main.bind.z) / 100)
     this.bones.push(main.index, second.index, 0, 0)
@@ -139,6 +161,8 @@ class Batch {
     geo.setIndex(this.triangles)
     this.attribute = new Float32BufferAttribute(this.colors, 3)
     geo.setAttribute('color', this.attribute)
+    geo.setAttribute('finish',new BufferAttribute(new Uint8Array(this.finish),1))
+    this.finish.length = 0
     geo.setAttribute('skinIndex', new Uint16BufferAttribute(this.bones, 4))
     geo.setAttribute('skinWeight', new Float32BufferAttribute(this.weights, 4))
     if (cloth) {
@@ -177,8 +201,10 @@ export class Sculpt {
     return this
   }
 
-  mat(surface: Surface) {
+  mat(surface: Surface, treatment: 'plain'|'eye'|'hair'|'leather'|'glass'|'denim'='plain') {
     this.batch = this.batches[surface]
+    this.batch.treatment=treatment==='eye' || treatment==='hair' || treatment==='glass' ? 1 :
+      treatment==='leather' ? 2 : treatment==='denim' ? 3 : 0
     return this
   }
 
@@ -189,7 +215,8 @@ export class Sculpt {
 
   rings(color: Pigment, sides: number, levels: number,
     sample: (i: number, angle: number, j: number) => Pt, reverse = false,
-    shade?: (i: number, angle: number) => number) {
+    shade?: (i: number, angle: number) => number,
+    panel?: {fromRow:number,normalAxis:0|1|2}) {
     const b = this.batch
     const first = b.xyz.length / 3
     for (let i = 0; i < levels; i++) for (let j = 0; j < sides; j++) {
@@ -198,6 +225,10 @@ export class Sculpt {
       if (!i) continue
       const x = first + (i - 1) * sides + j
       const y = first + (i - 1) * sides + (j + 1) % sides
+      if(panel && i>panel.fromRow) {
+        b.panels.set(b.triangles.length,panel.normalAxis)
+        b.panels.set(b.triangles.length+3,panel.normalAxis)
+      }
       if (reverse) b.triangles.push(x, y, x + sides, x + sides, y, y + sides)
       else b.triangles.push(x, x + sides, y, x + sides, y + sides, y)
     }
@@ -220,8 +251,29 @@ export class Sculpt {
     })
   }
 
+  // Open parametric sheet. The shared vertices retain continuous normals
+  // from the first column to the last, including across UV chart boundaries.
+  sheet(color:Pigment,nu:number,nv:number,point:(u:number,v:number)=>Pt,
+    shade?:(u:number,v:number)=>number,reverse=false) {
+    const b=this.batch, first=b.xyz.length/3, w=nu+1
+    for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++) {
+      const u=i/nu,v=j/nv
+      this.point(point(u,v),color,shade?.(u,v))
+      if(!j || !i)continue
+      const a=first+(j-1)*w+i-1
+      if(reverse)b.triangles.push(a,a+1,a+w,a+1,a+1+w,a+w)
+      else b.triangles.push(a,a+w,a+1,a+w,a+1+w,a+1)
+    }
+  }
+
   // A parallel-transport frame keeps piping smooth through curves in three dimensions.
-  tube(color: Pigment, path: Pt[], radius: number | number[], sides = 6, cap=false) {
+  tube(color: Pigment, path: Pt[], radius: number | number[], sides = 6, cap=false, twist=0) {
+    // Keep round profiles on silhouette pieces and spend fewer triangles
+    // on millimetre seams. Their relief comes mainly from the shading.
+    if(typeof radius==='number') {
+      if(radius<=.154)sides=Math.min(sides,4)
+      else if(radius<=.31)sides=Math.min(sides,5)
+    }
     const points = path.map(p => new Vector3(...p))
     const dir = new Vector3(), u = new Vector3(), v = new Vector3()
     const first=this.batch.xyz.length/3
@@ -236,11 +288,36 @@ export class Sculpt {
         v.crossVectors(u, dir).normalize()
         u.crossVectors(dir, v).normalize()
       }
-      const r = typeof radius === 'number' ? radius : radius[i]
+      let r = typeof radius === 'number' ? radius : radius[i]
+      if(twist)r*=1+.081*Math.cos(3*a+twist*i)+.036*Math.sin(4*a-i*1.5)
       const x = Math.cos(a) * r, y = Math.sin(a) * r
       return [path[i][0] + x * u.x + y * v.x, path[i][1] + x * u.y + y * v.y, path[i][2] + x * u.z + y * v.z]
-    })
+    },false,twist ? (i,a)=>.91+.33*Math.cos(3*a+twist*i)+.14*Math.sin(a*4+i*.36) : undefined)
     if(cap) this.close(first,sides,path.length)
+  }
+
+  // A continuous centre line through the combed roots. Taper and raised
+  // ridges spiral around it, fading under the clasp.
+  lock(color:number,path:Pt[],radius:number[],twist=1.94,sides=9) {
+    const curve:Pt[]=[]
+    const radii:number[]=[]
+    const last=path.length-1
+    for(let i=0;i<last;i++) {
+      const a=path[Math.max(i-1,0)],b=path[i],c=path[i+1],d=path[Math.min(i+2,last)]
+      const mid=(j:number)=>(9*(b[j]+c[j])-a[j]-d[j])/16
+      curve.push(b,[mid(0),mid(1),mid(2)])
+      radii.push(radius[i],(radius[i]+radius[i+1])*.5)
+    }
+    curve.push(path[last])
+    radii.push(radius[last])
+    const b=this.batch
+    const first=b.xyz.length/3
+    this.tube(color,curve,radii,sides,false,twist)
+    for(let j=0;j<curve.length;j++)for(let i=0;i<sides;i++) {
+      const v=first+j*sides+i
+      b.finish[v]=4
+      b.fibers.set(v,i*2*Math.PI/sides+.047*twist*j)
+    }
   }
 
   private close(first:number,n:number,count:number) {
@@ -276,10 +353,14 @@ export class Sculpt {
       const at=(t:number):Pt=>[a[0]+x*t/len,a[1]+y*t/len,a[2]+z*t/len]
       if(!len) continue
       dir.set(x/len,y/len,z/len)
-      u.set(0,1,0)
-      if(Math.abs(dir.y)>.96) u.set(1,0,0)
+      // One strip tangent to the surface. The centre of each joint gives
+      // a stable outward normal for the stitch on a sleeve, boot or collar.
+      u.set(a[0]+b[0],0,a[2]+b[2]).normalize()
+      if(u.lengthSq()<.5 || Math.abs(dir.dot(u))>.96) {
+        if(Math.abs(dir.y)<.96)u.set(0,1,0)
+        else u.set(1,0,0)
+      }
       v.crossVectors(dir,u).normalize()
-      u.crossVectors(v,dir)
       const strip=(p:Pt,q:Pt,n:Vector3)=>{
         const dx=radius*n.x,dy=radius*n.y,dz=radius*n.z
         this.patch(color,[[p[0]-dx,p[1]-dy,p[2]-dz],[p[0]+dx,p[1]+dy,p[2]+dz],
@@ -288,7 +369,6 @@ export class Sculpt {
       for(let k=-carried;k<len;k+=length) {
         if(k+length*.62<=0) continue
         const p=at(Math.max(k,0)),q=at(Math.min(len,k+length*.62))
-        strip(p,q,u)
         strip(p,q,v)
       }
       carried=(carried+len)%length
@@ -306,8 +386,8 @@ export class Sculpt {
     const shared = { vertexColors: true, side: DoubleSide }
     const map = surfaceMap(false), alloy=surfaceMap(true)
     const materials = {
-      cloth: new MeshStandardMaterial({ ...shared, roughness: .92, map, roughnessMap:map, bumpMap:map, bumpScale:.53 }),
-      hard: new MeshStandardMaterial({ ...shared, roughness: .43, metalness: .57, map:alloy, roughnessMap:alloy, bumpMap:alloy, bumpScale:.39 }),
+      cloth: new MeshStandardMaterial({ ...shared, roughness: .882, map, roughnessMap:map, bumpMap:map, bumpScale:.438 }),
+      hard: new MeshStandardMaterial({ ...shared, roughness: .43, metalness: .57, map:alloy, roughnessMap:alloy, bumpMap:alloy, bumpScale:.287 }),
       skin: new MeshStandardMaterial({ ...shared, roughness: .53 }),
       lit: new MeshBasicMaterial(shared),
     }
@@ -315,11 +395,20 @@ export class Sculpt {
     materials.hard.color.setScalar(1.12)
     // Keep the rim on the silhouette, including the hood and gloves. Adding a
     // real light just for Íris would relight all of the city's PBR materials.
-    const dusk = { value: 0 }
+    const dusk = { value: 0 }, wet={value:0}
+    const gaze = new Vector3(0,0,1)
     const pattern = { value: 0 }
     for(const material of [materials.cloth,materials.hard,materials.skin]) {
-      material.customProgramCacheKey=()=>material===materials.cloth?'iris-cloth-1':'iris-rim-1'
+      material.customProgramCacheKey=()=>material===materials.cloth?'iris-cloth-2':
+        material===materials.skin?'iris-skin-2':'iris-hard-2'
       material.onBeforeCompile=shader=>{
+        shader.vertexShader='attribute float finish; varying vec4 vDetail;\n'+shader.vertexShader.replace(
+          '#include <begin_vertex>','#include <begin_vertex>\nvDetail=vec4(position,finish);'
+        )
+        if(material===materials.skin) {
+          shader.uniforms.uGaze={value:gaze}
+          shader.uniforms.uPores={value:map}
+        }
         if(material===materials.cloth) {
           shader.uniforms.uPattern=pattern
           shader.vertexShader='attribute float dyed; varying vec4 vCloth;\n'+shader.vertexShader.replace(
@@ -332,17 +421,9 @@ export class Sculpt {
         }
         shader.uniforms.uDusk=dusk
         shader.uniforms.uCharge={value:materials.lit.color}
-        shader.fragmentShader='uniform float uDusk; uniform vec3 uCharge;\n'+shader.fragmentShader.replace(
-          '#include <opaque_fragment>',
-          `
-            float grazing = 1. - clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
-            float rim = grazing*grazing*grazing * (.66+.34*normal.y);
-            vec3 bounce = mix(vec3(.037,.069,.116),vec3(.115,.278,.49),uDusk);
-            outgoingLight += bounce * rim * (.7+.26*uCharge.r);
-            outgoingLight += diffuseColor.rgb * uDusk * vec3(.178,.196,.284) * (.9+normal.y*.28);
-            #include <opaque_fragment>
-          `
-        )
+        shader.uniforms.uWet=wet
+        shader.fragmentShader=tailoredShader(shader.fragmentShader,
+          material===materials.cloth ? 'cloth' : material===materials.skin ? 'skin' : 'hard')
       }
     }
     root.updateMatrixWorld()
@@ -370,6 +451,7 @@ export class Sculpt {
     })
     return {
       energy: materials.lit.color,
+      gaze, wet,
       dusk,
       setPalette: (id: Palette) => {
         for (const b of Object.values(this.batches)) b.dye(id)

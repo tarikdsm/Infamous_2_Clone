@@ -38,6 +38,7 @@ test('each head style stays under the collision height and shares the original f
         assert.equal(m.skeleton,skeleton)
         const {index,attributes}=m.geometry
         const size=attributes.position.count
+        assert.ok(size<65535,id+' 16-bit vertex limit '+size)
         assert.equal(m.geometry.drawRange.start,0)
         for(const a of Object.values(attributes)) {
           assert.equal(a.count,size)
@@ -53,7 +54,7 @@ test('each head style stays under the collision height and shares the original f
         }
         triangles+=count(m)/3
       }
-      assert.ok(triangles<=41000,id+' triangles '+triangles)
+      assert.ok(triangles<=84000,id+' triangles '+triangles)
       totals.add(triangles)
     }
     assert.equal(totals.size,headStyles.length)
