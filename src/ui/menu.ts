@@ -1,0 +1,331 @@
+import { defaults, writeSave } from '../save.ts'
+import type { Game } from '../game.ts'
+import type { Device } from '../input.ts'
+import { timeString } from '../activities.ts'
+import { Hud } from './hud.ts'
+import { Studio, suits } from './studio.ts'
+import { icon } from './art.ts'
+import { commandTable } from './bindings.ts'
+import { modify, options, valueWidget } from './options.ts'
+import { home, pause, settings, guide, map, footer, gear, type Screen } from './screens.ts'
+
+const wrap = (i: number,n: number) => (n+i%n)%n
+const get = <T extends HTMLElement = HTMLElement>(sel: string, el: ParentNode = document) => el.querySelector<T>(sel)!
+
+export class Menus {
+  screen: Screen='home'
+  readonly hud: Hud
+  private studio?: Studio
+  private index=0
+  private page=0
+  private backTo: Screen='home'
+  private backIndex=0
+  private rows: HTMLButtonElement[]=[]
+  private device: Device='keys'
+  private horizontal=0
+  private vertical=0
+  private delay=0
+  private dragX?: number
+  private volume=.8
+  private menu=get('#menu')
+  private content=get('#content')
+  private legend=get('#legend')
+  private actions=get('#actions')
+  private poster=get('#poster')
+  private listeners = new AbortController()
+  private get c() { return this.game.input }
+
+  constructor(private game: Game) {
+    this.hud = new Hud(get('#in-game'),game)
+    const signal=this.listeners.signal
+    this.menu.addEventListener('pointermove',e=>this.hover(e),{signal})
+    this.menu.addEventListener('pointerdown',e=>{
+      this.c.device='keys'
+      if(this.screen==='gear' && (e.target as Element).matches('[data-studio]')) {
+        this.dragX=e.clientX
+        this.menu.setPointerCapture(e.pointerId)
+      }
+    },{signal})
+    this.menu.addEventListener('lostpointercapture',()=>this.dragX=undefined,{signal})
+    this.menu.addEventListener('click',e=>this.click(e),{signal})
+    this.menu.addEventListener('focusin',e=>{
+      const row = (e.target as Element).closest<HTMLElement>('[data-row]')
+      if(row && this.screen!=='guide') this.select(Number(row.dataset.row),false)
+    },{signal})
+    this.menu.addEventListener('wheel',e=>{
+      if(this.screen==='gear' && this.studio) this.studio.zoom=e.deltaY<0
+    },{signal})
+    this.c.onBlur=this.c.onUnlock=this.c.onDeviceLost=()=>this.autoPause()
+    this.show('home')
+  }
+  private autoPause() {
+    if(this.screen==='play') this.show('pause')
+  }
+  refreshBackdrop() {
+    if(this.screen==='gear') this.studio?.frame(0)
+    else if(this.screen!=='play' && !this.poster.hidden) return
+    else this.game.draw(0)
+  }
+  private chrome() {
+    const d=this.device=this.c.device
+    this.legend.innerHTML=footer(this.screen,this.page,d)
+    const title=this.game.save.settings.volume===0?'Ativar som':'Silenciar'
+    const audio=icon(this.game.save.settings.volume===0?'muted':'audio')
+    const device=d==='keys' ? 'Teclado e mouse' : d==='ps'?'PlayStation':'Controle'
+    this.actions.innerHTML=`<span class="device">${icon(d==='keys'?'keys':'pad')}${device}</span>
+      <button data-action="mute" aria-label="${title}" title="${title}">${audio}</button>
+      <button data-action="fullscreen" aria-label="Tela cheia" title="Tela cheia">${icon('full')}</button>`
+  }
+  private show(next: Screen, selection=0, page=0) {
+    const prev=this.screen
+    if(next!=='play' && next!=='home' && next!=='pause' && next!==prev) {
+      this.backTo=prev
+      this.backIndex=this.index
+    }
+    const g=this.game
+    if(prev==='play') g.pause()
+    this.screen=next
+    this.page=page
+    this.c.endTick()
+    this.vertical=this.horizontal=0
+    this.delay=.28
+    this.dragX=undefined
+    document.body.dataset.screen=next
+    this.menu.hidden=next==='play'
+    this.hud.root.hidden=next!=='play'
+    this.poster.hidden=!(next==='home'|| (this.backTo==='home' && (next==='guide'||next==='options')))
+    if(next==='play') {
+      this.content.innerHTML=''
+      g.resume()
+      if(this.c.device==='keys') this.c.capture()
+      this.hud.radar.update(true)
+      this.hud.frame(0)
+      return
+    }
+    if(next==='gear') {
+      this.studio ??= new Studio(g.graphics)
+      this.studio.zoom=false
+      this.studio.rotation=.48
+      selection=suits.findIndex(s=>s.id===g.save.settings.palette)
+      this.studio.wear(g.save.settings.palette)
+      this.studio.frame(0)
+    } else if(prev==='gear' || (next==='pause' && prev==='options')) {
+      this.refreshBackdrop()
+    }
+    this.chrome()
+    switch(next) {
+      case 'home': this.content.innerHTML=home(g); break
+      case 'pause': this.content.innerHTML=pause(g); break
+      case 'map': this.content.innerHTML=map(g,page); break
+      case 'guide': this.content.innerHTML=guide(page,this.device); selection=page; break
+      case 'options': this.content.innerHTML=settings(g,page); break
+      case 'gear': this.content.innerHTML=gear(); break
+    }
+    this.content.scrollTop=0
+    this.rows=Array.from(this.content.querySelectorAll<HTMLButtonElement>('[data-row]'))
+    this.index=-1
+    this.select(selection,false)
+  }
+  private select(i: number, sound=true) {
+    const n=this.rows.length
+    if(!n) return
+    const next=wrap(i,n)
+    if(next===this.index) return
+    if(sound) this.game.audio.ui()
+    this.rows[this.index]?.classList.remove('current')
+    this.index=next
+    const el=this.rows[next]
+    el.classList.add('current')
+    el.scrollIntoView({block:'nearest',inline:'nearest'})
+    switch(this.screen) {
+      case 'options': get('#description').textContent=options[this.page][next].description; break
+      case 'gear': this.studio!.wear(suits[next].id); break
+      case 'map': this.chart(); break
+    }
+  }
+  private chart() {
+    const g=this.game
+    const target=this.page?undefined:g.city.landmarks[this.index]
+    const route=this.page?g.activities.routes[this.index]:undefined
+    this.hud.radar.chart(get<HTMLCanvasElement>('.cartography canvas'),target,route)
+    const info=get('.travel-info')
+    if(target) {
+      const record=g.save.records[target.id]
+      const distance=Math.round(g.player.pos.distanceTo(target.pos))
+      const status=target.kind==='arena' ? record?'Melhor tempo  '+timeString(record):'Arena de combate':target.pos.y>1?'Cobertura a '+target.pos.y+' m':'Nível da rua'
+      info.textContent=distance+' m   /   '+status
+      get('[data-action="pin"] span',this.content).textContent=g.activities.waypoint===target?'Desmarcar':'Marcar'
+    } else if(route) info.textContent=route.gates.length+' arcos   /   '+route.start.name
+  }
+  private hover(e: PointerEvent) {
+    if(e.pointerType!=='mouse' && e.pointerType!=='pen') return
+    if(!e.movementY && !e.movementX) return
+    this.c.device='keys'
+    if(this.dragX!==undefined && this.studio) {
+      this.studio.rotation+=(e.clientX-this.dragX)*.013
+      this.dragX=e.clientX
+      return
+    }
+    const el=(e.target as Element).closest<HTMLElement>('[data-row]')
+    if(el && this.screen!=='guide') this.select(Number(el.dataset.row))
+  }
+  private click(e: MouseEvent) {
+    const el=e.target as HTMLElement
+    const btn=el.closest<HTMLButtonElement>('button')
+    if(!btn) {
+      if(el.matches('.cartography canvas')) {
+        const i=this.hud.radar.fromPoint(el as HTMLCanvasElement,e.clientX,e.clientY)
+        if(i>=0) {
+          if(this.page) this.show('map',i,0)
+          else this.select(i)
+        }
+      }
+      return
+    }
+    if(btn.hasAttribute('data-row')) this.select(Number(btn.dataset.row),false)
+    if(btn.dataset.tab!==undefined) {
+      this.tab(Number(btn.dataset.tab)); return
+    }
+    if(this.screen==='options' && btn.hasAttribute('data-row')) {
+      const slider=el.closest('.slider')
+      const box=slider?.getBoundingClientRect()
+      this.adjust(el.closest('[data-dec]')?-1:1,box?(e.clientX-box.x)/box.width:undefined)
+      return
+    }
+    this.activate(btn.dataset.action)
+  }
+  private tab(page: number) {
+    const max=this.screen==='map'?2:3
+    this.game.audio.ui()
+    this.show(this.screen,0,wrap(page,max))
+  }
+  private adjust(direction: number, percent?: number) {
+    const g=this.game,s=g.save.settings, item=options[this.page][this.index]
+    modify(s,item,direction,percent)
+    if(item.field==='volume') this.chrome()
+    if(item.field==='vibrate' && s.vibrate) this.c.vibrate(117)
+    get('.value',this.rows[this.index]).innerHTML=valueWidget(s,item)
+    g.audio.ui()
+    writeSave(g.save)
+  }
+  private back() {
+    if(this.screen==='pause') this.show('play')
+    else if(this.screen!=='home' && this.screen!=='play') this.show(this.backTo,this.backIndex)
+  }
+  private commitSuit() {
+    const g=this.game
+    const id=suits[this.index].id
+    g.hero.setPalette(id)
+    g.save.settings.palette=id
+    writeSave(g.save)
+    this.back()
+  }
+  private activate(action?: string) {
+    const g=this.game, s=g.save.settings
+    g.audio.ui(true)
+    switch(action) {
+      case 'home':case 'play':case 'map':case 'gear':case 'guide':case 'options':
+        this.show(action); return
+      case 'back': this.back();return
+      case 'retry': g.retry();this.show('play');return
+      case 'cancel': g.stopChallenge();this.show('play');return
+      case 'mute':
+        if(s.volume>0) { this.volume=s.volume; s.volume=0 }
+        else s.volume=this.volume
+        writeSave(g.save)
+        this.chrome()
+        if(this.screen==='options') this.show('options',this.index,this.page)
+        return
+      case 'fullscreen':
+        if(document.fullscreenElement) void document.exitFullscreen().catch(()=>{})
+        else if(document.fullscreenEnabled) void document.documentElement.requestFullscreen().catch(()=>{})
+        return
+      case 'rotateLeft': this.studio!.rotation-=Math.PI/4;return
+      case 'rotateRight': this.studio!.rotation+=Math.PI/4;return
+      case 'zoom': this.studio!.zoom=!this.studio!.zoom;return
+      case 'restore':
+        for(const {field} of options[this.page]) Object.assign(s,{[field]:defaults[field]})
+        writeSave(g.save)
+        this.show('options',this.index,this.page)
+        return
+      case 'pin': {
+        const target=g.city.landmarks[this.index]
+        if(g.activities.running) g.stopChallenge()
+        g.activities.waypoint=g.activities.waypoint===target?null:target
+        g.message(g.activities.waypoint?target.name:'Marcação removida',g.activities.waypoint?'Destino marcado no mapa':'','blue',1.8)
+        this.show('play')
+        return
+      }
+    }
+    switch(this.screen) {
+      case 'map':
+        if(this.page===0) g.travel(g.city.landmarks[this.index])
+        else g.startChallenge(g.activities.routes[this.index])
+        this.show('play');return
+      case 'options': this.adjust(1);return
+      case 'guide': this.tab(this.page+1);return
+      case 'gear': this.commitSuit();return
+    }
+  }
+
+  /** Both sticks and the direction buttons have a delay before repeating menu moves. */
+  frame(dt: number) {
+    const c=this.c,g=this.game
+    if(this.screen==='play') {
+      if(c.press('pause')) this.show('pause')
+      else if(c.press('map')) this.show('map')
+      else if(c.press('help')) this.show('guide')
+      return
+    }
+    if(this.device!==c.device) {
+      this.chrome()
+      if(this.screen==='guide') get('#command-table').innerHTML=commandTable(this.page,this.device)
+    }
+    const hasTabs=this.screen==='map'||this.screen==='options'||this.screen==='guide'
+    const back=c.press('back') || c.press('pause') || (c.device!=='keys' && c.press('dash'))
+      || (this.screen==='map' && c.press('map'))
+      || (this.screen==='guide' && c.device==='keys' && c.press('help'))
+    const active = document.activeElement as HTMLElement | null
+    if(back) this.back()
+    else if(c.press('accept') || c.press('jump')) {
+      if(c.device==='keys' && active?.matches('button:focus-visible') && (!active.hasAttribute('data-row') || active.hasAttribute('data-tab'))) active.click()
+      else this.activate(this.rows[this.index]?.dataset.action)
+    }
+    else if(c.press('map') && this.screen==='pause') this.show('map')
+    else if(c.device==='keys' && c.press('help') && (this.screen==='pause'||this.screen==='home')) this.show('guide')
+    else if(c.press('melee') && this.screen==='map' && !this.page) this.activate('pin')
+    else if(c.press('melee') && this.screen==='options') this.activate('restore')
+    else if(hasTabs && (c.device==='keys'?c.press('dash'):c.press('drop'))) this.tab(this.page-1)
+    else if(hasTabs && c.press('pulse')) this.tab(this.page+1)
+    else if(this.screen==='gear' && (c.device==='keys'?c.press('dash'):c.press('melee'))) this.activate('zoom')
+    else {
+      const edgeX = +(c.press('east')||c.press('right')||c.press('shoulder')) - +(c.press('west')||c.press('left')||(c.device!=='keys'&&c.press('help')))
+      const edgeY = +(c.press('down')||c.press('backward')||c.press('reset')) - +(c.press('up')||c.press('forward')||c.press('trial'))
+      const x=edgeX || (Math.abs(c.menuX)>.55 ? Math.sign(c.menuX):0)
+      const y=edgeY || (Math.abs(c.menuY)>.55 ? Math.sign(c.menuY):0)
+      this.delay-=dt
+      if((x || y) && (edgeX||edgeY||this.horizontal!==x||this.vertical!==y||this.delay<=0)) {
+        if(active?.matches('button:focus-visible')) active.blur()
+        this.delay=(this.horizontal!==x||this.vertical!==y)?.34:.16
+        if(this.screen==='guide') this.tab(this.page+(x||y))
+        else if(y) this.select(this.index+y)
+        else if(this.screen==='options') this.adjust(x)
+        else if(this.screen==='map') this.tab(this.page+x)
+        else if(this.screen==='gear' && c.device!=='keys') this.studio!.rotation+=x*.34
+      }
+      this.horizontal=x
+      this.vertical=y
+    }
+    c.endTick()
+    if(this.screen==='gear' && this.studio) {
+      const turn=c.device==='keys' ? +(c.held('right')||c.held('east')) - +(c.held('left')||c.held('west')) : c.padLookX
+      this.studio.rotation+=turn*dt*3.15
+      this.studio.frame(dt)
+    }
+    if(!g.active) g.audio.update(dt,this.screen==='home'?'baia':g.currentTrack,g.player,g.camera.right)
+  }
+  dispose() {
+    this.listeners.abort()
+    this.studio?.dispose()
+  }
+}

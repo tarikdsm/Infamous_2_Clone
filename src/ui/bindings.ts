@@ -1,0 +1,58 @@
+import type { Device } from '../input.ts'
+
+const names = {
+  move: ['WASD','L','L'], forward: ['W','L ↑','L ↑'], look: ['Mouse','R','R'],
+  sprint: ['Shift','L3','LS'], jump: ['Espaço','✕','A'], dash: ['Q','○','B'],
+  drop: ['C','L1','LB'], melee: ['F','□','X'], pulse: ['E','R1','RB'], drain: ['R','△','Y'],
+  aim: ['Mouse dir.','L2','LT'], shoot: ['Mouse esq.','R2','RT'], lock: ['X','R3','RS'],
+  shoulder: ['G','→','→'], trial: ['T','↑','↑'], reset: ['V','↓','↓'],
+  pause: ['Esc','Options','Menu'], map: ['M','Create','View'], help: ['K','←','←'],
+  back: ['Esc','○','B'], accept: ['Enter','✕','A'], list: ['↑ ↓','L','L'],
+  adjust: ['← →','← →','← →'], rotate: ['A D','R','R'], zoom: ['Q','□','X'],
+  select: ['F','□','X'], hud:['H','PS','Guia'], stats:['F3','—','—'],
+}
+type Command = keyof typeof names
+export function key(d: Device, which: Command) {
+  const label = names[which][d==='keys'?0:d==='ps'?1:2]
+  const shape = d==='keys' ? '' : ' class="pad'+(label.length===1?' face':'')+'"'
+  return '<kbd'+shape+'>'+label+'</kbd>'
+}
+
+export const topics = [
+  {
+    name: 'Movimento',
+    tip: 'Corra contra uma parede ou um poste para subir. Nos fios, aponte para a saída antes do cruzamento. Solte a direção para parar.',
+    rows: [
+      ['move','Andar ou subir'],['look','Girar câmera'],['sprint','Correr e acelerar nos fios'],
+      ['jump','Saltar e transpor bordas'],['jump','Planar segurando no ar'],['dash','Impulso ou esquiva'],
+      ['drop','Soltar ou evitar um apoio'],['reset','Voltar ao último apoio seguro'],
+    ],
+  },
+  {
+    name: 'Combate',
+    tip: 'Encadeie três golpes ou ataque do alto. Absorva carga em um poste ou cabo para recuperar a energia. A onda elétrica afasta as máquinas próximas.',
+    rows: [
+      ['aim','Mirar sobre o ombro'],['shoot','Disparar raios'],['lock','Fixar ou liberar alvo'],
+      ['shoulder','Trocar ombro da mira'],['melee','Golpe corpo a corpo'],['melee','Mergulho de impacto no ar'],
+      ['pulse','Onda elétrica'],['drain','Absorver carga segurando'],
+    ],
+  },
+  {
+    name: 'Exploração',
+    tip: 'Use o mapa para viajar, marcar um destino ou disputar uma prova. Seus tempos, as células e as arenas concluídas ficam salvos neste navegador.',
+    rows: [
+      ['map','Mapa e viagem rápida'],['trial','Iniciar ou encerrar prova'],['reset','Voltar ao arco anterior'],
+      ['pause','Pausar'],['help','Consultar controles'],['hud','Mostrar ou ocultar interface'],['stats','Desempenho'],
+    ],
+  },
+] as const
+
+export function commandTable(page: number, device: Device) {
+  const topic = topics[page]
+  const pad = device !== 'pad' ? 'ps' : 'pad'
+  return `<div class="bindings">
+      <div class="binding headers"><span>Ação</span><b>Teclado e mouse</b><b>${pad==='ps'?'PlayStation':'Controle'}</b></div>
+      ${topic.rows.map(([which,label])=>`<div class="binding"><span>${label}</span>
+        <span>${key('keys',which)}</span><span>${key(pad,which)}</span></div>`).join('')}
+    </div><p class="tip">${topic.tip}</p>`
+}

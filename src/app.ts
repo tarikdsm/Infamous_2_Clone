@@ -1,0 +1,70 @@
+import { AudioEngine } from './audio/index.ts'
+import { Game } from './game.ts'
+import { Controls } from './input.ts'
+import { Graphics } from './render/index.ts'
+import { readSave } from './save.ts'
+import { Menus } from './ui/menu.ts'
+
+export async function init(canvas: HTMLCanvasElement) {
+  const save=readSave()
+  const audio=new AudioEngine(save.settings)
+  const input=new Controls()
+  input.attach(canvas)
+  input.onGesture=()=>audio.unlock()
+  audio.setPaused(true)
+  const gfx=new Graphics(canvas,save.settings)
+  const game=new Game(gfx,save,input,audio)
+  await game.prepare()
+  const menu=new Menus(game)
+  const events=new AbortController()
+  const signal=events.signal
+  const sound=document.querySelector<HTMLButtonElement>('#unlock')!
+  sound.addEventListener('click',()=>audio.unlock(),{signal})
+  window.addEventListener('keydown',e=>{
+    if(e.code==='KeyU' && !e.repeat && !e.ctrlKey && !e.metaKey) audio.unlock()
+  },{signal})
+  const telemetry=import.meta.env.DEV && new URLSearchParams(location.search).has('qa') ? new Float32Array(8192) : null
+  const debug={game,gfx,input,audio,menu,telemetry,frames:0}
+  if(telemetry) Object.assign(window,{lab:debug})
+  let last=performance.now(), token=0
+  const loop=(now:number)=>{
+    const dt=Math.max(0,Math.min((now-last)/1000,.1))
+    last=now
+    input.poll()
+    const needGesture=input.device!=='keys' && !audio.enabled && save.settings.volume>0
+    if(sound.hidden===needGesture) sound.hidden=!needGesture
+    const playing=game.active
+    menu.frame(dt)
+    if(game.active && playing) {
+      gfx.sample(dt)
+      game.frame(dt)
+      menu.hud.frame(dt)
+      if(telemetry) telemetry[debug.frames++%telemetry.length]=dt*1000
+    }
+    token=requestAnimationFrame(loop)
+  }
+  const resize=()=>{
+    gfx.resize()
+    menu.refreshBackdrop()
+  }
+  window.addEventListener('resize',resize,{signal})
+  document.addEventListener('visibilitychange',()=>{
+    audio.setHidden(document.hidden)
+    last=performance.now()
+  },{signal})
+  canvas.addEventListener('webglcontextlost',()=>{
+    game.pause()
+    audio.setHidden(true)
+    cancelAnimationFrame(token)
+  },{signal})
+  token=requestAnimationFrame(loop)
+  if(import.meta.hot) import.meta.hot.dispose(()=>{
+    cancelAnimationFrame(token)
+    events.abort()
+    menu.dispose()
+    input.dispose()
+    audio.dispose()
+    game.dispose()
+    gfx.dispose()
+  })
+}
