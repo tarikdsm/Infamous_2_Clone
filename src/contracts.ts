@@ -106,6 +106,8 @@ export interface HeroPose {
   progress: number
   side?: 'left' | 'right'
   charge: number
+  /** Blended moon and storm light on the suit, from 0 for day to 1 for night. */
+  dusk?: number
   support?: Vector3
 }
 export type Socket = 'leftHand' | 'rightHand' | 'chest' | 'head' | 'leftFoot' | 'rightFoot'

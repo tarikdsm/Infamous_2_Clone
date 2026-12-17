@@ -13,6 +13,10 @@ export function createHero(): Hero {
   outfit(sculpt, rig)
   for (const limb of rig.limbs) limbs(sculpt, limb)
   const skin = sculpt.finish(rig.root, rig.bones)
-  const update = animate(rig, skin.energy)
+  const pose = animate(rig, skin.energy)
+  const update: Hero['update'] = (dt,state)=>{
+    skin.dusk.value=state.dusk ?? 0
+    pose(dt,state)
+  }
   return { root: rig.root, sockets: rig.sockets, update, setPalette: skin.setPalette, dispose: skin.dispose }
 }

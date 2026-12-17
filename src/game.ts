@@ -384,14 +384,15 @@ export class Game {
     hero.root.position.copy(p.pos)
     hero.root.rotation.y = this.spin
     hero.root.visible = camera.distance > .7
+    g.atmosphere.weather(this.save.settings.weather,dt,this.time)
     hero.update(dt,{
       mode:this.down>0 ? 'down' : p.mode, velocity:p.vel,
       aim: locked || b.action==='shoot' ? b.aimDirection : undefined,
       action: this.down ? undefined : landing ? 'land' : b.action,
       side:b.side, support:p.support, charge:b.energy/100,
+      dusk:g.atmosphere.night+.34*g.atmosphere.storm,
       progress:this.down ? Math.min(1,(2.25-this.down)/.85) : b.action ? b.progress : landing ? 1-this.lastLand/.224 : p.progress,
     })
-    g.atmosphere.weather(this.save.settings.weather,dt,this.time)
     this.storm.step(dt,g.atmosphere.storm,cam.position,camera.yaw)
     if(this.storm.thunder) this.audio.thunder()
     const reduced=this.save.settings.reduced

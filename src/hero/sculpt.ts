@@ -303,6 +303,26 @@ export class Sculpt {
     }
     materials.cloth.color.setScalar(1.05)
     materials.hard.color.setScalar(1.12)
+    // Keep the rim on the silhouette, including the hood and gloves. Adding a
+    // real light just for Íris would relight all of the city's PBR materials.
+    const dusk = { value: 0 }
+    for(const material of [materials.cloth,materials.hard,materials.skin]) {
+      material.onBeforeCompile=shader=>{
+        shader.uniforms.uDusk=dusk
+        shader.uniforms.uCharge={value:materials.lit.color}
+        shader.fragmentShader='uniform float uDusk; uniform vec3 uCharge;\n'+shader.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          `
+            float grazing = 1. - clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
+            float rim = grazing*grazing*grazing * (.66+.34*normal.y);
+            vec3 bounce = mix(vec3(.037,.069,.116),vec3(.115,.278,.49),uDusk);
+            outgoingLight += bounce * rim * (.7+.26*uCharge.r);
+            outgoingLight += diffuseColor.rgb * uDusk * vec3(.178,.196,.284) * (.9+normal.y*.28);
+            #include <opaque_fragment>
+          `
+        )
+      }
+    }
     root.updateMatrixWorld()
     const skeleton = new Skeleton(joints)
     const meshes = (Object.keys(this.batches) as Surface[]).map(surface => {
@@ -316,6 +336,7 @@ export class Sculpt {
     })
     return {
       energy: materials.lit.color,
+      dusk,
       setPalette: (id: Palette) => { for (const b of Object.values(this.batches)) b.dye(id) },
       dispose() {
         for (const mesh of meshes) {
