@@ -10,6 +10,7 @@ export interface BattleInput {
   direction: Vector3
   aim: boolean
   shoot: boolean
+  shootPressed?: boolean
   melee: boolean
   pulse: boolean
   drain: boolean
@@ -81,6 +82,8 @@ export class Combat {
   private comboDelay = 0
   private queuedMelee = 0
   private pulseAfterShot = false
+  private triggerHeld = false
+  private pressedSource: number | null = null
   private lungeTarget: Unit | null = null
   private lungeLength = 0
   private spent = 0
@@ -163,6 +166,8 @@ export class Combat {
   clearQueuedAttacks() {
     this.queuedMelee = 0
     this.pulseAfterShot = false
+    this.pressedSource = null
+    this.triggerHeld = false
   }
   reset(body: MotionState, resetAll = false) {
     if (this.groups !== this.arenas) this.selectArena(null)
@@ -508,6 +513,11 @@ export class Combat {
       if (this.body.events.includes('slam')) { this.pulse(true); this.start('land') }
       return
     }
+    // A fresh press can still fire a normal bolt at a recovering source.
+    // Keep that intent through recoil only while holding on the same source.
+    if (input.shoot && (input.shootPressed ?? !this.triggerHeld)) this.pressedSource = this.grid.id
+    else if (!input.shoot || this.grid.id !== this.pressedSource) this.pressedSource = null
+    this.triggerHeld = input.shoot
     if (this.action) {
       const prev = this.progress
       this.age += dt
@@ -528,12 +538,14 @@ export class Combat {
     if (this.action && this.action !== 'drain' && this.action !== 'hit') return
     const pulse = input.pulse || this.pulseAfterShot
     this.pulseAfterShot = false
+    const shoot = input.shoot && (!this.grid.remaining || this.pressedSource !== null)
+    this.pressedSource = null
     if (this.queuedMelee && mode === 'ground') this.punch(input)
     else if (pulse && !this.cooldown && this.pay(pulseCost)) {
       this.cooldown = 1.9
       this.start('pulse')
       this.pulse(false)
-    } else if (input.shoot) this.fire()
+    } else if (shoot) this.fire()
     else if (input.drain && this.canDrain) {
       if (this.action !== 'drain') this.start('drain')
       this.energy = Math.min(100, this.energy + 54 * dt)

@@ -446,7 +446,8 @@ export class Game {
     } else this.grounded = 0
     camera.aimRay(this.view.sample(this.accumulator/step), frameDt, this.aiming, actions.origin, actions.direction)
     actions.aim = this.aiming
-    actions.shoot = c.press('shoot') || c.held('shoot')
+    actions.shootPressed = c.press('shoot')
+    actions.shoot = actions.shootPressed || c.held('shoot')
     actions.melee = melee && ground
     actions.pulse = c.press('pulse')
     actions.drain = c.held('drain') && this.time-this.launchedAt>.52
