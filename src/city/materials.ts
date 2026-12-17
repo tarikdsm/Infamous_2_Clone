@@ -32,7 +32,7 @@ function makeLightField({ layout, fixtures, buildings }: Plan) {
     c.fillRect(-1,-1,2,2)
     c.restore()
   }
-  for (const {base} of layout.poles) lamp(base.x+2.53,base.z,8.1,8.7,'#ffb154')
+  for (const {base} of layout.poles) if(!base.y) lamp(base.x+2.53,base.z,8.1,8.7,'#ffb154')
   for (const {x,z,w,d,type,solid} of fixtures) {
     if (type === 'lamp') lamp(x-1.79,z,7.9,8.6,'#ffd082')
     if (solid.kind !== 'vehicle') continue
@@ -98,7 +98,7 @@ function makeContacts({ solids, poles }: CityLayout) {
     occlude(min.x, min.z, w, d, kind === 'building' ? 4 : 1.15)
     if (kind === 'building') occlude(min.x, min.z, w, d, 1.2)
   }
-  for (const { base } of poles) occlude(base.x - 0.2, base.z - 0.2, 0.4, 0.4, 0.8)
+  for (const { base } of poles) if(!base.y) occlude(base.x - 0.2, base.z - 0.2, 0.4, 0.4, 0.8)
   const texture = new CanvasTexture(canvas)
   texture.flipY = false
   return texture

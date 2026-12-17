@@ -2,6 +2,7 @@ import { Vector3 } from 'three'
 import { ledges } from './facade.ts'
 import { extendHarbor } from './port.ts'
 import { extendBridge } from './bridge-plan.ts'
+import { extendHighline } from './highline.ts'
 import type { CityLayout, Landmark, Solid, SolidKind } from '../contracts.ts'
 
 export type Style = 'print' | 'hotel' | 'shop' | 'flat' | 'mill' | 'clock' | 'market' | 'office' | 'beacon'
@@ -253,6 +254,7 @@ export function planCity(): Plan {
   extendHarbor(layout,()=>++id,nodes)
   ledges(buildings,(x,z,w,d,h,y)=>site('ledge','facade',x,z,w,d,h,y))
   extendBridge(layout,()=>++id)
+  extendHighline(layout,()=>++id)
   return { layout, buildings, fixtures }
 }
 

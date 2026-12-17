@@ -1,11 +1,15 @@
 import type { Pole, Wire } from '../contracts.ts'
 import { Tile, type Layers, type Point } from './geometry.ts'
 import { randomStream } from './layout.ts'
+import { drawMast } from './highline.ts'
 
 const cyan = 0x62ffff, tar = 0x132231, teal = 0x1e6066, metal = 0x747e7e
 const caution = 0xf9af2f, ivory = 0xf2e5ca, white = 0xffffff
 
-export function drawPole({ solid, nearby, detail }: Layers, { base, height, radius, id }: Pole) {
+export function drawPole(layers:Layers, pole:Pole) {
+  if(pole.base.y>0) return drawMast(layers,pole)
+  const {solid,nearby,detail}=layers
+  const {base,height,radius,id}=pole
   const { x, z } = base
   const top = height - 0.15
   solid.tube([x,0,z], [x,top,z], radius * 1.13, 0x716759, 9, radius * 0.86, true)

@@ -13,6 +13,8 @@ export interface Solid {
   energized?: boolean
 }
 export interface Pole {
+  /** A longer insulated saddle leaves foot clearance on steep lines. */
+  cap?: number
   /** IDs for solids and poles belong to the same namespace. */
   id: number
   base: Vector3

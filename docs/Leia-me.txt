@@ -35,6 +35,12 @@ As abas Provas e Arenas iniciam atividades opcionais. Q e E trocam a aba.
 B chama ou dispensa as máquinas de treino no local onde você estiver.
 X fixa um alvo. O mouse mira e atira. F encadeia golpes ou ataca do alto.
 E solta uma onda elétrica. Segure R junto da rede para recarregar.
+Para testar a Sobrecarga, mire em um poste ou numa caixa com o símbolo de
+alta tensão. Quando a mira ficar amarela, dispare. As máquinas expostas a
+até 11 metros recebem a descarga. Cada fonte se recupera em 2,4 segundos.
+
+Na Ponte das Velas, siga os fios dos pórticos para as torres do oeste.
+É possível alcançar o Mirante Aurora e voltar à rua sem soltar o cabo.
 
 Esc ou P pausa. Em Exploração livre, guarde uma posição e a câmera para
 repetir manobras com V. Sem marca, V recupera o último apoio seguro.

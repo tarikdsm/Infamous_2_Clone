@@ -250,7 +250,7 @@ test('Ascensão | outro toque sem apoio é ignorado e a colisão com uma parede 
   assert.deepEqual(events, ['launch', 'climb'])
 })
 
-test('Ascensão | sai da lateral dos 64 postes reais, mesmo com a direção pressionada contra o poste', () => {
+test('Ascensão | sai da lateral de todos os postes reais, mesmo com a direção pressionada contra o poste', () => {
   const city = createCityLayout()
   const { player, step } = setup(city)
   for (const post of city.poles) {

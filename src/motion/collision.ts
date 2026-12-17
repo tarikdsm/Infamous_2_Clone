@@ -28,6 +28,7 @@ export interface Collider extends Bounds {
   kind?: SolidKind
   climbable: boolean
   local?: LocalBox
+  cap?: number
 }
 
 function intoBox(frame: LocalBox, point: Vector3, out: Vector3) {
@@ -160,10 +161,10 @@ export class CollisionWorld implements Queries {
     for (const s of layout.solids) {
       this.solids.add({ ...s, radius: 0 }, s.min.x, s.min.z, s.max.x, s.max.z)
     }
-    for (const { base, radius, height, id } of layout.poles) {
+    for (const { base, radius, height, id, cap=POLE_GAP } of layout.poles) {
       const max = base.clone()
-      max.y += height - POLE_GAP
-      this.solids.add({ id, min: base, max, radius, climbable: true },
+      max.y += height - cap
+      this.solids.add({ id, min: base, max, radius, cap, climbable: true },
         base.x - radius, base.z - radius, base.x + radius, base.z + radius)
     }
   }

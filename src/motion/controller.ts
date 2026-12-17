@@ -651,7 +651,7 @@ export class MotionController implements MotionState {
 
   private beginMantle(wall: Collider) {
     this.mantleFrom.copy(this.pos)
-    this.mantleOver.copy(this.pos).setY(wall.max.y + (wall.radius ? POLE_GAP : 0))
+    this.mantleOver.copy(this.pos).setY(wall.max.y + (wall.radius ? (wall.cap ?? POLE_GAP) : 0))
     this.mantleTo.copy(this.mantleOver)
     if (column(wall)) {
       this.mantleTo.x = (wall.min.x + wall.max.x) * .5

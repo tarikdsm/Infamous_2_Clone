@@ -17,6 +17,8 @@ Este primeiro distrito é uma área livre para testar a movimentação, a câmer
 - Use **M** para visitar os 15 destinos. Todos mantêm o jogo livre. Com o mapa aberto, clique em outro ponto ou use **G** e mova o cursor. **Enter** viaja para a superfície indicada e **F** cria uma marca para chegar por conta própria.
 - Em **Pausa → Exploração livre**, guarde sua posição e câmera para repetir uma manobra com **V**, até em cima de um fio. Se quiser experimentar os poderes sem limites de energia ou vida, ative as opções da sessão nesse menu.
 - Pressione **B** ou escolha **Pausa → Chamar máquinas**. Os adversários aparecem onde você estiver. Repita para dispensá-los. A onda elétrica afasta as máquinas. Um ataque do alto ganha força e alcance.
+- Para testar a Sobrecarga, mire em um poste ou numa caixa com o símbolo de alta tensão. Quando a mira ficar amarela, dispare. As máquinas expostas num raio de 11 metros recebem a descarga. À noite dá para ver as janelas do quarteirão se apagando e voltando a acender.
+- Na Ponte das Velas, suba até os cabos que ligam os pórticos às coberturas do oeste. Dá para ir da ponte ao Mirante Aurora e depois voltar aos postes das ruas sem sair da rede.
 - Se quiser um desafio, abra **Mapa → Arenas** para enfrentar ondas ou **Mapa → Provas** para correr. Nessas atividades a carga e a vida seguem as regras normais.
 - Personalize a jaqueta de Íris em **Personagem**. Há quatro cores e cinco estampas, com desenhos extras por completar a coleção de 20 células, ganhar ouro nas três provas e vencer as três arenas. Para levar seus recordes, conquistas e fantasmas entre o jogo online e o portátil, use **Opções → Progresso**.
 - Volte à prova para correr com o fantasma de sua melhor volta. Cada arco mostra a diferença de tempo. Em **Opções → Controles** você pode ocultá-lo. Só ficam gravadas as trajetórias de até três minutos.
@@ -81,15 +83,17 @@ npm run check
 npm test
 node tools/qa-free.mjs
 node tools/qa-link.mjs
+node tools/qa-current.mjs
 node tools/qa-controls.mjs
 ```
 
-Os três últimos comandos abrem o Chrome em segundo plano e simulam entradas de controle pela Gamepad API. Também aceitam uma URL como argumento para verificar uma versão publicada.
+Os quatro últimos comandos abrem o Chrome em segundo plano e simulam entradas de controle pela Gamepad API. Também aceitam uma URL como argumento para verificar uma versão publicada.
 
 O jogo usa TypeScript, Three.js, WebGL 2 e Web Audio. A simulação avança com passos de 1/120 s. O modo automático escolhe a qualidade de partida e a resolução dinâmica reage ao custo dos quadros. Em **Opções** é possível ajustar o clima, a qualidade, as sensibilidades, a quantidade de tremor e o som.
 
 - [Projeto](docs/projeto.md) e [plano de entrega](docs/superpowers/plans/2026-12-17-linha-viva.md)
 - [Cidade](docs/cidade.md), [pedestres e aves](docs/vida.md) e [trânsito](docs/transito.md)
+- [Ponte das Velas](docs/ponte.md), [rede elétrica](docs/rede.md) e [tempestade](docs/chuva.md)
 - [Íris](docs/heroina.md), [movimentação](docs/movimento.md) e [máquinas](docs/maquinas.md)
 - [Repetição da melhor volta e tempos parciais](docs/fantasma.md)
 - [Revisão de combate e câmera](docs/revisao-jogavel.md)

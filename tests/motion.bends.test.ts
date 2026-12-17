@@ -81,7 +81,7 @@ test('viela | antecipar a direção em até 100 ms ainda permite saltar à pared
   }
 })
 
-test('postes | direção do analógico antes do salto preserva o impulso dos 81 postes', () => {
+test('postes | direção do analógico antes do salto preserva o impulso de todos os postes', () => {
   for (const pole of layout.poles) {
     const { player, stick, events } = rig(pole.base.clone().add(v(0, 3, .51)))
     stick(0, -1, 6)

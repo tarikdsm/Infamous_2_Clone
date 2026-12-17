@@ -239,7 +239,7 @@ test('as quatro colunas de cada guindaste permitem subir até a passarela superi
 
 test('os seis ramos do porto levam à passarela ou mantêm o equilíbrio no mastro', () => {
   const { p, step, until } = simulate(map)
-  const branches = map.wires.filter(w => Math.abs(w.a.x)<=map.bounds.maxX && Math.abs(w.a.z)<=map.bounds.maxZ &&
+  const branches = map.wires.filter(w => map.poles.some(p=>!p.base.y && p.base.x===w.a.x && p.base.z===w.a.z) &&
     (w.b.y>30 || ships.some(([x,z])=>x-19===w.b.x && z===w.b.z)))
   assert.equal(branches.length, 6)
   for (const line of branches) {
