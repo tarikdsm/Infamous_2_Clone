@@ -10,6 +10,8 @@ const BUFFER = 0.135
 const STEP = 0.3
 const GRAVITY = 26
 const JUMP = 10.7
+const LAUNCH_SPEED = 29
+const LAUNCH_CLEARANCE = 1.2
 const GLIDE_SPEED = 14
 const DASH_TIME = 0.16
 const DASH_SPEED = 25
@@ -51,6 +53,8 @@ export class MotionController implements MotionState {
   private dashCooldown = 0
   private airDash = true
   private dashOnFloor = false
+  private launchPressed = false
+  private ascending = false
 
   constructor(private readonly world: CollisionWorld) {
     this.ride = new Ride(world.wires)
@@ -68,6 +72,7 @@ export class MotionController implements MotionState {
     this.vel.set(0, 0, 0)
     this.facing.set(0, 0, -1)
     this.coyote = this.buffered = this.avoid = this.dashCooldown = 0
+    this.launchPressed = false
     this.airDash = true
     this.detach()
     if (this.snapDown(0.04)) this.ground()
@@ -83,6 +88,7 @@ export class MotionController implements MotionState {
 
   private detach(lock = 0) {
     this.mode = 'air'
+    this.ascending = false
     this.progress = 0
     this.wall = null
     this.vaultSpeed = 0
@@ -128,7 +134,11 @@ export class MotionController implements MotionState {
     this.peakY = flying ? Math.max(this.peakY, this.pos.y) : this.pos.y
     this.move.set(input.move.x, 0, input.move.z)
     if (this.move.lengthSq() > 1) this.move.normalize()
-    this.buffered = input.jumpPressed ? BUFFER : Math.max(0, this.buffered - dt)
+    // A launch consumes its own jump edge, even under a blocked ceiling. It
+    // cannot queue itself on a future landing or use the ordinary coyote time.
+    const launch = input.launchPressed && !this.launchPressed
+    this.launchPressed = !!input.launchPressed
+    this.buffered = input.launchPressed ? 0 : input.jumpPressed ? BUFFER : Math.max(0, this.buffered - dt)
     this.coyote = Math.max(0, this.coyote - dt)
     this.avoid = Math.max(0, this.avoid - dt)
     this.dashCooldown = Math.max(0, this.dashCooldown - dt)
@@ -166,6 +176,8 @@ export class MotionController implements MotionState {
       else if (this.delta.lengthSq()) this.facing.copy(this.delta).normalize()
       this.vel.copy(this.facing).multiplyScalar(DASH_SPEED)
       this.events.push('dash')
+    } else if (launch && !input.drop) {
+      this.launch()
     } else if (this.buffered && (this.coyote > 0 || this.mode === 'ground' || this.mode === 'wire' ||
       this.mode === 'climb' || this.mode === 'pole')) {
       this.jump()
@@ -183,6 +195,24 @@ export class MotionController implements MotionState {
 
   private dashOnGround() {
     return this.mode === 'dash' && this.dashOnFloor
+  }
+
+  private launch() {
+    if (this.mode === 'ground') {
+      const { x, y, z } = this.pos
+      const floor = this.world.supportAt(x, z, y, HERO_RADIUS)
+      if (!floor || y - floor.max.y > 0.04) return
+    } else if (this.mode !== 'wire' && this.mode !== 'pole') return
+    if (!this.clear(this.pos, this.delta.copy(this.pos).setY(this.pos.y + LAUNCH_CLEARANCE))) return
+
+    // Release the stick for a vertical departure or keep speed along the
+    // selected heading. Normal air steering takes over on this same tick.
+    const carry = Math.max(0, this.vel.dot(this.move))
+    this.detach()
+    this.vel.copy(this.move).setLength(carry).setY(LAUNCH_SPEED)
+    this.coyote = 0
+    this.ascending = true
+    this.events.push('launch')
   }
 
   private jump() {
@@ -244,11 +274,12 @@ export class MotionController implements MotionState {
     this.sweep(this.delta.copy(this.vel).multiplyScalar(dt))
     const { wall, normal, ceiling, floor } = this.contacts
     if (ceiling) this.vel.y = Math.min(0, this.vel.y)
+    if (this.vel.y <= 0) this.ascending = false
     if (wall && grounded && this.stepUp(wall)) return
     const approach = wall ? Math.max(0, -this.vel.dot(normal)) : 0
     if (wall) this.vel.addScaledVector(normal, approach)
 
-    if (!slam && !this.avoid) {
+    if (!slam && !this.avoid && !this.ascending) {
       if (this.vel.y <= 0 && this.catchWire(grounded)) return
       if (wall?.climbable && this.intendsClimb(wall, normal) && wall.max.y - this.pos.y > 0.04) {
         this.wall = wall

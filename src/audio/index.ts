@@ -3,12 +3,30 @@ import type { MotionEvent, MotionState } from '../contracts.ts'
 import type { BattleEvent } from '../combat/index.ts'
 import type { Settings } from '../save.ts'
 import { resource } from '../resources.ts'
+import { engineSample, TrafficAudio, type TrafficFlow } from './traffic.ts'
 
 export type Track = 'baia' | 'carga' | 'pulso'
 type Voice = OscillatorType | 'noise'
 type Bus = { source: HTMLAudioElement; gain: GainNode }
 const notes = [293.66,349.23,440,659.25]
 const db = (n: number) => Math.pow(10,n/20)
+
+/** The offline level checks use the same output graph as play. */
+export function audioBuses(c: BaseAudioContext, volume: number) {
+  const limiter = c.createDynamicsCompressor()
+  limiter.threshold.value = -11
+  limiter.knee.value = 8
+  limiter.ratio.value = 6
+  limiter.attack.value = .002
+  limiter.release.value = .17
+  limiter.connect(c.destination)
+  const main = c.createGain(), dry = c.createGain()
+  main.gain.value = volume
+  main.connect(limiter)
+  dry.gain.value = .61
+  dry.connect(main)
+  return { main, dry }
+}
 
 /** Stream the long score. All short sounds are generated in the local mixing graph. */
 export class AudioEngine {
@@ -31,8 +49,10 @@ export class AudioEngine {
   private nextHorn = 12.5
   private lastZap = 0
   private nextDrip = 0
-  private position?: Vector3
+  private listener?: MotionState
   private right?: Vector3
+  private road?: TrafficAudio
+  private exhaust?: AudioBuffer
   private actualGesture = false
   private paused = false
   private silent = false
@@ -51,6 +71,7 @@ export class AudioEngine {
     try {
       this.waiting=new AudioContext({ latencyHint: 'interactive' })
       if(this.waiting.state==='running') void this.waiting.suspend().catch(()=>{})
+      this.exhaust = engineSample(this.waiting)
     } catch { /* Retry on a user gesture if preloading is unavailable. */ }
   }
 
@@ -68,23 +89,14 @@ export class AudioEngine {
   private create() {
     const c = this.ctx = this.waiting ?? new AudioContext({ latencyHint: 'interactive' })
     this.waiting=undefined
-    const limiter = c.createDynamicsCompressor()
-    limiter.threshold.value = -11
-    limiter.knee.value = 8
-    limiter.ratio.value = 6
-    limiter.attack.value = .002
-    limiter.release.value = .17
-    limiter.connect(c.destination)
-    this.main = c.createGain()
-    this.main.gain.value = this.settings.volume
-    this.main.connect(limiter)
-    this.dry = c.createGain()
-    this.dry.gain.value = .61
-    this.dry.connect(this.main)
+    const { main, dry } = audioBuses(c, this.settings.volume)
+    this.main = main
+    this.dry = dry
 
     const n = this.noise = c.createBuffer(1,c.sampleRate*2,c.sampleRate)
     const data = n.getChannelData(0)
     for (let i = 0; i < data.length; i++) data[i] = Math.random()*2-1
+    this.exhaust ??= engineSample(c)
 
     const room = c.createConvolver()
     const impulse = c.createBuffer(2,Math.ceil(c.sampleRate*.82),c.sampleRate)
@@ -179,9 +191,10 @@ export class AudioEngine {
     pitch.setValueAtTime(from,t)
     pitch.exponentialRampToValueAtTime(Math.max(to,12),t + duration*.9)
     const amp = c.createGain()
-    if (at && this.position && this.right) {
-      const distance = at.distanceTo(this.position)
-      const dir = (at.x-this.position.x)*this.right.x + (at.z-this.position.z)*this.right.z
+    if (at && this.listener && this.right) {
+      const pos = this.listener.pos
+      const distance = at.distanceTo(pos)
+      const dir = (at.x-pos.x)*this.right.x + (at.z-pos.z)*this.right.z
       volume *= 1 / (1+.017*distance**1.5)
       const pan = c.createStereoPanner()
       pan.pan.value = Math.max(-.95,Math.min(.95,dir/Math.max(distance,4)))
@@ -242,6 +255,14 @@ export class AudioEngine {
   motion(event: MotionEvent) {
     switch(event) {
       case 'jump': this.sound('noise',300,1200,.23,.32,.01,.032); this.thud(.31); break
+      case 'launch':
+        this.discharge(.63)
+        this.thud(.52)
+        this.sound('noise',470,4900,.42,.61,.014,.085)
+        this.sound('sine',126,658,.16,.54,.022,.053)
+        this.sound('triangle',295,1460,.058,.44,.076,.083)
+        this.sound('noise',2880,395,.27,.8,.26,.06)
+        break
       case 'land': this.thud(.66); break
       case 'glide': this.sound('noise',1470,310,.24,.7,0,.08); break
       case 'pole': case 'climb': case 'mantle': this.thud(.29); break
@@ -279,11 +300,25 @@ export class AudioEngine {
       case 'clear': this.award(true); break
     }
   }
-  setPaused(value: boolean) { this.paused = value }
+  traffic(flow: TrafficFlow, storm: number) {
+    const c = this.ctx
+    if (!c || !this.listener || !this.right || !this.exhaust) return
+    if (this.paused || this.silent || !this.settings.volume || c.state !== 'running') {
+      this.road?.silence(c.currentTime)
+      return
+    }
+    this.road ??= new TrafficAudio(c, this.dry, this.noise, this.exhaust)
+    this.road.update(c.currentTime, flow, this.listener, this.right, storm, this.duck)
+  }
+  setPaused(value: boolean) {
+    this.paused = value
+    if (value && this.ctx) this.road?.silence(this.ctx.currentTime)
+  }
   setHidden(hidden: boolean) {
     this.silent = hidden
     if (!this.ctx) return
     if (hidden) {
+      this.road?.silence(this.ctx.currentTime)
       for(const {source} of this.tracks.values()) source.pause()
       void this.ctx.suspend().catch(()=>{})
     } else if (this.actualGesture) this.unlock()
@@ -291,7 +326,7 @@ export class AudioEngine {
   update(dt: number, track: Track, player: MotionState, right: Vector3) {
     const c = this.ctx
     if (!c || this.silent || c.state !== 'running') return
-    this.position = player.pos
+    this.listener = player
     this.right = right
     const settings = this.settings
     this.duck = Math.max(0,this.duck-dt)
@@ -355,6 +390,7 @@ export class AudioEngine {
     }
   }
   dispose() {
+    this.road?.dispose()
     for (const {source} of this.tracks.values()) { source.pause(); source.removeAttribute('src'); source.load() }
     this.tracks.clear()
     if (this.ctx) void this.ctx.close()

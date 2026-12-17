@@ -32,6 +32,7 @@ O controle detém a colisão, a trajetória, o contato com piso e paredes, os te
 | --- | --- |
 | `mode` | `ground`, `air`, `glide`, `wire`, `climb`, `pole`, `mantle`, `dash`, `slam` ou `down`. Velocidade vertical separa salto e queda. |
 | `velocity` | Vetor de velocidade em coordenadas de mundo, m/s. Projetar nos eixos locais para corrida, recuo e deslocamento lateral. |
+| `launch` | Tempo em segundos desde o impulso da Ascensão. Omitir no salto comum. A pose só atua em `air`, enquanto Íris sobe. |
 | `aim` | Direção de mira em coordenadas de mundo, opcional. Com mira ativa, orientar tronco, olhar e braço condutor. |
 | `action` e `progress` | Ação opcional e progresso de 0 a 1 sincronizados pelo jogo. Prever disparo, golpe, aterrissagem, reação e subida da borda. |
 | `side` | Lado anatômico opcional da ação, para alternância de golpes e definição da mão que produz o arco. |
@@ -40,9 +41,15 @@ O controle detém a colisão, a trajetória, o contato com piso e paredes, os te
 
 A palma direita dispara no primeiro quadro de `shoot`. O contato de `punch` e `kick` ocorre em 0,42 da ação, com punhos alternados e pé direito. As duas mãos participam de `drain` e `pulse`. A origem visual de cada arco vem da mão já animada.
 
+### Ascensão
+
+O controle conta os segundos desde o impulso. Nos primeiros 0,05 s, Íris se encolhe e fecha o punho direito. A pelve inicia o impulso antes dos ombros. O joelho esquerdo sobe enquanto a perna direita se estende. A mão esquerda recua para equilibrar o tronco e a palma direita abre para lançar o arco por volta de 0,20 s. Nesse instante, `rightHand` fica a aproximadamente 2,02 m da base do grupo e 0,43 m acima de `head`.
+
+O gesto começa a relaxar aos 0,23 s e se mistura com o salto comum entre 0,49 e 0,89 s. Se a subida for interrompida, o punho contorna o capuz na transição para a nova pose, em até 0,17 s. Um disparo usa a palma imediatamente e encerra o gesto pelo restante da subida. O tempo do efeito pode continuar avançando depois disso. A animação preserva o deslocamento, a direção e os pontos de referência do controle.
+
 ## Verificação local
 
-O comando `node --import tsx --test tests/hero.test.ts tests/hero.motion.test.ts` verifica dimensões da malha animada, pesos de todos os vértices, posições de contato, transições, regularidade em taxas diferentes de atualização, resposta do tecido e do olhar, paletas e descarte. Os 14 testes passaram. A estatura medida na pose de repouso foi de aproximadamente 1,758 m. A pose de escalada aproxima a parede pela distância fixa definida no controle. As mãos não recebem uma malha de colisão da fachada e podem atravessar pequenos detalhes decorativos.
+O comando `node --import tsx --test tests/hero*.test.ts` verifica dimensões da malha animada, pesos de todos os vértices, posições de contato, transições, regularidade em taxas diferentes de atualização, resposta do tecido e do olhar, paletas e descarte. Os 20 testes passaram. A Ascensão foi verificada a 30, 60 e 120 Hz, com saídas do chão, de um cabo e de um poste e interrupções por disparo, queda, planeio, repouso e derrota. A estatura medida na pose de repouso foi de aproximadamente 1,758 m. A pose de escalada aproxima a parede pela distância fixa definida no controle. As mãos não recebem uma malha de colisão da fachada e podem atravessar pequenos detalhes decorativos.
 
 Com Chrome instalado, `node tools/hero/studio.mjs body face palettes modes run fight turn gait details game` rende as folhas de referência em `output/hero/` e encerra o servidor local. O estúdio usa Vite na porta 5192 com observação de arquivos e atualização automática desligadas. O argumento `game` abre `tools/hero/review.html`, que usa as classes reais do jogo e da personalização, qualidade ultra e intervalos de 1/60 s. A sequência envia W, Shift e Espaço para verificar a saída do telhado, a troca de cabo, o deslizamento, a impulsão e a flutuação.
 

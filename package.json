@@ -19,6 +19,7 @@
     "test:wardrobe": "node tools/qa-wardrobe.mjs",
     "test:photo": "node tools/qa-photo.mjs",
     "test:visual": "node tools/qa-visual.mjs",
+    "test:launch": "node tools/qa-launch.mjs",
     "benchmark": "node tools/benchmark.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test": "tsx --test tests/*.test.ts"

@@ -80,7 +80,8 @@ export class FollowCamera {
     view.climb = mode === 'climb' || mode === 'pole'
     view.speed = Math.hypot(vel.x, vel.z)
     view.zoom = damp(this.zoom, +aiming, 17, dt)
-    view.boost = damp(this.boost, mode === 'dash' ? 1 : clamp((view.speed - 7) / 15, 0, 1), 8, dt)
+    const rising=mode==='air' ? (vel.y-12)/18 : 0
+    view.boost = damp(this.boost, mode === 'dash' ? 1 : clamp(Math.max(rising,(view.speed - 7) / 15), 0, 1), 8, dt)
     view.y = clamp(damp(this.y, pos.y, aiming ? 32 : 16, dt), pos.y - .4, pos.y + .34)
     const lift = 1.34 + view.zoom * .16 + (view.climb ? .12 : 0)
     // Never let vertical smoothing lift the ray origin through a low ceiling.

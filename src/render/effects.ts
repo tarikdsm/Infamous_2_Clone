@@ -108,6 +108,7 @@ export class Effects {
   private wireWait = 0
   private boostWait = 0
   private previousHands = [new Vector3(),new Vector3()]
+  private takeoff = new Vector3()
   private first = true
   constructor(readonly world: Queries) {
     this.root.name = 'Condutores'
@@ -141,6 +142,15 @@ export class Effects {
   motion(event: MotionEvent, body: MotionState) {
     const p = body.pos
     switch(event) {
+      case 'launch':
+        this.takeoff.copy(p).addScaledVector(body.vel,-1/120)
+        this.ripple(this.takeoff,3.25,CYAN,.49)
+        this.ripple(this.takeoff,1.46,ICE,.34)
+        V.set(0,10,0)
+        this.motes.burst(this.takeoff,48,7.2,ICE,.42,.102,17,V)
+        this.motes.burst(this.takeoff,23,8.7,GOLD,.68,.073,22,V)
+        this.flash(p,18)
+        break
       case 'jump':
         this.motes.burst(p,13,3,CYAN,.29,.075)
         break
@@ -210,6 +220,42 @@ export class Effects {
       case 'clear':
         this.award(pos,true)
         break
+    }
+  }
+
+  /** The tail follows the actual takeoff vector, including lateral momentum.
+   * Freeze both its phase and the bolt noise when the photo shutter pauses time. */
+  private ascent(age:number,hero:Hero) {
+    const fade=Math.max(0,1-age/.74)
+    if(!fade || !hero.root.visible) return
+    const phase=Math.floor(age*36)
+    for(let i=0;i<2;i++) {
+      const foot=(i?hero.sockets.rightFoot:hero.sockets.leftFoot).getWorldPosition(V)
+      const length=foot.distanceTo(this.takeoff)
+      B.copy(foot).lerp(this.takeoff,Math.min(1,6*fade/Math.max(.01,length)))
+      this.lines.bolt(foot,B,.094*fade+.018,1.84*fade,ICE,29+i*717+phase*417,false)
+      this.motes.light(foot,.86*fade,CYAN,1.6*fade)
+    }
+    if(this.lines.brightness<.5) return
+    const reach=Math.min(1,age*8)*fade
+    B.copy(rightHand)
+    B.y+=1.85*reach
+    B.x+=.26*reach*Math.cos(phase)
+    this.lines.bolt(rightHand,B,.074,.93*reach,ICE,phase*113)
+    this.motes.light(rightHand,.52*fade,CYAN,1.4*reach)
+    const height=hero.root.position.y-this.takeoff.y
+    if(height<.2) return
+    const span=Math.min(height,5.7*fade)
+    for(let i=0;i<2;i++) {
+      for(let j=0;j<=18;j++) {
+        const t=j/18, a=i*Math.PI+age*9+t*4.72
+        const r=.2+t*.73
+        B.copy(hero.root.position).lerp(this.takeoff,span*t/height)
+        B.x+=r*Math.cos(a)
+        B.z+=r*Math.sin(a)
+        if(j) this.lines.segment(V,B,.056*(1.06-t),CYAN,1.68*fade*(1-t*.86))
+        V.copy(B)
+      }
     }
   }
 
@@ -306,7 +352,7 @@ export class Effects {
       this.lines.segment(p.pos,B,p.heavy ? .37 : .21,RED,1.62,.05)
     }
   }
-  update(dt: number, clock: number, height: number, eye: Vector3, body: DisplayMotion, hero: Hero, combat: Combat) {
+  update(dt: number, clock: number, height: number, eye: Vector3, body: DisplayMotion, hero: Hero, combat: Combat, launch?:number) {
     hero.sockets.rightHand.getWorldPosition(rightHand)
     hero.sockets.leftHand.getWorldPosition(leftHand)
     this.lines.begin(eye)
@@ -315,6 +361,7 @@ export class Effects {
     this.light.intensity *= Math.exp(-13 * dt)
     if (!this.first && this.light.intensity < .1 && (body.mode === 'wire' || body.mode === 'glide')) this.flash(body.pos,.94)
     this.trails(dt,clock,body,hero,combat)
+    if(launch!==undefined) this.ascent(launch,hero)
     this.weapons(clock,combat)
     for (let i = this.arcs.length-1; i >= 0; i--) {
       const a = this.arcs[i]

@@ -54,6 +54,7 @@ export interface MotionInput {
   move: Vector3
   look: Vector3
   jumpPressed: boolean
+  launchPressed?: boolean
   jumpHeld: boolean
   dashPressed: boolean
   slamPressed: boolean
@@ -61,7 +62,7 @@ export interface MotionInput {
   /** Hold to drop from or avoid grabbing vertical surfaces and wires. */
   drop: boolean
 }
-export type MotionEvent = 'jump' | 'dash' | 'land' | 'slam' | 'wire' | 'wireSwitch' | 'climb' | 'mantle' | 'glide' | 'pole'
+export type MotionEvent = 'jump' | 'launch' | 'dash' | 'land' | 'slam' | 'wire' | 'wireSwitch' | 'climb' | 'mantle' | 'glide' | 'pole'
 export interface MotionState {
   pos: Vector3
   vel: Vector3
@@ -100,6 +101,8 @@ export type HeroAction = 'shoot' | 'punch' | 'kick' | 'pulse' | 'land' | 'hit' |
 export interface HeroPose {
   mode: MotionMode | 'down'
   velocity: Vector3
+  /** Elapsed seconds since Ascensão started, omitted during ordinary jumps. */
+  launch?: number
   /** World velocity of the support, kept separate from the walking cadence. */
   rideVelocity?: Vector3
   aim?: Vector3

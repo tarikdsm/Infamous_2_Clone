@@ -66,6 +66,7 @@ export class Game {
   private grounded = .5
   private lastMode = this.player.mode
   private lastLand = 0
+  private launchedAt = -Infinity
   private readonly stopWatching: () => void
   private unlocked=new Set<Pattern>()
   private earned=''
@@ -154,6 +155,7 @@ export class Game {
     this.hitNumbers.length = 0
     this.aiming = false
     this.lastLand = this.turn = 0
+    this.launchedAt = -Infinity
     this.lastMode = this.player.mode
     this.grounded = 0
     this.input.clear()
@@ -210,6 +212,13 @@ export class Game {
   private motionEvent(event: MotionEvent) {
     this.effects.motion(event,this.player)
     this.audio.motion(event)
+    if(event==='launch') {
+      this.battle.launched()
+      this.launchedAt=this.time
+      this.lastLand=0
+      this.rumble(194,.67,.73)
+      this.camera.impact(.36)
+    }
     if (event === 'land') this.lastLand = .224
     if (event === 'wire' || event === 'dash') this.rumble(77,.19,.37)
     if (event === 'dash') this.camera.impact(.25)
@@ -271,16 +280,20 @@ export class Game {
     worldMove(m.look,0,-1,camera.yaw)
     m.jumpPressed=c.press('jump')
     m.jumpHeld=c.held('jump')
+    // L1/LB avoids having to reach the two opposite face buttons with one thumb.
+    const shortcut=c.device!=='keys' && c.press('drop')
+    m.launchPressed=(m.jumpPressed||shortcut) && c.held('drain') && b.requestLaunch(p)
     m.dashPressed=c.press('dash')
     m.slamPressed=melee && !ground
     m.sprint=c.held('sprint')
-    m.drop=c.held('drop')
+    m.drop=c.held('drop') && !m.launchPressed
     if (this.aiming && ground) m.move.multiplyScalar(.7)
     if ((b.action==='punch' || b.action==='kick') && ground) m.move.multiplyScalar(.38)
     this.view.beforeTick()
     p.step(m,dt)
     this.traffic.step(dt,p,this.graphics.atmosphere.storm,!a.running)
     for (const event of p.events) this.motionEvent(event)
+    if(p.mode!=='air') this.launchedAt=-Infinity
     if (p.pos.y < this.city.waterY+.06 || !Number.isFinite(p.pos.lengthSq())) {
       this.recover(true)
       return
@@ -302,7 +315,7 @@ export class Game {
     actions.shoot = c.press('shoot') || c.held('shoot')
     actions.melee = melee && ground
     actions.pulse = c.press('pulse')
-    actions.drain = c.held('drain')
+    actions.drain = c.held('drain') && this.time-this.launchedAt>.52
     actions.lock = c.press('lock')
     actions.switchTarget = c.consumeTargetSwitch()
     actions.assist = this.save.settings.assist
@@ -406,12 +419,15 @@ export class Game {
     this.spin += angleDelta(this.spin,yaw) * (1-Math.exp(-dt*(melee ? 44 : constrained || this.turn > 0 ? 28 : 19)))
     this.lastLand = Math.max(0,this.lastLand-dt)
     const landing = this.lastLand>0 && !b.action && p.mode==='ground' && p.vel.length()<6
+    const airTime=this.time-this.launchedAt
+    const launch=airTime<1.1 && !this.down ? airTime : undefined
     hero.root.position.copy(shown.pos)
     hero.root.rotation.y = this.spin
     hero.root.visible = camera.distance > .7
     g.atmosphere.weather(this.save.settings.weather,dt,this.time)
     hero.update(dt,{
       mode:this.down>0 ? 'down' : p.mode, velocity:p.vel,
+      launch,
       rideVelocity:this.traffic.rideVelocity,
       aim: locked || b.action==='shoot' ? b.aimDirection : undefined,
       action: this.down ? undefined : landing ? 'land' : b.action,
@@ -428,17 +444,18 @@ export class Game {
     this.life.update(dt,this.time,cam,shown.pos,!!b.active,g.quality)
     this.traffic.present(this.time,cam.position,g.quality,g.atmosphere.storm,g.atmosphere.night,this.accumulator/step)
     this.opponents.update(dt,b)
-    effects.update(dt,this.time,g.height,cam.position,shown,hero,b)
+    effects.update(dt,this.time,g.height,cam.position,shown,hero,b,launch)
     this.markers.update(a,effects,shown.pos,this.time)
     this.ghost.draw(a,shown.pos,cam.position,this.save.settings.ghost)
     if(!reduced) this.storm.draw(effects.lines)
     effects.finish(dt)
     g.state.damage = Math.max(b.flash * 1.95,this.down ? .94 : b.health < 28 ? .19+.10*Math.sin(this.time*4) : 0)
     g.state.time = this.time
-    g.state.speed = reduced ? 0 : MathUtils.damp(g.state.speed,p.mode==='dash' ? 1 : p.mode==='slam' ? .55 : 0,15,dt)
+    g.state.speed = reduced ? 0 : MathUtils.damp(g.state.speed,p.mode==='dash' ? 1 : p.mode==='slam' ? .55 : airTime<.26?.65:0,15,dt)
     if(reduced) g.state.damage*=.42
     g.render(cam,shown.pos,this.world,dt)
     this.audio.update(dt,this.currentTrack,p,camera.right)
+    this.audio.traffic(this.traffic,g.atmosphere.storm)
   }
   dispose() {
     this.stopWatching()

@@ -217,3 +217,32 @@ test('the yellow breaker next to the starting arrow also supplies energy', () =>
   assert.equal(battle.action,'drain')
   assert(battle.drainSource.x < -13 && battle.drainSource.y>=10)
 })
+
+test('launch resolves the current power source on the first tick and spends only on success',()=>{
+  const city=createCityLayout(),world=new CollisionWorld(city)
+  const battle=new Combat(world,city),body=new MotionController(world)
+  body.teleport(v(-12,10,52))
+  battle.reset(body)
+  battle.energy=24.99
+  assert.equal(battle.requestLaunch(body),false)
+  battle.energy=25
+  assert.equal(battle.requestLaunch(body),true)
+  assert.equal(battle.energy,25)
+  battle.launched()
+  assert.equal(battle.energy,0)
+  battle.energy=100
+  battle.disabled=true
+  assert.equal(battle.requestLaunch(body),false)
+  battle.disabled=false
+  battle.arenas[0].active=true
+  assert.equal(battle.requestLaunch(body),false)
+  battle.arenas[0].active=false
+  body.teleport(v(-20,0,20))
+  assert.equal(battle.requestLaunch(body),false)
+  body.teleport(v(-12,10,52))
+  assert.equal(battle.requestLaunch(body),true)
+  body.teleport(v(0,0,0))
+  assert.equal(battle.requestLaunch(body),true) // 7.78 m from the central pole.
+  body.teleport(v(0,0,20))
+  assert.equal(battle.requestLaunch(body),false)
+})

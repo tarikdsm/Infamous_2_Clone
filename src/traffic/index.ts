@@ -33,6 +33,8 @@ export function createTraffic(city:CityLayout,world:Queries) {
   return {
     root:scene.root,
     colliders:state.colliders,
+    /** Live poses in stable fleet order, borrowed by the spatial mixer. */
+    get cars(): readonly Readonly<(typeof state.cars)[number]>[] { return state.cars },
     get riding(){ return state.riding },
     get rideVelocity(){ return state.rideVelocity },
     step(dt:number,player:MotionState,storm:number,allowRide=true){

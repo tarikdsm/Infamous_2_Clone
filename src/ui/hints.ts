@@ -23,6 +23,7 @@ function commands(d: Device) {
     glide: key(d,'jump') + ' Segure para planar',
     ride: key(d,'jump') + ' Pule no teto para pegar carona',
     riding: 'De carona &nbsp; ' + key(d,'jump') + ' Saltar &nbsp; ' + key(d,'dash') + ' Impulso',
+    ascent: key(d,'ascent') + ' Ascensão elétrica',
     map: key(d,'map') + ' Escolha uma arena ou prova no mapa',
     drain: key(d,'drain') + ' Segure para absorver carga',
     dive: key(d,'melee') + ' Mergulho de impacto',
@@ -60,7 +61,7 @@ function carAhead({ player, traffic, camera }: Context) {
 /** One line at a time. Only the line that wins this frame spends its reading time. */
 export class Hints {
   private left = {
-    path: 6, race: 3, sprint: 3.5, jump: 4, turn: 3.5, climb: 6, wall: 5,
+    path: 6, race: 3, sprint: 3.5, jump: 4, turn: 3.5, climb: 6, wall: 5, ascent: 5,
     glide: 3, ride: 4, riding: 4, map: 5, drain: 6, dive: 2.5, aim: 6, locked: 5,
   }
   private idle = 0
@@ -102,6 +103,7 @@ export class Hints {
       if (mode === 'slam') return ''
       return this.show(b.locked ? 'locked' : 'aim', dt, d)
     }
+    if (b.action==='drain' && b.canLaunch(mode)) return copy[d].ascent
     if (g.traffic.riding) {
       left.ride = 0
       if (left.riding) return this.show('riding', dt, d)
@@ -128,6 +130,7 @@ export class Hints {
       }
       if (left.sprint) return this.show('sprint', dt, d)
       if (left.jump) return this.show('jump', dt, d)
+      if (left.ascent && b.canLaunch(mode)) return this.show('ascent', dt, d)
     } else if (mode === 'ground') {
       const start = g.city.spawn.distanceToSquared(p.pos) < 120 && Math.abs(p.pos.y - g.city.spawn.y) < .5
       if (start && left.path) {

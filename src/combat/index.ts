@@ -31,6 +31,7 @@ const F = new Vector3(), A = new Vector3(), B = new Vector3()
 const range = 58
 const attackRange = 3.1
 const pulseCost = 35
+export const launchCost = 25
 const durations: Record<HeroAction, number> = {
   punch: .345, kick: .49, shoot: .208, pulse: .52, land: .26, hit: .27, drain: .65,
 }
@@ -78,6 +79,25 @@ export class Combat {
   }
   get progress() { return this.action ? Math.min(1, this.age / durations[this.action]) : 0 }
   get active() { return this.arenas.find(a => a.active) }
+  canLaunch(mode: MotionState['mode']) {
+    return (mode==='ground'||mode==='wire'||mode==='pole') && this.canDrain && !this.disabled &&
+      this.energy>=launchCost && this.health>0 && (!this.action || this.action==='drain') && !this.active
+  }
+  /** Input can arrive on the first tick after travel, before the HUD has seen a source. */
+  requestLaunch(body:MotionState) {
+    if(this.disabled || this.arenas.some(a=>!a.completed && Math.abs(body.pos.y-a.mark.pos.y)<5 &&
+      body.pos.distanceToSquared(a.mark.pos)<=a.mark.radius**2)) return false
+    this.body=body
+    this.chest.copy(body.pos).setY(body.pos.y+1.12)
+    this.findSource()
+    return this.canLaunch(body.mode)
+  }
+  /** Motion emits launch only after clearance. A blocked takeoff costs nothing. */
+  launched() {
+    this.action=undefined
+    this.clearQueuedAttacks()
+    this.pay(launchCost)
+  }
 
   clearQueuedAttacks() {
     this.queuedMelee = 0

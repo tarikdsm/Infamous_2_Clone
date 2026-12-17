@@ -38,6 +38,7 @@ Os fios são guias de movimento. Não bloqueiam disparos nem a câmera. Os poste
 | Situação | Entrada e comportamento esperado | Condição de saída |
 | --- | --- | --- |
 | Corrida e salto | Acelerar na direção desejada. Manter o salto durante a queda ativa o planeio elétrico depois de uma espera curta. | Soltar encerra o planeio. Pousar restaura as ações aéreas. |
+| Ascensão elétrica | Segurar Absorver perto de uma fonte, sobre um fio ou em um poste e tocar Salto. Soltar a direção permite subir na vertical. | Manter Salto até o ápice para planar. A direção continua disponível durante o voo. |
 | Parede | Com intenção contra uma face escalável, projetar a entrada no plano da parede. O comando para dentro sobe, o lateral percorre a fachada. Reter a face por uma tolerância curta nas juntas. | Saltar afasta da face. Direção oposta solta. No alto, só transpor com espaço para o corpo inteiro. |
 | Poste | Manter a direção de aproximação para subir, mesmo ao tocar fora do eixo. O comando lateral gira o corpo ao redor do poste. | Saltar, afastar ou alcançar o topo. Na conexão, escolher a linha pela direção. |
 | Fio | Ao passar perto dos pés em descida ou ao sair de uma conexão, verificar distância real à curva e caminho livre. Projetar a intenção na tangente, com zona morta para parar, marcha analógica e deslizamento rápido. | Saltar preserva embalo. Em cruzamentos, escolher a saída alinhada ao comando. Sem saída, manter um apoio válido ou sair com a velocidade atual. |
@@ -50,6 +51,14 @@ Para ganhar velocidade, manter a direção do cabo e tocar **Q**, **B** ou **cí
 
 Na física, o incremento segue o fio quando a intensidade direcional supera 20% após a zona morta e o ângulo com a tangente é inferior a cerca de 24° em qualquer dos dois sentidos. Nesse intervalo, `mode` vale `dash`, mas `wireId` e `support` continuam disponíveis. Ao saltar com mais de 14 m/s, desvios pequenos de rumo recebem menos aceleração lateral. Isso preserva o embalo se a câmera ainda estiver acompanhando uma curva. Virar deliberadamente ou planar devolve o controle normal. A captura na descida continua limitada a 58 cm no plano horizontal.
 
+### Ascensão elétrica
+
+Em exploração livre, segure **R** e toque **Espaço** quando estiver em pé ao alcance de uma fonte, equilibrando-se no fio ou subindo um poste. Solte a direção para voltar ao mesmo fio na descida. Para alcançar outra cobertura, mantenha a corrida na direção do cabo e segure **Espaço** até começar a planar. Em uma fachada alta, continue apontando para a parede se quiser agarrá-la no alto.
+
+O jogo verifica a fonte, a energia e a disponibilidade da ação antes de enviar `launchPressed`. A física aceita um toque por vez com apoio em `ground`, `wire` ou `pole`. Ela verifica se o piso continua sob os pés e se o corpo inteiro pode subir os primeiros 1,20 m. Um teto imediato bloqueia a saída. O pedido consome o toque de salto do mesmo passo, sem guardar outro salto para o pouso. Um pedido de impacto aéreo ou impulso disponível tem prioridade. Só o evento `launch` confirma a saída e autoriza o gasto de energia.
+
+A subida usa o modo `air` e as colisões normais do cilindro. Sem direção, Íris elimina o deslocamento lateral da saída, inclusive sobre o teto de um veículo. Com direção, ela mantém a componente de velocidade alinhada e começa a manobrar desde o primeiro passo. O contato lateral permite deslizar pela parede sem iniciar uma escalada. Um teto mais alto interrompe a subida no ponto de contato. Os apoios voltam a aceitar captura assim que a velocidade vertical deixa de ser positiva. O ponto mais alto continua valendo para calcular a força de um mergulho.
+
 ## Ajustes em uso
 
 | Grandeza | Valor |
@@ -57,6 +66,7 @@ Na física, o incremento segue o fio quando a intensidade direcional supera 20% 
 | Cilindro vertical de Íris | 32 cm de raio e 1,78 m de altura |
 | Velocidade normal e acelerada | 6,5 e 10,8 m/s no chão, 5,5 e 8 m/s na fachada, 8 e 17,5 m/s no cabo |
 | Salto | 10,7 m/s para cima, gravidade de 26 m/s², tolerâncias de 110 ms depois da borda e 135 ms antes do pouso |
+| Ascensão | 29 m/s para cima. Ganho de 16,05 m em 133 passos, cerca de 1,11 s em espaço livre |
 | Planeio | Limite de 2,65 m/s de queda e até 14 m/s horizontais |
 | Calçada e transposição | Passo automático de até 30 cm. Transpor a partir de 1,12 m da borda, em 310 ms ou cerca de 224 ms numa corrida frontal contra um objeto de menos de 1,70 m |
 | Esquiva | 4 m em 160 ms, 420 ms de intervalo e uma carga aérea |
@@ -64,7 +74,9 @@ Na física, o incremento segue o fio quando a intensidade direcional supera 20% 
 
 ## Validação
 
-Executar `tsx --test tests/motion*.test.ts` com o executável instalado no projeto. São 37 casos. A travessia mantendo a direção norte parte da gráfica, entra no cabo no passo 111 e passa pelos dois primeiros postes nos passos 166 e 767. Com corrida, os mesmos eventos ocorrem nos passos 73, 103 e 378. A bateria cobre desvios laterais de 8% na entrada, o retorno à gráfica, os 120 cabos nos dois sentidos e as 256 aproximações aos 64 postes da planta. O teste do impulso também percorre o centro dos 112 vãos com pelo menos 10 m nos dois sentidos. A sequência de comandos indexada por passo reproduziu a mesma trajetória agrupando o trabalho em quadros de 30, 60 e 144 Hz.
+Executar `tsx --test tests/motion*.test.ts` com o executável instalado no projeto. São 51 casos. A travessia mantendo a direção norte parte da gráfica, entra no cabo no passo 111 e passa pelos dois primeiros postes nos passos 166 e 767. Com corrida, os mesmos eventos ocorrem nos passos 73, 103 e 378. A bateria cobre desvios laterais de 8% na entrada, o retorno à gráfica, os 120 cabos nos dois sentidos e as 256 aproximações aos 64 postes da planta. O teste do impulso também percorre o centro dos 112 vãos com pelo menos 10 m nos dois sentidos. A sequência de comandos indexada por passo reproduziu a mesma trajetória agrupando o trabalho em quadros de 30, 60 e 144 Hz.
+
+Os 14 casos de `node --import tsx --test tests/motion.launch.test.ts` testam a física após a autorização da Ascensão. Incluem saída por todos os 64 postes, ida e volta nos 120 cabos e nas 32 caixas da planta, liberação do furgão em movimento, teto lateral baixo e colisão com uma viga de 1 mm. Outros casos conferem a prioridade das ações, o bloqueio de reativação no ar, o planeio, o mergulho e a transição para um telhado ou parede.
 
 Medição local isolada em Node 26.12.1 com corrida para o norte desde a gráfica. Após 100 lotes de aquecimento, 250 lotes de 1.024 passos custaram 0,756 ms de mediana por lote e 1,159 ms no percentil 95. Esta medição exclui renderização, trânsito, combate, câmera e coleta de entrada.
 
