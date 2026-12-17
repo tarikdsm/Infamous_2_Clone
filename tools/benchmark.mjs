@@ -60,7 +60,7 @@ try {
       }
       const text=id=>document.getElementById(id)?.innerText
       const canvas=document.getElementById('view')
-      return {deltas,stats:text('stats'),area:text('location'),width:canvas.width,height:canvas.height}
+      return {deltas,stats:text('stats'),area:document.getElementById('location')?.textContent,width:canvas.width,height:canvas.height}
     },seconds)
     const {deltas,...where}=info
     const metrics={...summarize(deltas),...where}
