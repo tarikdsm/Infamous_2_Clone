@@ -2,6 +2,7 @@ import { Euler, Quaternion, Vector3 } from 'three'
 import type { Color } from 'three'
 import type { HeroPose } from '../contracts.ts'
 import { LimbSolver } from './ik.ts'
+import { Grip } from './grip.ts'
 import { Surf } from './surf.ts'
 import type { Rig } from './rig.ts'
 
@@ -16,7 +17,7 @@ const smooth = (a: number, b: number, x: number) => {
 function targets() {
   return {
     hand: new Vector3(), foot: new Vector3(), pole: new Vector3(), knee: new Vector3(),
-    pitch: 0, yaw: 0, toe:0, wrist: 0, twist: 0, grip: 0,
+    pitch: 0, yaw: 0, toe:0, wrist: 0, twist: 0, grip: 0, contact:0, wristQ:new Quaternion(),
   }
 }
 
@@ -24,7 +25,10 @@ export function animate(rig: Rig, energy: Color) {
   const { root, hip, back, head, blink, sight, hood, limbs, scarf } = rig
   const solver = new LimbSolver()
   const surf = new Surf()
+  const grip = new Grip()
+  const shoulder = new Vector3()
   const velocity = new Vector3(), support = new Vector3(), aim = new Vector3()
+  const linkDir = new Vector3()
   const roof = new Vector3(), priorRoof = new Vector3(), load = new Vector3()
   let bracing=0, onVehicle=false
   const inverse = new Quaternion(), chest = new Quaternion(), bootQ = new Quaternion()
@@ -35,6 +39,7 @@ export function animate(rig: Rig, energy: Color) {
   let lastLaunch = 0, recovery = recoveryTime, sweepOut = 0
   let lastAge = -1, interrupted = false
   let surfTransfer=1, waterJump=false, surfaceY=0
+  let wallExit=0, linked=false, settle=0
   let time = 0, cycle = 0, wind = 0, inertia = 0, lastYaw = 0, clothPhase = 0, swirl = 0, moving=false
 
   return function update(dt: number, pose: HeroPose) {
@@ -44,8 +49,20 @@ export function animate(rig: Rig, energy: Color) {
     const ground = mode === 'ground', wire = mode === 'wire', down = mode === 'down'
     const climb = mode === 'climb' || mode === 'pole', mantle = mode === 'mantle'
     const dash = mode === 'dash', glide = mode === 'glide', air = mode === 'air', slam = mode === 'slam'
+    if (!climb && !mantle && (previous==='climb' || previous==='pole' || previous==='mantle')) grip.release()
+    const link=dash && !!pose.link && pose.link.lengthSq()>.0001
+    if (linked && !link) settle=.145
+    else settle=Math.max(0,settle-dt)
+    linked=link
+    if (air && (previous==='climb'||previous==='pole')) wallExit=.12
+    else wallExit=air ? Math.max(0,wallExit-dt) : 0
     inverse.copy(root.quaternion).invert()
     velocity.copy(pose.velocity).applyQuaternion(inverse)
+    if (link) linkDir.copy(pose.link!).applyQuaternion(inverse).normalize()
+    const reachPitch=link ? Math.asin(Math.min(1,Math.max(-1,linkDir.y))) : 0
+    const reachYaw=link ? Math.max(-1.28,Math.min(1.28,Math.atan2(-linkDir.x,-linkDir.z))) : 0
+    const tow=link ? smooth(.015,.33,phase) : 0
+    const catchLine=link ? smooth(.63,1,phase) : 0
     if (pose.support) support.copy(pose.support).applyQuaternion(inverse).normalize()
     else support.set(0,0,-1)
     if (pose.aim) aim.copy(pose.aim).applyQuaternion(inverse).normalize()
@@ -85,9 +102,10 @@ export function animate(rig: Rig, energy: Color) {
     onVehicle=riding
     bracing=lerp(bracing,riding ? .51+.49*smooth(.4,7,roof.length()) : 0,1-Math.exp(-dt*14))
     const brace=ground ? bracing*(1-walk) : 0
-    const skate = wire ? smooth(8,13,speed) : 0
+    const pitch = wire ? Math.asin(Math.max(-1,Math.min(1,support.y))) : 0
+    const grade=smooth(.18,.64,Math.abs(pitch))
+    const skate = wire ? Math.max(smooth(8,13,speed),intensity*grade) : 0
     const balance = wire ? intensity*(1-skate) : 0
-    const pitch = Math.max(-.38,Math.min(.38,Math.asin(Math.max(-1,Math.min(1,support.y)))))
     const wireYaw = wire && Math.hypot(support.x,support.z)>.1 ? Math.atan2(-support.x,-support.z) : 0
     const stride = lerp(.664,.714,run)
     const freq = speed<2 ? speed/lerp(.88,1.3,smooth(.1,1.92,speed))
@@ -123,10 +141,9 @@ export function animate(rig: Rig, energy: Color) {
     const pulse = action==='pulse' ? 1-smooth(.23,.91,phase) : 0
     const drain = action==='drain' ? 1-launch : 0
     const shoot = action==='shoot' ? 1-smooth(.53,1,phase) : 0
-    const aimPower = pose.aim && !action ? 1-launch : shoot
+    const aimPower = pose.aim && !action && !link ? 1-launch : shoot
     const yawAim = Math.max(-1.33,Math.min(1.33,Math.atan2(-aim.x,-aim.z)))
     const pitchAim = Math.asin(Math.max(-1,Math.min(1,aim.y)))
-    const mantleRise = smooth(.04,.62,phase)*(1-smooth(.67,1,phase))
 
     // Hip translation is visual only. Ground reaction and impulses stay in the controller.
     let h = .914+.003*breath, lean = -.06, turn = -.09, tilt = .012
@@ -167,21 +184,23 @@ export function animate(rig: Rig, energy: Color) {
       }
     } else if (wire) {
       h = .815-.113*skate+.014*Math.sin(time*5)+balance*(bounce*.026-.011)
-        -Math.abs(pitch)*(.102+.218*balance) - .054*Math.abs(Math.sin(wireYaw))
+        -Math.abs(pitch)*(.102+.218*balance+.052*grade) - .054*Math.abs(Math.sin(wireYaw))
       x = .038*Math.sin(time*2.79)
       z = .038*skate
       lean = -.142-.48*skate-.21*balance
       turn = .21+.28*skate
       tilt = -.13*Math.sin(time*2.79)
       hipTwist = .37+.22*skate
+      h-=.076*Math.sin(Math.PI*settle/.145)
     } else if (climb || mantle) {
-      h = .884+.023*bounce-.17*mantleRise
-      x = .044*swing
-      z = .104+.08*mantleRise
-      lean = -.24-.47*mantleRise
-      turn = .13*swing
-      hipTwist = -.14*swing
-      tilt = .095*swing
+      grip.prepare(pose,root.position,inverse,dt)
+      h = grip.y
+      x = grip.x*Math.cos(grip.yaw)+grip.z*Math.sin(grip.yaw)
+      z = grip.z*Math.cos(grip.yaw)-grip.x*Math.sin(grip.yaw)
+      lean = grip.pitch
+      turn = grip.shoulders+grip.yaw
+      hipTwist = grip.twist+grip.yaw
+      tilt = grip.tilt
     } else if (glide) {
       h = .88+.026*Math.sin(time*2.9)
       lean = -.91
@@ -205,6 +224,16 @@ export function animate(rig: Rig, energy: Color) {
         tilt=lerp(tilt,-.134+.365*drive-.116*unfold,launch)
         hipTwist=lerp(hipTwist,.222-.536*extend+.263*unfold,launch)
       }
+    } else if (link) {
+      // Right hand takes the line, the far shoulder and right boot trail.
+      // Fold the left knee under the body before touching the cable.
+      h=.695+.161*tow-.159*catchLine
+      x=-.062+.061*catchLine
+      z=.072*tow-.081*catchLine
+      lean=lerp(-.492-.435*tow+.59*reachPitch,-.482,catchLine)
+      tilt=.149+.13*tow-.223*catchLine
+      turn=.411+.46*reachYaw-.094*catchLine
+      hipTwist=-.221+.228*reachYaw+.593*catchLine
     } else if (dash || slam) {
       h = dash ? .64+.05*Math.sin(phase*Math.PI) : .77
       lean = dash ? -1.18 : -.69
@@ -239,6 +268,7 @@ export function animate(rig: Rig, energy: Color) {
     previousAction = action
     transition = Math.max(0,transition-dt)
     let blend = reset || transition <= 0 || active || shoot || pulse || drain || down ? 1 : 1-Math.exp(-dt*29)
+    if ((mantle || climb && grip.guarded) && pose.grip) blend=1
     const releasing=recovery<recoveryTime
     let arcOut=0
     if (surfTransfer<1 && !active && !shoot && !pulse && !drain && !down && !wire && !launch && !releasing) {
@@ -261,17 +291,19 @@ export function animate(rig: Rig, energy: Color) {
       blend=lerp(1-Math.exp(-dt*rate),1,smooth(.022,.113,age))
     }
     const torsoBlend=skimming && focus && !reset ? Math.min(blend,1-Math.exp(-dt*26)) : blend
-    hip.position.lerp(temp.set(x,h,z),blend)
+    hip.position.lerp(temp.set(x,h,z),climb ? Math.max(.72,blend) : blend)
     hip.quaternion.slerp(bootQ.setFromEuler(angles.set(0,hipTwist,-tilt*.21)),torsoBlend)
     chest.setFromEuler(angles.set(lean,yaw,tilt,'YXZ'))
     back.quaternion.slerp(bootQ.copy(hip.quaternion).invert().multiply(chest),torsoBlend)
     chest.multiplyQuaternions(hip.quaternion,back.quaternion)
     const gaze = Math.sin(time*.92)+.29*Math.sin(time*2.11)
     const rest = ground ? (1-(skimming ? surf.stance : walk))*(1-focus) : 0
-    head.quaternion.slerp(bootQ.setFromEuler(angles.set(-lean*.78 + (climb ? .36 : 0)
+    const gazeYaw=climb || mantle ? grip.shoulders+.24*grip.side : yaw
+    head.quaternion.slerp(bootQ.setFromEuler(angles.set(-lean*.78 + (climb ? grip.glance : 0)
       + pitchAim*.56*focus + .017*breath + (down ? -.61 : 0) - (slam ? .67 : 0)
-      + launch*(.18+.294*drive-.207*unfold)+(skimming ? .072*surf.tuck : 0),
-      -.79*yaw + yawAim*.57*focus + rest*.078*gaze-.169*launch
+      + launch*(.18+.294*drive-.207*unfold)+(skimming ? .072*surf.tuck : 0)
+      +(link ? .615*reachPitch*(1-.67*catchLine) : 0),
+      -.79*gazeYaw + yawAim*.57*focus + rest*.078*gaze-.169*launch+.432*reachYaw
         -(skimming ? .182*surf.bank*(1-focus) : 0),-.72*tilt+.023*rest*Math.sin(1.41*time),'YXZ')),torsoBlend)
     const blinkAt=time%8.69
     const eyeOpen=smooth(.012,.098,Math.min(Math.abs(blinkAt-2.69),Math.abs(blinkAt-6.23),Math.abs(blinkAt-6.54)))
@@ -279,7 +311,8 @@ export function animate(rig: Rig, energy: Color) {
     const glance=rest*(.56*Math.tanh(6*Math.sin(time*1.37))+.27*Math.sin(time*.73))
     sight.position.set(.00116*(glance-yawAim*focus*.67),.00033*(pitchAim*focus+.47*Math.sin(time*1.7)+launch),0)
     const c = sat(pose.charge)
-    energy.setScalar(.43+c*1.31 + (shoot+drain+pulse)*.89+.065*breath+launch*(.53+.66*sweep))
+    energy.setScalar(.43+c*1.31 + (shoot+drain+pulse)*.89+.065*breath+launch*(.53+.66*sweep)
+      +(link ? 1.27-.46*catchLine : 0))
 
     for (let i=0; i<2; i++) {
       const limb = limbs[i]
@@ -293,6 +326,7 @@ export function animate(rig: Rig, energy: Color) {
       goal.wrist = 0
       goal.twist = -.1*s
       goal.grip = .34
+      goal.contact = 0
       foot.set(.151*s, .09, .075*s)
       knee.set(s*.143,0,-1)
       palm.set(.065*s,-.531,-.104-.035*s + .016*breath)
@@ -348,27 +382,24 @@ export function animate(rig: Rig, energy: Color) {
       } else if (wire) {
         const forward = lerp(s*(.165+.112*skate),travel,balance)
         const lift = .09+balance*rise*.321
-        const width=s*(.003+.054*arc*balance), along=forward*Math.cos(pitch)+lift*Math.sin(pitch)
+        // The sole socket sits two centimetres ahead of the ankle. Keep
+        // its centre on the cable as the boot turns into a fast slide.
+        goal.toe=-.055*s+.23*skate
+        const width=s*(.003+.054*arc*balance)+.02*Math.sin(goal.toe)
+        const along=forward*Math.cos(pitch)+lift*Math.sin(pitch)
         foot.set(width*Math.cos(wireYaw)+along*Math.sin(wireYaw),lift*Math.cos(pitch)-forward*Math.sin(pitch),
           along*Math.cos(wireYaw)-width*Math.sin(wireYaw))
         goal.pitch = pitch-arc*balance*.54
         goal.yaw = wireYaw
-        goal.toe=-.055*s+.23*skate
         knee.set(.34*s,0,-1)
         palm.set(s*(.526-.098*skate-.066*balance),-.113-.11*skate+.105*s*Math.sin(time*2.6),
           .082*s+.152*skate+.157*balance*Math.cos(tau*gait))
         pole.set(s*.15,-.47,1)
         goal.grip = 0
       } else if (climb || mantle) {
-        const poleClimb = mode==='pole'
-        const t = Math.cos(tau*gait)
-        foot.set(s*(poleClimb ? .066 : .151),.247-.152*t+.194*mantleRise*(s===1 ? 1 : .18),-.159)
-        goal.pitch = -.35
-        knee.set(s*.68,-.13,-.79)
-        palm.set((poleClimb?-.122:.014)*s,.184+.252*t,-.291+s*.026*swing)
-        pole.set(s*.91,-.81,.21)
-        if (mantle) palm.set(.067*s,-.193-.246*mantleRise,-.31+.135*mantleRise)
-        goal.grip = .01
+        shoulder.copy(sleeve.position).applyQuaternion(chest).add(hip.position)
+          .add(temp.copy(back.position).applyQuaternion(hip.quaternion))
+        grip.limb(s,shoulder,goal)
       } else if (glide) {
         foot.set(.19*s, .44+s*.105,.525-.081*s)
         goal.pitch = -1.13
@@ -409,6 +440,29 @@ export function animate(rig: Rig, energy: Color) {
             goal.wrist=.298*drive*launch
             goal.grip=lerp(goal.grip,.204+.29*unfold,launch)
           }
+        }
+      } else if (link) {
+        const trail=s===1
+        const lift=trail ? .176+.206*tow : .273+.295*tow
+        foot.set(s*(.168-.153*catchLine),lerp(lift,.101,catchLine),
+          lerp(trail ? .341+.291*tow : -.163+.314*tow,.209*s,catchLine))
+        goal.pitch=lerp(trail ? -1.23 : -.81,-.094,catchLine)
+        knee.set(s*.269,0,-1)
+        if (trail) {
+          const length=.527+.027*tow-.128*catchLine
+          palm.copy(linkDir).multiplyScalar(length)
+          palm.x+=.033+.187*catchLine
+          palm.y+=.062*catchLine
+          pole.set(.83,-.713,.466)
+          goal.grip=.107+.617*Math.sin(Math.PI*phase)
+          goal.wrist=.32+.217*tow
+          goal.twist=.29
+        } else {
+          palm.set(-.166-.297*catchLine,-.232-.056*Math.sin(phase*Math.PI),
+            .179+.258*tow-.324*catchLine)
+          pole.set(-.27,-.64,.92)
+          goal.grip=.217
+          goal.wrist=.294
         }
       } else if (dash || slam) {
         foot.set(s*.187,.402+s*.086,.225+.34*s)
@@ -453,19 +507,30 @@ export function animate(rig: Rig, energy: Color) {
         }
       }
       const now = current[i]
-      const plant=wire ? 1 : Math.max(blend,kick)
-      const armBlend=shoot && s===1 ? 1 : Math.max(blend,punch)
+      const plant=wire ? 1 : Math.max(blend,kick,climb ? .64 : 0)
+      const armBlend=(shoot || link) && s===1 ? 1 : Math.max(blend,punch,climb ? .94 : 0)
       now.foot.lerp(foot,plant)
+      // Catch the wall in depth first. Let the palms slide up into their
+      // first holds, avoiding a sudden reach from a low running arm.
+      if (climb && transition>0 && !action && !focus && blend<1)
+        palm.y=lerp(now.hand.y,palm.y,blend/armBlend)
       now.hand.lerp(palm,armBlend)
       if (s===1 && !action) now.hand.x+=arcOut
       now.pole.lerp(pole,armBlend)
-      now.knee.lerp(knee,blend)
+      now.knee.lerp(knee,plant)
       now.pitch = lerp(now.pitch,goal.pitch,plant)
       now.yaw = lerp(now.yaw,goal.yaw,plant)
       now.toe = lerp(now.toe,goal.toe,plant)
       now.wrist = lerp(now.wrist,goal.wrist,armBlend)
       now.twist = lerp(now.twist,goal.twist,armBlend)
       now.grip = lerp(now.grip,goal.grip,armBlend)
+      now.contact = lerp(now.contact,action || focus ? 0 : goal.contact,armBlend)
+      if (goal.contact) now.wristQ.copy(goal.wristQ)
+      if (wallExit && !launch && !action) {
+        shoulder.copy(sleeve.position).applyQuaternion(chest).add(hip.position)
+          .add(temp.copy(back.position).applyQuaternion(hip.quaternion))
+        grip.detach(shoulder,now.hand,root.position,inverse)
+      }
       origin.copy(thigh.position).applyQuaternion(hip.quaternion).add(hip.position)
       if (skimming && !(kick && s===1)) {
         // During touchdown the airborne pelvis may still be above its
@@ -488,6 +553,10 @@ export function animate(rig: Rig, energy: Color) {
       solver.solve(hip.quaternion,thigh,shin,boot,temp,now.knee,false,bootQ)
       solver.solve(chest,sleeve,cuff,hand,now.hand,now.pole,true)
       hand.rotation.set(0,now.twist,now.wrist)
+      if (now.contact>.001) {
+        bootQ.copy(chest).multiply(sleeve.quaternion).multiply(cuff.quaternion).invert().multiply(now.wristQ)
+        hand.quaternion.slerp(bootQ,now.contact)
+      }
       fingers.rotation.z = -s*now.grip
       const braidPitch = -.052*Math.sin(time*3.2+s) - .116*walk*swing + .117*lean-.048*wind
       braid.rotation.x = launch || releasing || surfTransfer<1 ? lerp(braid.rotation.x,braidPitch,blend) : braidPitch

@@ -57,6 +57,21 @@ try {
     await capture('surf-actions',['shoot','pulse','punch','kick'].map(action=>glide(1.22,22,0,action)),2,2)
     await capture('surf-jump',[3.37,1.42].flatMap(a=>[0,5,10,44,50,58].map(n=>[a,1.6,.85,5.73,'surf-jump',22,0,n])),6,2)
   }
+  if(sets.includes('grip')) {
+    await page.setViewportSize({width:1800,height:920})
+    const hold=(mode,n,a=1.64,d=5.33,y=.87,high=1.33)=>[a,high,y,d,mode,0,0,n]
+    await capture('wall',[3.2,1.72].flatMap(a=>[14,18,21,24,27].map(n=>hold('wall',n,a))),5,2)
+    await capture('vault',[2.7,1.61].flatMap(a=>[76,81,85,87,90,95].map(n=>hold('wall',n,a,5.24,.82))),6,2)
+    await capture('post',[2.56,1.32].flatMap(a=>[21,29,65,71,77,83].map(n=>hold('shaft',n,a,5.68,.89))),6,2)
+    await capture('awning',[2.97,1.67].flatMap(a=>[14,17,19,23,27,30].map(n=>hold('lip',n,a,5.37,.94))),6,2)
+    await capture('corners',[...([27,28,29,35].map(n=>hold('inner',n,3.91,5.8))),
+      ...([43,45,47,50].map(n=>hold('outer',n,2.62,5.63)))],4,2)
+  }
+  if(sets.includes('link')) {
+    await page.setViewportSize({width:1800,height:920})
+    await capture('link',[2.62,1.32].flatMap(a=>[0,5,12,19,26,31].map(n=>[a,1.29,.85,7.4,'link',0,0,n])),6,2)
+    await capture('cable',[3.72,1.61].flatMap(a=>[-.87,-.44,0,.44,.87].map(t=>[a,1.45,.77,5.31,'cable',17.5,t])),5,2)
+  }
   if(sets.includes('game')){
     await page.setViewportSize({width:1600,height:900})
     await page.goto('http://127.0.0.1:5192/tools/hero/review.html')
