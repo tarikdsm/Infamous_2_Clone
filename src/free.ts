@@ -11,6 +11,12 @@ export function withinBay(x:number,z:number) {
   return {x:x*k,z:z*k}
 }
 
+export function overBridge(x:number,z:number) {
+  const span = x>=-232 && x<=-207 && z>=-120 && z<=72.8
+  const stairs = x>=-220 && x<=-168 && z>=-118 && z<=-106
+  return span || stairs
+}
+
 type Fleet=readonly Readonly<Vehicle>[]
 
 // The physics broad phase follows the current player. During travel these
@@ -65,7 +71,7 @@ export function destination(city:CityLayout,world:Queries,x:number,z:number,cars
     if(!pos || !world.canStand(pos,HERO_RADIUS+.025,HERO_HEIGHT+.04)) continue
     const kind=city.solids.find(s=>s.id===support.solidId)?.kind
     const name=kind==='water'?'Baía do Farol':kind==='tree'?'Copa da árvore':kind==='vehicle'?'Veículo estacionado':
-      kind==='bridge'?'Porto':kind==='building'||kind==='roof'?'Cobertura':kind==='ground'?'Rua':!kind?'Poste':'Apoio'
+      kind==='bridge'?(overBridge(pos.x,pos.z)?'Ponte das Velas':'Porto'):kind==='building'||kind==='roof'?'Cobertura':kind==='ground'?'Rua':!kind?'Poste':'Apoio'
     return {id:'livre',kind:'district',name,pos,radius:3}
   }
   return null

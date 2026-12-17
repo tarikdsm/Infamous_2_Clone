@@ -4,6 +4,7 @@ import { harborLayer } from '../render/mirror.ts'
 import { ocean, skyline } from './bay.ts'
 import { leafAtlas } from './botany.ts'
 import { architecture } from './buildings.ts'
+import { drawBridge } from './bridge.ts'
 import { dress } from './fixtures.ts'
 import { Batch, Tile, type Layers } from './geometry.ts'
 import { blockGrid, planCity, sectorCenter, streetGrid } from './layout.ts'
@@ -62,7 +63,12 @@ export function createCity(): City {
     foundation.floor(166.2*sign,0,0,3.6,328.8,0xab9c89,Tile.Slab,1,58)
   }
   mount(foundation,'Cais')?.layers.enable(harborLayer)
-  const sectors: { x: number; z: number; nearby: Mesh | null; detail: Mesh | null }[] = []
+  const sectors: { x: number; z: number; rx?:number; rz?:number; nearby: Mesh | null; detail: Mesh | null }[] = []
+  const bridge:Layers={solid:new Batch(),nearby:new Batch(),detail:new Batch()}
+  drawBridge(bridge)
+  mount(bridge.solid,'Ponte das Velas',true)?.layers.enable(harborLayer)
+  sectors.push({x:-201,z:-21.5,rx:33,rz:96.5,
+    nearby:mount(bridge.nearby,'Passarela da ponte'),detail:mount(bridge.detail,'Detalhes da ponte')})
 
   // Flush each region to GPU-ready typed buffers before building the next.
   for (const x of blockGrid) for (const z of blockGrid) {
@@ -106,9 +112,9 @@ export function createCity(): City {
       water.material.uniforms.tick.value = time
       if(faults[3] && time-faults[2]>2.45) faults.fill(0)
       trees.update(eye,quality)
-      for (const {x,z,nearby,detail} of sectors) {
-        const dx = Math.max(0, Math.abs(eye.x - x) - 20)
-        const dz = Math.max(0, Math.abs(eye.z - z) - 20)
+      for (const {x,z,rx=20,rz=20,nearby,detail} of sectors) {
+        const dx = Math.max(0, Math.abs(eye.x - x) - rx)
+        const dz = Math.max(0, Math.abs(eye.z - z) - rz)
         const dist2 = dx * dx + dz * dz
         if (nearby) {
           nearby.visible = dist2 < (furnishingRange[quality] + (nearby.visible ? 6 : 0)) ** 2

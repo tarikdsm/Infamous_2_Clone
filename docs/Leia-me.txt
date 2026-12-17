@@ -28,7 +28,7 @@ Segure C para soltar o fio ou interromper o voo.
 Na exploração livre, sobre o fio ou junto a uma fonte de energia, segure R
 e toque Espaço para subir com a Ascensão elétrica. Mantenha Espaço para planar.
 
-M abre o mapa. Os 14 destinos mantêm a cidade livre. Clique num ponto ou
+M abre o mapa. Os 15 destinos mantêm a cidade livre. Clique num ponto ou
 aperte G para escolher a chegada. Enter viaja até lá. F marca o caminho.
 As abas Provas e Arenas iniciam atividades opcionais. Q e E trocam a aba.
 

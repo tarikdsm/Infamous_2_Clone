@@ -14,7 +14,7 @@ Este primeiro distrito é uma área livre para testar a movimentação, a câmer
 - Corra em direção a um prédio ou poste para subir. Mantenha o salto pressionado durante a descida para planar. Para descer sem se prender a novos apoios, segure **C** ou **L1**.
 - No jogo livre, mire em um cabo a até 32 metros. Quando aparecer o losango azul, use **Q** com o botão direito pressionado para saltar até o ponto indicado. A Tração custa 15 de carga. Use **C** para interromper o voo se precisar descer.
 - No fio, no poste ou ao lado de uma das 32 caixas elétricas, segure **R** e toque **Espaço**. A Ascensão elétrica gasta 25 de carga. Continue segurando o salto para planar depois da subida.
-- Use **M** para visitar os 14 destinos. Todos mantêm o jogo livre. Com o mapa aberto, clique em outro ponto ou use **G** e mova o cursor. **Enter** viaja para a superfície indicada e **F** cria uma marca para chegar por conta própria.
+- Use **M** para visitar os 15 destinos. Todos mantêm o jogo livre. Com o mapa aberto, clique em outro ponto ou use **G** e mova o cursor. **Enter** viaja para a superfície indicada e **F** cria uma marca para chegar por conta própria.
 - Em **Pausa → Exploração livre**, guarde sua posição e câmera para repetir uma manobra com **V**, até em cima de um fio. Se quiser experimentar os poderes sem limites de energia ou vida, ative as opções da sessão nesse menu.
 - Pressione **B** ou escolha **Pausa → Chamar máquinas**. Os adversários aparecem onde você estiver. Repita para dispensá-los. A onda elétrica afasta as máquinas. Um ataque do alto ganha força e alcance.
 - Se quiser um desafio, abra **Mapa → Arenas** para enfrentar ondas ou **Mapa → Provas** para correr. Nessas atividades a carga e a vida seguem as regras normais.

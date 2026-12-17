@@ -106,6 +106,7 @@ function makeContacts({ solids, poles }: CityLayout) {
 
 const atlasVertex = `
   #include <uv_vertex>
+  vMapUv.x = abs(vMapUv.x);
   cityTile = floor(vMapUv.x / 128.);
   vMapUv.x -= cityTile * 128.;
 `

@@ -6,7 +6,7 @@ import type { City, Hero, Landmark, MotionEvent, MotionInput } from './contracts
 import { AudioEngine } from './audio/index.ts'
 import { Activities, timeString, splitString, type Route } from './activities.ts'
 import { bayRadius, skimHeight } from './city/port.ts'
-import { arrival, canPlaceReturn, type ReturnPoint } from './free.ts'
+import { arrival, canPlaceReturn, overBridge, type ReturnPoint } from './free.ts'
 import { createCity } from './city/index.ts'
 import { createHero } from './hero/index.ts'
 import { approach } from './hero/approach.ts'
@@ -115,7 +115,7 @@ export class Game {
   get location() {
     const {x,z} = this.player.pos
     let closest = Infinity
-    let name = Math.max(Math.abs(x),Math.abs(z))>168 ? z < -224 ? 'Cargueiro Norte' :
+    let name = overBridge(x,z) ? 'Ponte das Velas' : Math.max(Math.abs(x),Math.abs(z))>168 ? z < -224 ? 'Cargueiro Norte' :
       z < -174 ? 'Terminal Norte' : z>180 && x < -34 && x > -118 ? 'Cargueiro Sul' :
       x < -176 && z>70 && z < 140 ? 'Terminal Oeste' :
       x>169 && z < -101 && z>-123 ? 'Cargueiro Leste' :
@@ -211,8 +211,8 @@ export class Game {
     this.battle.disabled = false
     const yaw = p.kind==='arena' ? .52 : p.id==='livre' ? this.camera.yaw : p.id==='mirante' ? 2.05 :
       p.id==='guindaste' ? 2.6 : p.id==='cargueiro' ? -1.64 : p.id==='terminal' ? .42 :
-      p.id==='silos' ? 1.94 : 0
-    this.warp(p.pos,yaw)
+      p.id==='silos' ? 1.94 : p.id==='ponte' ? .29 : 0
+    this.warp(p.pos,yaw,true,p.id==='ponte'?-.352:undefined)
     this.battle.selectArena(null)
     this.message(p.name,'Exploração livre')
   }

@@ -37,6 +37,9 @@ export enum Tile {
 
 /** A sector has three streams. Geometry is authored directly in world space. */
 export class Batch {
+  /** Negative U tags the utility network. Its magnitude retains the
+   * original atlas tile and local coordinates, even on tiny fittings. */
+  cable=false
   private positions: number[] = []
   private normals: number[] = []
   private rgb: number[] = []
@@ -47,7 +50,7 @@ export class Batch {
     this.positions.push(pos[0], pos[1], pos[2])
     this.normals.push(Math.round(n[0] * 127), Math.round(n[1] * 127), Math.round(n[2] * 127))
     this.rgb.push(Math.round(col.r * 255 * ao), Math.round(col.g * 255 * ao), Math.round(col.b * 255 * ao))
-    this.uv.push(u, v)
+    this.uv.push(this.cable ? -u : u, v)
   }
 
   /** Counterclockwise from lower left. The high part of U selects an atlas cell. */
