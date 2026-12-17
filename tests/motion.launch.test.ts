@@ -187,20 +187,34 @@ test('Ascensão | retorna ao próprio apoio em todos os cabos e caixas da planta
   const city = createCityLayout()
   const { player, step } = setup(city)
   const sources = city.solids.filter(s => s.energized)
-  assert.ok(city.wires.length >= 120 && sources.length >= 32)
+  assert.ok(city.wires.length >= 202 && sources.length >= 32)
+  let open=0,covered=0
   for (const wire of city.wires) {
     const middle = wire.a.clone().lerp(wire.b, .5)
     middle.y -= wire.sag
     player.teleport(middle.clone().add(v(0, .12)))
     step()
     assert.equal(player.wireId, wire.id)
+    const ceiling=Math.min(...city.solids.filter(s=>
+      s.min.y>middle.y && Math.hypot(Math.max(0,s.min.x-middle.x,middle.x-s.max.x),
+      Math.max(0,s.min.z-middle.z,middle.z-s.max.z))<HERO_RADIUS
+    ).map(s=>s.min.y))
+    const clearance=ceiling-HERO_HEIGHT-middle.y
     step(launch)
-    step({}, 132)
-    near(player.pos.y - middle.y, 16.05, .02)
+    assert.equal(player.events.includes('launch'),clearance>=1.2,'partida no fio '+wire.id)
+    let peak=player.pos.y
+    for(let i=0;i<132;i++){
+      step()
+      peak=Math.max(peak,player.pos.y)
+    }
+    near(peak-middle.y,clearance<1.2?0:Math.min(clearance,16.05),.02)
+    if(clearance<16.05)covered++
+    else open++
     step({}, 150)
     assert.equal(player.wireId, wire.id)
     near(player.pos.distanceTo(middle), 0)
   }
+  assert.ok(open>=193 && covered>=2)
   for (const box of sources) {
     const top = box.min.clone().lerp(box.max, .5).setY(box.max.y)
     player.teleport(top)

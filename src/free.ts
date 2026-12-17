@@ -4,6 +4,7 @@ import type { CollisionWorld } from './motion/collision.ts'
 import { sample } from './motion/wires.ts'
 import type { Vehicle } from './traffic/drivers.ts'
 import { bayRadius } from './city/port.ts'
+import { xWest,xEast,zNorth,zSouth,hall,gallery,bell,roof } from './city/estacao-plan.ts'
 import { HERO_HEIGHT, HERO_RADIUS } from './motion/controller.ts'
 
 /** Both map input methods use the same playable edge, with a little room
@@ -17,6 +18,11 @@ export function overBridge(x:number,z:number) {
   const span = x>=-232 && x<=-207 && z>=-120 && z<=72.8
   const stairs = x>=-220 && x<=-168 && z>=-118 && z<=-106
   return span || stairs
+}
+
+export function overStation(x:number,z:number) {
+  return x>=xWest && x<=xEast && z>=zNorth && z<=zSouth ||
+    x>=76 && x<=84 && z>=168 && z<=zNorth
 }
 
 type Fleet=readonly Readonly<Vehicle>[]
@@ -62,10 +68,18 @@ export interface Landing extends Landmark {
   wireId?: number
 }
 
+function stationLevel(y:number) {
+  if(Math.abs(y-bell)<.01)return 'Torre da estação'
+  if(Math.abs(y-gallery)<.01)return 'Mezanino'
+  if(Math.abs(y-hall)<.01)return 'Salão da estação'
+  if(y>=roof)return 'Teto da estação'
+  return 'Estação das Marés'
+}
+
 function surface(city:CityLayout,pos:Vector3,id:number):Landing {
   const kind=city.solids.find(s=>s.id===id)?.kind
   const name=kind==='water'?'Baía do Farol':kind==='tree'?'Copa da árvore':kind==='vehicle'?'Veículo estacionado':
-    kind==='bridge'?(overBridge(pos.x,pos.z)?'Ponte das Velas':'Porto'):kind==='building'||kind==='roof'?'Cobertura':
+    kind==='bridge'?(overStation(pos.x,pos.z)?stationLevel(pos.y):overBridge(pos.x,pos.z)?'Ponte das Velas':'Porto'):kind==='building'||kind==='roof'?'Cobertura':
     kind==='facade'?'Marquise':kind==='ground'?'Rua':!kind?'Poste':'Apoio'
   return {id:'livre',kind:'district',name,pos,radius:3}
 }

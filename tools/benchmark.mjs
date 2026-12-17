@@ -103,7 +103,7 @@ try {
   const chart=p.locator('.cartography canvas')
   await chart.waitFor()
   const box=await chart.boundingBox()
-  await chart.click({position:{x:box.width*(.5-77/564),y:box.height*(.5+228/564)}})
+  await chart.click({position:{x:box.width*(.5-77/564),y:box.height*(.5+236/564)}})
   await p.locator('#landing').filter({hasText:'Água'}).waitFor()
   await p.keyboard.press('Enter')
   await p.locator('#hud').waitFor()

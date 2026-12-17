@@ -17,12 +17,16 @@ const top=(x:number,z:number)=>{
 test('rede alta | cada mastro tem piso, quatro faces de subida e ligação com a tampa próxima',()=>{
   const relay=new Current(world)
   const elevated=city.poles.filter(p=>p.base.y>0)
-  assert.equal(elevated.length,5)
+  assert.equal(elevated.length,8)
   for (const p of elevated){
     assert.equal(world.groundAt(p.base.x,p.base.z,p.base.y+.01)?.y,p.base.y)
     for(const d of [v(1),v(-1),v(0,0,1),v(0,0,-1)]) {
       const start=p.base.clone().addScaledVector(d,.9)
-      assert.ok(world.canStand(start,HERO_RADIUS,HERO_HEIGHT))
+      // On the curved roof of the ferry station the adjacent step may
+      // sit 19.5 cm above or below the pole's own mounting point.
+      const foot=world.groundAt(start.x,start.z,start.y+.20)
+      assert.ok(foot && Math.abs(foot.y-start.y)<.20)
+      assert.ok(world.canStand(start.setY(foot.y),HERO_RADIUS,HERO_HEIGHT))
     }
   }
   for(const device of city.solids.filter(s=>s.energized)){

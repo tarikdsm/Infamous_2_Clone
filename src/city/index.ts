@@ -6,6 +6,7 @@ import { ocean, skyline } from './bay.ts'
 import { leafAtlas } from './botany.ts'
 import { architecture } from './buildings.ts'
 import { drawBridge } from './bridge.ts'
+import { drawStation } from './estacao.ts'
 import { dress } from './fixtures.ts'
 import { Batch, Tile, type Layers } from './geometry.ts'
 import { blockGrid, planCity, sectorCenter, streetGrid } from './layout.ts'
@@ -71,6 +72,11 @@ export function createCity(): City {
   mount(bridge.solid,'Ponte das Velas',true)?.layers.enable(harborLayer)
   sectors.push({x:-201,z:-21.5,rx:33,rz:96.5,
     nearby:mount(bridge.nearby,'Passarela da ponte'),detail:mount(bridge.detail,'Detalhes da ponte')})
+  const station:Layers={solid:new Batch(),nearby:new Batch(),detail:new Batch()}
+  drawStation(station)
+  mount(station.solid,'Estação das Marés',true)?.layers.enable(harborLayer)
+  sectors.push({x:80,z:198,rx:38,rz:30,
+    nearby:mount(station.nearby,'Galerias da estação'),detail:mount(station.detail,'Detalhes da estação')})
 
   // Flush each region to GPU-ready typed buffers before building the next.
   for (const x of blockGrid) for (const z of blockGrid) {
