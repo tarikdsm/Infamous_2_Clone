@@ -264,7 +264,7 @@ await scenario('qa-controls',5244,async ({
   await page.waitForTimeout(500) // Allow the ledge animation to finish before opening the map.
   await key('m')
   const count=await at('.place').count()
-  assert.equal(count,16)
+  assert.equal(count,17)
   for(let n=0;n<count && !(await text('.place.current')).includes('Farol de Âmbar');n++) await key('ArrowUp')
   await check('.place.current', /Farol de Âmbar/)
   await check('.travel-info', /^[0-4] m /)

@@ -14,6 +14,9 @@ import { RaceGhost } from './ghost/index.ts'
 import { linkCost } from './motion/link.ts'
 import { CollisionWorld, MotionController } from './motion/index.ts'
 import { createLife } from './life/index.ts'
+import { deckOffset, ferryMark, followFerry, openWater } from './ferry/chart.ts'
+import { ferryPlan } from './ferry/plan.ts'
+import { FerryRide } from './ferry/ride.ts'
 import { createTraffic } from './traffic/index.ts'
 import { lockFocus, lockMovement } from './combat/lockMovement.ts'
 import { Combat, launchCost, type BattleEvent, type BattleInput } from './combat/index.ts'
@@ -47,6 +50,8 @@ export class Game {
   readonly battle = new Combat(this.world,this.city)
   readonly life = createLife(this.city,this.world)
   readonly traffic = createTraffic(this.city,this.world)
+  readonly ferry = new FerryRide(this.world)
+  readonly boat = ferryMark(this.ferry)
   readonly activities: Activities
   readonly effects = new Effects(this.world,this.city.waterY)
   readonly markers = new Markers()
@@ -55,6 +60,7 @@ export class Game {
   readonly opponents = new Opponents()
   returnPoint?: ReturnPoint
   private checkpointWire?: number
+  private checkpointFerry?: number
   readonly checkpoint = this.city.spawn.clone()
   readonly checkpointLook = new Vector3(0,0,-1)
   readonly hurtDirection = new Vector3()
@@ -91,6 +97,7 @@ export class Game {
     graphics.atmosphere.shelters(this.city,save.settings)
     audio.shelters(this.world,graphics.atmosphere)
     this.battle.selectArena(null)
+    this.city.landmarks.push(this.boat)
     this.activities = new Activities(this.city,this.world,save)
     this.hero.setPalette(save.settings.palette)
     this.hero.setPattern(equipped(this))
@@ -120,6 +127,7 @@ export class Game {
   }
   get location() {
     const {x,z} = this.player.pos
+    if (this.ferry.riding || deckOffset(this.world,this.ferry,this.player.pos)!==undefined) return ferryPlan.name
     let closest = Infinity
     let name = overStation(x,z) ? 'Estação das Marés' : overBridge(x,z) ? 'Ponte das Velas' : Math.max(Math.abs(x),Math.abs(z))>168 ? z < -224 ? 'Cargueiro Norte' :
       z < -174 ? 'Terminal Norte' : z>180 && x < -34 && x > -118 ? 'Cargueiro Sul' :
@@ -130,6 +138,7 @@ export class Game {
       : z > 77 ? (x < 0 ? 'Jardins do Sul' : 'Vila da Usina')
       : x < -53 ? 'Colinas de Aurora' : Math.abs(x) < 7 ? 'Avenida da Maré' : 'Centro Histórico'
     for (const p of this.city.landmarks) {
+      if(p===this.boat)continue
       const d = (x-p.pos.x)**2 + (z-p.pos.z)**2
       if (d < closest && d < Math.max(15,p.radius+5)**2) {
         closest = d
@@ -170,19 +179,23 @@ export class Game {
     syncProgress(this.save)
     this.ghost.retryPending(this.save)
   }
-  landingAt(pos:Vector3) { return arrival(this.world,pos,this.traffic.cars) }
+  landingAt(pos:Vector3) {
+    return arrival(this.world,pos,this.traffic.cars) ?? openWater(this.world,this.ferry,pos)
+  }
   get canSetReturn() {
     const p=this.player
     if (this.down || this.traffic.riding || (p.mode!=='ground' && p.mode!=='wire')) return false
-    return canPlaceReturn(this.world,p.pos,p.mode==='wire')
+    return canPlaceReturn(this.world,p.pos,p.mode==='wire',this.ferry)
   }
   placeReturn() {
     if (!this.canSetReturn) return false
-    this.returnPoint={pos:this.player.pos.clone(),wireId:this.player.wireId??undefined,yaw:this.camera.yaw,pitch:this.camera.pitch,name:this.location}
+    this.returnPoint={pos:this.player.pos.clone(),ferryOffset:deckOffset(this.world,this.ferry,this.player.pos),
+      wireId:this.player.wireId??undefined,yaw:this.camera.yaw,pitch:this.camera.pitch,name:this.location}
     return true
   }
   private warp(requested: Vector3, yaw: number, savePoint = true, pitch?: number, wireId?:number) {
     const p=this.landingAt(requested) ?? this.city.spawn
+    this.ferry.reset()
     this.player.teleport(p,p===requested?wireId:undefined,yaw)
     this.view.reset()
     const g=this.graphics
@@ -207,6 +220,7 @@ export class Game {
     if (savePoint) {
       this.checkpointWire=this.player.wireId??undefined
       this.checkpoint.copy(p)
+      this.checkpointFerry=deckOffset(this.world,this.ferry,p)
       worldMove(this.checkpointLook,0,-1,yaw)
     }
     for(const a of this.battle.arenas) a.distance = a.mark.pos.distanceTo(this.player.pos)
@@ -218,8 +232,10 @@ export class Game {
     this.battle.disabled = false
     const yaw = p.kind==='arena' ? .52 : p.id==='livre' ? landingYaw(this.city,p,this.camera.yaw) : p.id==='mirante' ? 2.05 :
       p.id==='guindaste' ? 2.6 : p.id==='cargueiro' ? -1.64 : p.id==='terminal' ? .42 :
-      p.id==='silos' ? 1.94 : p.id==='ponte' ? .29 : p.id==='estacao' ? -.88 : 0
-    this.warp(p.pos,yaw,true,p.id==='ponte'?-.352:p.id==='estacao'?.14:undefined,p.wireId)
+      p.id==='silos' ? 1.94 : p.id==='ponte' ? .29 : p.id==='estacao' ? -.88 : p===this.boat ? -1.29 : 0
+    followFerry(this.ferry,p)
+    const pitch=p.id==='ponte'?-.352:p.id==='estacao'?.14:p===this.boat?-.29:undefined
+    this.warp(p.pos,yaw,true,pitch,p.wireId)
     this.battle.selectArena(null)
     this.message(p.name,'Exploração livre')
   }
@@ -276,7 +292,8 @@ export class Game {
     const atMark=!water && mark && !this.battle.active ? this.landingAt(mark.pos) : null
     if (mark && atMark) {
       this.warp(atMark,mark.yaw,false,mark.pitch,mark.wireId)
-      this.message('Ponto de retorno',mark.name+(atMark===mark.pos?'':'   /   Rua ocupada, chegada ao lado.'),'blue',1.75)
+      const alternate=mark.pos.y< -2?'Barca de passagem, chegada ao lado.':'Rua ocupada, chegada ao lado.'
+      this.message('Ponto de retorno',mark.name+(atMark===mark.pos?'':'   /   '+alternate),'blue',1.75)
       return
     }
     this.warp(this.checkpoint,Math.atan2(this.checkpointLook.x,-this.checkpointLook.z),false,undefined,this.checkpointWire)
@@ -424,6 +441,11 @@ export class Game {
       this.rumble(86,.21,.34)
     }
     this.traffic.step(dt,p,this.graphics.atmosphere.storm,!a.running)
+    this.ferry.step(dt,p,!a.running)
+    followFerry(this.ferry,this.boat)
+    followFerry(this.ferry,this.returnPoint)
+    if(a.waypoint?.kind==='port' && a.waypoint!==this.boat)followFerry(this.ferry,a.waypoint)
+    if(this.checkpointFerry!==undefined)this.checkpoint.x=this.ferry.x+this.checkpointFerry
     for (const event of p.events) this.motionEvent(event)
     if(p.mode!=='air') this.launchedAt=-Infinity
     // Outside the port a line of buoys marks open sea. Glide along it,
@@ -443,13 +465,14 @@ export class Game {
       this.recover(true)
       return
     }
-    if (ground && p.mode === 'ground' && !b.active && !a.running && !this.traffic.riding && !this.skimming) {
+    if (ground && p.mode === 'ground' && !b.active && !a.running && !this.traffic.riding && !this.ferry.riding && !this.skimming) {
       this.grounded+=dt
       if (this.grounded > .36 && this.checkpoint.distanceToSquared(p.pos)>4 &&
           this.world.canStand(p.pos,.34,1.78)) {
         const safe = this.world.groundAt(p.pos.x,p.pos.z,p.pos.y+.08)
         if (safe && safe.solidId >= 0 && Math.abs(safe.y-p.pos.y)<.09) {
           this.checkpointWire=undefined
+          this.checkpointFerry=undefined
           this.checkpoint.copy(p.pos)
           this.checkpointLook.copy(m.look)
         }
@@ -502,7 +525,8 @@ export class Game {
         this.message(e.elapsed <= e.route.gold ? 'Tempo de ouro' : 'Prova concluída',result,'gold',5)
       }
     }
-    if(a.waypoint && a.waypoint.kind!=='cell' && reached(a.waypoint,p.pos,p.wireId)) {
+    if(a.waypoint && a.waypoint.kind!=='cell' &&
+        (a.waypoint===this.boat ? this.ferry.riding : reached(a.waypoint,p.pos,p.wireId))) {
       this.message(a.waypoint.name,'Destino alcançado.','blue')
       a.waypoint = null
     }
@@ -581,14 +605,14 @@ export class Game {
     g.atmosphere.weather(this.save.settings.weather,dt,this.time)
     hero.update(dt,{
       mode:this.down>0 ? 'down' : p.mode, velocity:p.vel,
-      approach:p.mode==='ground' && !b.action && !locked && !this.traffic.riding && !this.skimming && !this.down
+      approach:p.mode==='ground' && !b.action && !locked && !this.traffic.riding && !this.ferry.riding && !this.skimming && !this.down
         ? approach(this.world,shown.pos,p.vel,this.spin) : null,
       launch, wallRunning:p.wallRunning, skimming:this.skimming, grip:p.grip, link:p.link.active?p.link.direction:undefined,
-      rideVelocity:this.traffic.rideVelocity,
+      rideVelocity:this.ferry.rideVelocity ?? this.traffic.rideVelocity,
       aim: locked || b.action==='shoot' ? b.aimDirection : undefined,
       action: this.down ? undefined : landing ? 'land' : b.action,
       side:b.side, support:p.support, charge:b.energy/100,
-      dusk:g.atmosphere.night+.34*g.atmosphere.storm,
+      dusk:g.atmosphere.night+.34*g.atmosphere.storm,storm:g.atmosphere.storm,
       progress:this.down ? Math.min(1,(2.25-this.down)/.85) : b.action ? b.progress : landing ? 1-this.lastLand/.224 : p.progress,
     })
     this.storm.step(dt,g.atmosphere.storm,cam.position,camera.yaw)
@@ -596,6 +620,8 @@ export class Game {
     const reduced=this.save.settings.reduced
     g.atmosphere.lightning(reduced ? 0 : this.storm.flash,this.storm.origin,cam.position)
     this.city.setWeather(g.atmosphere.storm,g.atmosphere.night)
+    this.city.ferryX=this.ferry.renderX(this.accumulator/step)
+    this.city.ferrySpeed=this.ferry.speed
     this.city.update(this.time,cam.position,g.quality)
     this.clearSight(cam.position)
     this.life.update(dt,this.time,cam,shown.pos,!!b.encounter,g.quality)
@@ -615,6 +641,7 @@ export class Game {
     g.render(cam,shown.pos,this.world,dt)
     this.audio.update(dt,this.currentTrack,p,camera.right,this.skimming)
     this.audio.traffic(this.traffic,g.atmosphere.storm)
+    this.audio.ferry(this.ferry)
   }
   dispose() {
     this.stopWatching()

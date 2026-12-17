@@ -28,7 +28,7 @@ export class MapCursor {
     const old=adjust && this.level>0 ? this.target : null
     this.x=p.x
     this.z=p.z
-    this.stops=levels(this.game.city,this.game.world,p.x,p.z,this.game.traffic?.cars)
+    this.stops=levels(this.game.city,this.game.world,p.x,p.z,this.game.traffic?.cars,this.game.ferry)
     this.level=0
     if(old){
       const i=this.stops.findIndex(s=>old.wireId!==undefined ? s.wireId===old.wireId :

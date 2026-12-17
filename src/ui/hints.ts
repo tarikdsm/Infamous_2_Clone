@@ -1,4 +1,5 @@
 import type { Game } from '../game.ts'
+import { passage } from '../ferry/chart.ts'
 import { runway } from '../motion/wallrun.ts'
 import { launchCost } from '../combat/index.ts'
 import type { Arena } from '../combat/arena.ts'
@@ -8,6 +9,7 @@ import { key } from './bindings.ts'
 
 type Context = Pick<Game, 'input' | 'player' | 'world' | 'camera' | 'battle' | 'activities'
   | 'save' | 'hideHud' | 'down' | 'active' | 'realTime' | 'notice' | 'skimming'> & {
+  ferry?: Pick<Game['ferry'], 'riding' | 'stop' | 'direction' | 'seconds'>
   city: Pick<Game['city'], 'spawn'>
   traffic: Pick<Game['traffic'], 'riding' | 'colliders'>
 }
@@ -174,6 +176,7 @@ export class Hints {
       this.sparring = Math.max(0, this.sparring - dt)
       return fightCommands(g, mobile)
     }
+    if (g.ferry?.riding && mode==='ground' && !b.locked && !mobile && !a.waypoint) return passage(g.ferry)
     if (g.traffic.riding || g.skimming) return ''
     if (mode === 'wire') {
       if (left.sprint) return this.show('sprint', dt, d)

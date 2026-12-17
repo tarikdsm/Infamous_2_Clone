@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { FerryRide } from '../src/ferry/ride.ts'
+import { ferryMark } from '../src/ferry/chart.ts'
 import { Game } from '../src/game.ts'
 import { CollisionWorld, MotionController } from '../src/motion/index.ts'
 import { Combat } from '../src/combat/index.ts'
@@ -9,22 +11,23 @@ import { Presentation } from '../src/render/pose.ts'
 import { createCityLayout } from '../src/city/layout.ts'
 import { idle, v, north } from './motion.fixtures.ts'
 
-const city=createCityLayout(),world=new CollisionWorld(city),dt=1/120
+const city=createCityLayout(),dt=1/120
 
 // Exercise the game's actual input sampling order without a renderer or audio device.
 function fixture():Game {
+  const world=new CollisionWorld(city),ferry=new FerryRide(world)
   const player=new MotionController(world),battle=new Combat(world,city),camera=new FollowCamera(world)
   camera.snap(player.pos)
   battle.selectArena(null)
   return Object.assign(Object.create(Game.prototype),{
-    input:new Controls(),camera,battle,player,view:new Presentation(player),
-    activities:{events:[],step(){}},city,world,active:true,
+    input:new Controls(),camera,battle,player,ferry,boat:ferryMark(ferry),view:new Presentation(player),
+    activities:{events:[],step(){},cancel(){}},city:{...city,overload(){}},world,active:true,
     save:{settings:{assist:true,camera:1,padCamera:1,shake:0,hints:true}},
     moveInput:{move:v(),look:v()},battleInput:{origin:v(),direction:v()},
-    traffic:{step(){},colliders:[]},graphics:{atmosphere:{storm:0}},
-    checkpoint:player.pos.clone(),checkpointLook:north.clone(),current:{emit(){}},
-    effects:{motion(){},combat(){}},audio:{motion(){},combat(){},warning(){}},
-    down:0,time:0,realTime:0,grounded:0,ghost:{step(){}},lastLand:0,launchedAt:-Infinity,
+    traffic:{step(){},colliders:[],cars:[],update(){}},hurtDirection:v(),graphics:{atmosphere:{storm:0}},
+    checkpoint:player.pos.clone(),checkpointLook:north.clone(),current:{emit(){},clear(){}},
+    effects:{motion(){},combat(){},clear(){}},audio:{motion(){},combat(){},warning(){}},
+    down:0,time:0,realTime:0,grounded:0,ghost:{step(){},cancel(){}},lastLand:0,launchedAt:-Infinity,
     draw(){},freeze:0,accumulator:0,notice:{expires:0},hitNumbers:[],
   })
 }
@@ -34,7 +37,7 @@ for(const hz of [30,60,120,144])test('Tração usa a rotação do próprio quadr
   const step=1/hz,yaw=.12
   c.key('Mouse2',true)
   for(let i=0;i<hz;i++)g.frame(step)
-  const ray=v(),eye=v(),alt=new MotionController(world)
+  const ray=v(),eye=v(),alt=new MotionController(g.world)
   camera.yaw+=yaw
   camera.aimRay(g.view.sample(1),step,true,eye,ray)
   camera.yaw-=yaw
@@ -86,4 +89,21 @@ test('Ascensão confirmada gasta 25 e não lê L1 como queda no quadro seguinte'
   assert.equal(g.battle.energy,75)
   buttons(g,120,4)
   assert.ok(g.player.vel.y>26)
+})
+
+test('a câmera inicial de cada destino encontra pelo menos um alvo de cada grupo livre',()=>{
+  const g=fixture(),c=g.input,b=g.battle
+  for(const mark of [...city.landmarks,g.boat]){
+    for(const kind of ['mixed','melee','heavy','flight','trio'] as const) {
+      g.travel(mark)
+      b.configurePractice(g.player,g.camera.yaw,kind,true)
+      c.key('KeyB',true)
+      g.frame(1/60)
+      c.key('KeyB',false)
+      c.key('KeyX',true)
+      g.frame(1/60)
+      c.key('KeyX',false)
+      assert.ok(b.locked,mark.name+' • '+kind)
+    }
+  }
 })

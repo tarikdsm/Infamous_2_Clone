@@ -2,6 +2,8 @@ import { Vector3 } from 'three'
 import type { CityLayout, Landmark, Queries } from './contracts.ts'
 import type { CollisionWorld } from './motion/collision.ts'
 import { sample } from './motion/wires.ts'
+import { ferryPlan } from './ferry/plan.ts'
+import type { Passage } from './ferry/chart.ts'
 import type { Vehicle } from './traffic/drivers.ts'
 import { bayRadius } from './city/port.ts'
 import { xWest,xEast,zNorth,zSouth,hall,gallery,bell,roof } from './city/estacao-plan.ts'
@@ -65,6 +67,7 @@ export function arrival(world:Queries,requested:Vector3,cars:Fleet):Vector3|null
 }
 
 export interface Landing extends Landmark {
+  ferryOffset?: number
   wireId?: number
 }
 
@@ -86,17 +89,19 @@ function surface(city:CityLayout,pos:Vector3,id:number):Landing {
 
 /** Choose an actual walkable surface. Use a small radial search to avoid
  * wedging a shoulder in a wall beside a rooftop, awning or mast. */
-export function destination(city:CityLayout,world:Queries,x:number,z:number,cars:Fleet=[]):Landing|null {
+export function destination(city:CityLayout,world:Queries,x:number,z:number,cars:Fleet=[],ferry?:Passage):Landing|null {
   if(!Number.isFinite(x) || !Number.isFinite(z)) return null
   for (let i=0;i<=36;i++) {
     const distance=i ? i<=12?.48:i<=24?1.13:2.5 : 0
     const angle=i*Math.PI/6
     const p=withinBay(x+Math.sin(angle)*distance,z+Math.cos(angle)*distance)
     let support=world.groundAt(p.x,p.z,128)
-    if(support && support.solidId<0) support=world.groundAt(p.x,p.z,.1)
-    if(!support || support.solidId<0) continue
+    const floating=support && ferry?.owns(support.solidId)
+    if(support && support.solidId<0 && !floating) support=world.groundAt(p.x,p.z,.1)
+    if(!support || (support.solidId<0 && !floating)) continue
     const pos=arrival(world,new Vector3(p.x,support.y,p.z),cars)
     if(!pos || !world.canStand(pos,HERO_RADIUS+.025,HERO_HEIGHT+.04)) continue
+    if(floating && ferry) return {id:'livre',kind:'port',name:ferryPlan.name,pos,radius:3,ferryOffset:pos.x-ferry.x}
     return surface(city,pos,support.solidId)
   }
   return null
@@ -105,8 +110,8 @@ export function destination(city:CityLayout,world:Queries,x:number,z:number,cars
 /** Keep the ordinary roof or street as the default. Wires follow in order
  * of cursor distance. Then descend through the real, unobstructed floors.
  * A point below an overhang is legal. A point inside a solid never is. */
-export function levels(city:CityLayout,world:CollisionWorld,x:number,z:number,cars:Fleet=[]):Landing[] {
-  const top=destination(city,world,x,z,cars)
+export function levels(city:CityLayout,world:CollisionWorld,x:number,z:number,cars:Fleet=[],ferry?:Passage):Landing[] {
+  const top=destination(city,world,x,z,cars,ferry)
   if(!top) return []
   const {x:cx,z:cz}=withinBay(x,z)
   const cursor=new Vector3(cx,0,cz)
@@ -161,6 +166,7 @@ export function reached(point:Landing,feet:Vector3,wireId:number|null) {
 }
 
 export interface ReturnPoint {
+  ferryOffset?: number
   wireId?: number
   pos: Vector3
   yaw: number
@@ -168,9 +174,9 @@ export interface ReturnPoint {
   name: string
 }
 
-export function canPlaceReturn(world:Queries,at:Vector3,wire:boolean) {
+export function canPlaceReturn(world:Queries,at:Vector3,wire:boolean,ferry?:Passage) {
   if (!world.canStand(at,HERO_RADIUS,HERO_HEIGHT)) return false
   if (wire) return true
-  const support=world.groundAt(at.x,at.z,at.y+.02)
-  return !!support && support.solidId>=0 && Math.abs(at.y-support.y)<.025
+  const support=world.groundAt(at.x,at.z,at.y+.02,HERO_RADIUS)
+  return !!support && (support.solidId>=0 || !!ferry?.owns(support.solidId)) && Math.abs(at.y-support.y)<.025
 }

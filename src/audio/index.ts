@@ -5,6 +5,9 @@ import type { BattleEvent } from '../combat/index.ts'
 import type { Settings } from '../save.ts'
 import { resource } from '../resources.ts'
 import { roofSample, WeatherAudio, type ShelterWorld } from './shelter.ts'
+import { FerryAudio, propellerSample } from './ferry.ts'
+import type { FerryRide } from '../ferry/ride.ts'
+import { ferryPlan } from '../ferry/plan.ts'
 import { engineSample, TrafficAudio, type TrafficFlow } from './traffic.ts'
 
 export type Track = 'baia' | 'carga' | 'pulso'
@@ -57,6 +60,8 @@ export class AudioEngine {
   private nextDrip = 0
   private listener?: MotionState
   private right?: Vector3
+  private ferryMix?: FerryAudio
+  private propeller?: AudioBuffer
   private road?: TrafficAudio
   private exhaust?: AudioBuffer
   private actualGesture = false
@@ -83,6 +88,7 @@ export class AudioEngine {
       this.waiting=new AudioContext({ latencyHint: 'interactive' })
       if(this.waiting.state==='running') void this.waiting.suspend().catch(()=>{})
       this.exhaust = engineSample(this.waiting)
+      this.propeller = propellerSample(this.waiting)
       this.tiles = roofSample(this.waiting)
     } catch { /* Retry on a user gesture if preloading is unavailable. */ }
   }
@@ -109,6 +115,7 @@ export class AudioEngine {
     const data = n.getChannelData(0)
     for (let i = 0; i < data.length; i++) data[i] = Math.random()*2-1
     this.exhaust ??= engineSample(c)
+    this.propeller ??= propellerSample(c)
 
     const room = c.createConvolver()
     const impulse = c.createBuffer(2,Math.ceil(c.sampleRate*.82),c.sampleRate)
@@ -321,10 +328,23 @@ export class AudioEngine {
     this.road ??= new TrafficAudio(c, this.dry, this.noise, this.exhaust)
     this.road.update(c.currentTime, flow, this.listener, this.right, storm, this.duck)
   }
+  ferry(boat:FerryRide) {
+    const c = this.ctx
+    if(!c || !this.listener || !this.right || !this.propeller)return
+    const p=this.listener.pos
+    if(this.paused || this.silent || !this.settings.volume || c.state!=='running' ||
+        Math.abs(boat.x-p.x)>82 || Math.abs(ferryPlan.z-p.z)>76) {
+      this.ferryMix?.silence(c.currentTime)
+      return
+    }
+    this.ferryMix ??= new FerryAudio(c,this.dry,this.noise,this.propeller)
+    this.ferryMix.update(c.currentTime,boat,p,this.right,this.duck)
+  }
   setPaused(value: boolean) {
     this.paused = value
     if (value && this.ctx) {
       this.road?.silence(this.ctx.currentTime)
+      this.ferryMix?.silence(this.ctx.currentTime)
       this.weather?.silence(this.ctx.currentTime)
     }
   }
@@ -333,6 +353,7 @@ export class AudioEngine {
     if (!this.ctx) return
     if (hidden) {
       this.road?.silence(this.ctx.currentTime)
+      this.ferryMix?.silence(this.ctx.currentTime)
       this.weather?.silence(this.ctx.currentTime, true)
       for(const {source} of this.tracks.values()) source.pause()
       void this.ctx.suspend().catch(()=>{})
@@ -416,6 +437,7 @@ export class AudioEngine {
     }
   }
   dispose() {
+    this.ferryMix?.dispose()
     this.road?.dispose()
     this.weather?.dispose()
     this.weather = this.tiles = this.world = this.atmosphere = undefined

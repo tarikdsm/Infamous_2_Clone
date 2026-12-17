@@ -1,4 +1,5 @@
 import { defaults, writeSave } from '../save.ts'
+import { passage } from '../ferry/chart.ts'
 import type { Game } from '../game.ts'
 import type { Device } from '../input.ts'
 import { timeString, type Cell } from '../activities.ts'
@@ -280,7 +281,7 @@ export class Menus {
       this.previewAfter=.16
       const distance=Math.round(g.player.pos.distanceTo(target.pos))
       const h=target.pos.y
-      get('#landing').textContent=target.name+'   /   '+(h<=0 ? h<0?'Água':'Nível da rua' : h.toLocaleString('pt-BR',{maximumFractionDigits:1})+' m de altura')
+      get('#landing').textContent=target.name+'   /   '+(h<=0 ? h< -2?'Água':h<0?'Plataforma':'Nível da rua' : h.toLocaleString('pt-BR',{maximumFractionDigits:1})+' m de altura')
       info.textContent=distance+' m   /   Exploração livre'
       get('span',pin).textContent=g.activities.waypoint?.id==='livre' && g.activities.waypoint.pos.distanceToSquared(target.pos)<.1 ? 'Desmarcar':'Marcar'
       return
@@ -299,7 +300,7 @@ export class Menus {
       get('span',button).textContent=target.collected?'Célula coletada':g.activities.waypoint===target?'Desmarcar':'Marcar célula'
     } else if(target) {
       const distance=Math.round(g.player.pos.distanceTo(target.pos))
-      const status=target.kind==='arena'?'Exploração livre':target.kind==='port'?'Zona portuária':target.pos.y>1?'Cobertura a '+target.pos.y+' m':'Nível da rua'
+      const status=target===g.boat?passage(g.ferry):target.kind==='arena'?'Exploração livre':target.kind==='port'?'Zona portuária':target.pos.y>1?'Cobertura a '+target.pos.y+' m':'Nível da rua'
       const cell=g.activities.cells.some(c=>!c.collected && c.pos.distanceToSquared(target.pos)<2)
       info.textContent=distance+' m   /   '+status+(cell?'   /   Célula disponível':'')
       get('[data-action="pin"] span',this.content).textContent=g.activities.waypoint===target?'Desmarcar':'Marcar'

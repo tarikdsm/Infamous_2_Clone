@@ -30,7 +30,7 @@ Segure C para soltar o fio ou interromper o voo.
 Na exploração livre, sobre o fio ou junto a uma fonte de energia, segure R
 e toque Espaço para subir com a Ascensão elétrica. Mantenha Espaço para planar.
 
-M abre o mapa. Os 16 destinos mantêm a cidade livre. Clique num ponto ou
+M abre o mapa. Os 17 destinos mantêm a cidade livre. Clique num ponto ou
 aperte G para escolher a chegada. Use R para ver andares, água e fios.
 Enter viaja ao local da prévia. F marca o caminho. Q e E trocam de aba.
 T abre as provas. Confirme para competir. Durante a corrida, T encerra.
@@ -44,6 +44,10 @@ até 11 metros recebem a descarga. Cada fonte se recupera em 2,4 segundos.
 
 Na Ponte das Velas, siga os fios dos pórticos para as torres do oeste.
 É possível alcançar o Mirante Aurora e voltar à rua sem soltar o cabo.
+
+O destino 17 leva à Barca Luz da Maré em movimento. Também dá para
+embarcar pela água ou pular de um cais. A barca liga a Estação das
+Marés ao Cargueiro Sul. O ponto de retorno no convés acompanha a viagem.
 
 Na Estação das Marés, use a Ascensão sobre o círculo azul da água.
 Mantenha a corrida para o norte para alcançar o mezanino. Outros dois

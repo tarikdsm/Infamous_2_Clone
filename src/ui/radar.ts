@@ -2,11 +2,15 @@ import type { CityLayout, Landmark } from '../contracts.ts'
 import type { Landing } from '../free.ts'
 import type { Game } from '../game.ts'
 import type { Cell, Route } from '../activities.ts'
+import { ferryPlan as ferry } from '../ferry/plan.ts'
 import { bayRadius } from '../city/port.ts'
 import { streetGrid } from '../city/layout.ts'
 
 type Ctx = CanvasRenderingContext2D
 const gold = '#ffc43e', white = '#fff9e4', blue = '#67f2ff', red = '#ff654d', ink = '#0a1c25'
+// Leave both numbers clickable as the two ships pull alongside. The
+// leader and hit test share this offset. World-space pins stay on deck.
+const boardingLabel = 15
 const tau = Math.PI*2
 const full=564, inner=374
 
@@ -127,6 +131,45 @@ export class Radar {
       c.restore()
     }
   }
+  private crossing(c: Ctx) {
+    const boat=this.game.ferry
+    c.save()
+    c.translate(0,ferry.z)
+    c.strokeStyle='#6ce6f8b3'
+    c.lineWidth=1.1
+    c.setLineDash([2.9,2.5])
+    c.beginPath()
+    c.moveTo(ferry.west-11,0)
+    c.lineTo(ferry.east+11,0)
+    c.stroke()
+    c.setLineDash([])
+    c.translate(boat.x,0)
+    c.fillStyle='#2b7380'
+    c.lineWidth=.72
+    c.strokeStyle='#b6f5fc'
+    c.beginPath()
+    c.moveTo(-10,-2)
+    c.lineTo(-8,-3.6)
+    c.lineTo(8,-3.6)
+    c.lineTo(10,-2)
+    c.lineTo(10,2)
+    c.lineTo(8,3.6)
+    c.lineTo(-8,3.6)
+    c.lineTo(-10,2)
+    c.closePath()
+    c.fill()
+    c.stroke()
+    c.fillStyle='#a3dae1'
+    c.fillRect(1,-1.5,8,3)
+    c.scale(boat.direction,1)
+    c.fillStyle=gold
+    c.beginPath()
+    c.moveTo(12,-2.5)
+    c.lineTo(15,0)
+    c.lineTo(12,2.5)
+    c.fill()
+    c.restore()
+  }
   private trail(c: Ctx,r: Route, start: number) {
     c.lineCap = 'round'
     c.lineWidth = 1.85
@@ -157,6 +200,7 @@ export class Radar {
     c.rotate(-angle)
     c.translate(-pos.x,-pos.z)
     c.drawImage(this.tile,-full/2,-full/2,full,full)
+    if(pos.z>ferry.z-radius-6 && Math.abs(pos.x+14)<radius+66)this.crossing(c)
     if (a.running) this.trail(c,a.running,a.current)
     else {
       for(const arena of g.battle.encounters) {
@@ -202,6 +246,7 @@ export class Radar {
     c.setTransform(scale,0,0,scale,canvas.width/2,canvas.height/2)
     c.clearRect(-extent/2,-extent/2,extent,extent)
     c.drawImage(this.tile,-full/2,-full/2,full,full)
+    if(!compact)this.crossing(c)
     c.strokeStyle='#e9fde42e'
     c.lineWidth=.4
     c.strokeRect(-168,-168,336,336)
@@ -237,7 +282,16 @@ export class Radar {
     for(const [i,p] of list.entries()) {
       const done = arenas && g.save.arenas.includes(p.id)
       const fill = done ? blue : arenas ? red : white
-      const {x,z}=p.pos
+      const {x}=p.pos
+      const z=p===g.boat?p.pos.z+boardingLabel:p.pos.z
+      if (p===g.boat) {
+        c.strokeStyle=blue
+        c.lineWidth=1.26
+        c.beginPath()
+        c.moveTo(x,p.pos.z)
+        c.lineTo(x,z)
+        c.stroke()
+      }
       if (chosen===p || route?.start===p) {
         dot(c,x,z,12*factor,'#ffce4525',gold,1.35*factor)
       }
@@ -299,6 +353,7 @@ export class Radar {
     c.drawImage(this.tile,-full/2-at.pos.x,-full/2-at.pos.z,full,full)
     c.save()
     c.translate(-at.pos.x,-at.pos.z)
+    this.crossing(c)
     this.highlight(c,at,.52)
     c.restore()
     this.cross(c,0,0,.32)
@@ -312,7 +367,8 @@ export class Radar {
     let result=-1,best=items===this.game.city.landmarks?11.5:15
     for(let i=0;i<items.length;i++) {
       const p=items[i].pos
-      const distance=Math.hypot(p.x-worldX,p.z-worldZ)
+      const distance=Math.hypot(p.x-worldX,items[i]===this.game.boat
+        ? Math.max(0,p.z-worldZ,worldZ-p.z-boardingLabel) : p.z-worldZ)
       if(distance<best) {best=distance;result=i}
     }
     return result
