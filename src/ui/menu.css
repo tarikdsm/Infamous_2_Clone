@@ -184,7 +184,7 @@ body[data-screen=gear] #menu { background:linear-gradient(90deg,#061721f7 0%,#04
     background:linear-gradient(90deg,#061721f5,#041821db 34%,#04182199 46%,transparent 61%),
       linear-gradient(0deg,#061721db,transparent 19%)
   }
-  .wardrobe .tabs { gap:.36em; font-size:.85em }
+  .wardrobe .tabs { gap:.36em; font-size:min(.85em,2.72vw) }
 }
 .wardrobe #tailor { margin-top:.84em; font-size:1.03em; min-height:2.6em; line-height:1.25; max-width:19em }
 .wardrobe #tailor.pending { color:var(--gold) }
@@ -222,7 +222,7 @@ body[data-screen=gear] #menu { background:linear-gradient(90deg,#061721f7 0%,#04
   body[data-screen=gear] #legend { gap:1em; font-size:.87em }
 }
 @media (max-aspect-ratio:1/1) {
-  .motion-strip { position:absolute; bottom:calc(12vh + 3em); font-size:min(1em,2.78vw) }
+  .motion-strip { position:absolute; bottom:calc(12vh + 3 * var(--u)); font-size:min(1em,2.78vw) }
 }
 body[data-screen=map] #menu { background:radial-gradient(ellipse at 77% 48%,#164453ef,#041923fa 85%); backdrop-filter:blur(.7em) }
 .atlas { width:100%; max-height:81vh; display:flex; align-items:center; gap:4vw; justify-content:space-between }
@@ -304,7 +304,7 @@ body[data-screen=map] #menu { background:radial-gradient(ellipse at 77% 48%,#164
   .places .travel-info { margin:.56em 0 }
   .turntable { left:43%; padding-bottom:12vh }
   .wardrobe { width:46% }
-  .suit { width:100%; font-size:1.1em }
+  .suit { width:100%; font-size:1.1em; gap:.6em; padding-inline:.6em .9em }
   .wardrobe p { font-size:1em }
   #legend { gap:.92em; flex-wrap:wrap; font-size:.9em; max-width:89vw }
   .manual,.settings { width:100%; font-size:.92em }
