@@ -9,6 +9,7 @@ import { bayRadius, skimHeight } from './city/port.ts'
 import { arrival, canPlaceReturn, type ReturnPoint } from './free.ts'
 import { createCity } from './city/index.ts'
 import { createHero } from './hero/index.ts'
+import { approach } from './hero/approach.ts'
 import { RaceGhost } from './ghost/index.ts'
 import { linkCost } from './motion/link.ts'
 import { CollisionWorld, MotionController } from './motion/index.ts'
@@ -529,6 +530,8 @@ export class Game {
     g.atmosphere.weather(this.save.settings.weather,dt,this.time)
     hero.update(dt,{
       mode:this.down>0 ? 'down' : p.mode, velocity:p.vel,
+      approach:p.mode==='ground' && !b.action && !locked && !this.traffic.riding && !this.skimming && !this.down
+        ? approach(this.world,shown.pos,p.vel,this.spin) : null,
       launch, skimming:this.skimming, grip:p.grip, link:p.link.active?p.link.direction:undefined,
       rideVelocity:this.traffic.rideVelocity,
       aim: locked || b.action==='shoot' ? b.aimDirection : undefined,

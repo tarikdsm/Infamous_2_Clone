@@ -39,6 +39,7 @@ O controle detém a colisão, a trajetória, o contato com piso e paredes, os te
 | `side` | Lado anatômico opcional da ação, para alternância de golpes e definição da mão que produz o arco. |
 | `charge` | Fração elétrica de 0 a 1 usada na emissão dos elementos condutores. |
 | `support` | Direção opcional do fio ou normal exterior da parede, em coordenadas de mundo, caso o controlador disponha desse dado. |
+| `approach` | Prévia opcional do primeiro apoio à frente dos pés, para preparar o corpo durante o último passo no chão. |
 | `grip` | Colisor de apoio na escalada, poste ou transposição. A pose lê os limites em coordenadas de mundo, o raio e a categoria. |
 | `link` | Direção unitária da Tração até o ponto visado no fio, em coordenadas de mundo. Disponível durante o avanço em `dash`. |
 
@@ -51,6 +52,8 @@ O controle conta os segundos desde o impulso. Nos primeiros 0,05 s, Íris se enc
 O gesto começa a relaxar aos 0,23 s e se mistura com o salto comum entre 0,49 e 0,89 s. Se a subida for interrompida, o punho contorna o capuz na transição para a nova pose, em até 0,17 s. Um disparo usa a palma imediatamente e encerra o gesto pelo restante da subida. O tempo do efeito pode continuar avançando depois disso. A animação preserva o deslocamento, a direção e os pontos de referência do controle.
 
 ### Escalada, quinas e beiradas
+
+Na corrida em direção à parede, `src/hero/approach.ts` consulta o primeiro apoio com uma varredura curta sobre cópias da posição e do deslocamento. A consulta só ocorre em avanço frontal a partir de 0,5 m/s. Repouso, recuo e deslocamento lateral ficam de fora. Uma parede escalável a menos de 92,5 cm faz Íris encurtar o passo, afastar os joelhos, girar os ombros e abrir as luvas. A transformação se aplica depois do cálculo da passada. Se a escalada começar, ela aproveita a posição das mãos. Se o jogador saltar, mirar, atacar ou mudar de apoio, a animação recupera a passada original antes da transição.
 
 Em `src/hero/grip.ts`, o deslocamento ao longo da parede governa a alternância de uma mão e do pé oposto. Durante o apoio, a animação compensa a subida da raiz para manter os pontos de contato parados. A luva se afasta da superfície na recuperação e procura a próxima pega. Os alvos usam a posição apresentada na tela e a orientação do colisor. Assim, os dedos podem acompanhar a próxima face antes que o corpo termine de girar.
 
@@ -74,13 +77,13 @@ No salto sobre a baía, a postura de surfe dá lugar à pose aérea em 0,164 s. 
 
 ## Verificação local
 
-O comando `node --import tsx --test tests/hero*.test.ts` verifica dimensões da malha animada, pesos de todos os vértices, posições de contato, transições, regularidade em taxas diferentes de atualização, resposta do tecido e do olhar, paletas e descarte. Os 32 testes passaram. A Ascensão foi verificada a 30, 60 e 120 Hz, com saídas do chão, de um cabo e de um poste e interrupções por disparo, queda, planeio, repouso e derrota. A estatura medida na pose de repouso foi de aproximadamente 1,758 m.
+O comando `node --import tsx --test tests/hero*.test.ts` verifica dimensões da malha animada, pesos de todos os vértices, posições de contato, transições, regularidade em taxas diferentes de atualização, resposta do tecido e do olhar, paletas e descarte. Os 35 testes passaram. A Ascensão foi verificada a 30, 60 e 120 Hz, com saídas do chão, de um cabo e de um poste e interrupções por disparo, queda, planeio, repouso e derrota. A estatura medida na pose de repouso foi de aproximadamente 1,758 m.
 
-Os sete testes em `tests/hero.grip.test.ts` verificam a escalada a 30, 60 e 120 Hz, a malha deformada entre duas faces e entre toldos vizinhos, a saída lateral, os apoios no topo, as rampas de até 0,9 radiano e a Tração até um fio transversal. O comando `node tools/hero/studio.mjs grip link` grava em `output/hero/` as folhas `wall.png`, `vault.png`, `post.png`, `awning.png`, `corners.png`, `link.png` e `cable.png`.
+Os dez testes em `tests/hero.grip.test.ts` verificam a aproximação e suas interrupções, a escalada a 30, 60 e 120 Hz, a malha deformada entre duas faces e entre toldos vizinhos, a saída lateral, os apoios no topo, as rampas de até 0,9 radiano e a Tração até um fio transversal. O comando `node tools/hero/studio.mjs grip link` grava em `output/hero/` as folhas `wall.png`, `vault.png`, `post.png`, `awning.png`, `corners.png`, `link.png` e `cable.png`.
 
 Na revisão local a 60 Hz, 1.151 quadros de escalada, transposição, salto lateral e passagem para o fio tinham superfícies próximas da malha. A maior interseção observada nos membros passou de 14,4 cm para 3,5 mm. Na primeira parte da transposição, a superfície das luvas permaneceu a cerca de 1 cm do topo. Em 848 quadros acima de 13 m/s nos seis cabos do porto, o erro vertical dos pontos das solas em relação à tangente ficou abaixo de 1 mm.
 
-Quando o controle ainda está em `ground`, a passada pode levar os dedos além da fachada antes do primeiro contato. A pose recebe apenas o colisor de apoio atual e conserva a referência geométrica da face anterior para a troca de superfície. Detalhes decorativos fora desses volumes, como ferragens dos postes, podem atravessar a roupa.
+O teste da última passada inspeciona a malha em seis arrancadas frontais e diagonais. Com a prévia, os dedos deixaram de atravessar a parede nos dois quadros que antecedem o apoio na partida a 50 cm da fachada. Em sete séries locais de 20 mil chamadas no Node, a mediana da consulta foi de 0,24 microssegundo em espaço aberto e 0,36 microssegundo perto da Gráfica. Esse ensaio mede apenas a consulta em CPU. Detalhes decorativos fora dos volumes físicos, como ferragens dos postes, ainda podem atravessar a roupa.
 
 Os cinco testes em `tests/hero.surf.test.ts` verificam apoio, curvas, salto, combate e disparos laterais. O teste de combate mede o ponto mais baixo da malha animada, incluindo o contato do pé de apoio no chute. Para conferir a silhueta, `node tools/hero/studio.mjs surf` grava as folhas `surf.png`, `carve.png`, `surf-jump.png` e `surf-actions.png` em `output/hero/`.
 

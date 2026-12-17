@@ -111,6 +111,8 @@ export interface HeroPose {
   skimming?: boolean
   /** Climbing support in world space. Borrowed, read-only for this frame. */
   grip?: { min: Vector3; max: Vector3; radius: number; kind?: SolidKind } | null
+  /** Preview before wall contact. Posing only, no effect on motion. */
+  approach?: { min: Vector3; max: Vector3; radius: number; kind?: SolidKind } | null
   /** Unit direction from the body towards the selected wire during a magnetic dash. */
   link?: Vector3
   aim?: Vector3

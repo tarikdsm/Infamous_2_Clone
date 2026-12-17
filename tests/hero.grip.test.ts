@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { SkinnedMesh } from 'three'
-import type { CityLayout, Hero, MotionInput, Socket, Solid } from '../src/contracts.ts'
+import type { CityLayout, Hero, HeroPose, MotionInput, Socket, Solid } from '../src/contracts.ts'
 import { createHero } from '../src/hero/index.ts'
+import { approach } from '../src/hero/approach.ts'
 import { angleDelta } from '../src/camera.ts'
 import { CollisionWorld, MotionController } from '../src/motion/index.ts'
 import { Presentation } from '../src/render/pose.ts'
@@ -19,7 +20,8 @@ const world=(hero:Hero,name:Socket)=>hero.sockets[name].getWorldPosition(v())
 // as gameplay. A straight look-at hides errors while turning a corner.
 function play(city:CityLayout,frames:number,check:(h:Hero,p:MotionController,i:number)=>void,
   input:(i:number,p:MotionController)=>Partial<MotionInput>=()=>({move:north}),spin=0) {
-  const p=new MotionController(new CollisionWorld(city))
+  const collision=new CollisionWorld(city)
+  const p=new MotionController(collision)
   const view=new Presentation(p),h=createHero()
   try {
     for(let i=0;i<frames;i++) {
@@ -33,6 +35,7 @@ function play(city:CityLayout,frames:number,check:(h:Hero,p:MotionController,i:n
       h.root.rotation.y=spin
       h.root.position.copy(view.sample(0).pos)
       h.update(1/60,{mode:p.mode,support:p.support,grip:p.grip,velocity:p.vel,progress:p.progress,
+        approach:p.mode==='ground' ? approach(collision,h.root.position,p.vel,spin) : null,
         link:p.link.active ? p.link.direction : undefined,charge:1})
       h.root.updateMatrixWorld()
       check(h,p,i)
@@ -109,7 +112,7 @@ test('the leading boot braces on the awning while both hands transfer to the wal
 })
 
 // Evaluate the actual deformed skin, not just the wrist and ankle sockets.
-function inspect(h:Hero,obstacles:Solid[]) {
+function inspect(h:Hero,obstacles:Solid[],tolerance=.015) {
   const pt=v()
   let worst=0,bone=''
   h.root.traverse(o=>{
@@ -126,8 +129,76 @@ function inspect(h:Hero,obstacles:Solid[]) {
       }
     }
   })
-  assert.ok(worst>=-.015,bone+' penetration '+worst+' m')
+  assert.ok(worst>=-tolerance,bone+' penetration '+worst+' m')
 }
+
+test('the wall preview skips rest and sidesteps and borrows one forward collider without moving the controller',()=>{
+  class CountedWorld extends CollisionWorld {
+    probes=0
+    override grip(...args:Parameters<CollisionWorld['grip']>) {
+      this.probes++
+      return super.grip(...args)
+    }
+  }
+  const collision=new CountedWorld(layout([floor,wall]))
+  const feet=v(0,0,.5),velocity=v(0,0,-8)
+  for (const motion of [v(),east,v(0,0,4),v(0,-1,-.05)])assert.equal(approach(collision,feet,motion,0),null)
+  assert.equal(collision.probes,0)
+  const found=approach(collision,feet,velocity,0)
+  assert.equal(collision.probes,1)
+  assert.equal(found?.max,wall.max)
+  assert.deepEqual(feet,v(0,0,.5))
+  assert.deepEqual(velocity,v(0,0,-8))
+  assert.equal(approach(collision,v(0,0,1),velocity,0),null)
+  const pole={id:1,base:v(),height:9,radius:.17}
+  assert.equal(approach(new CollisionWorld(layout([floor],v(),[],[pole])),feet,velocity,0)?.radius,.17)
+  for(const obstacle of [{...wall,kind:'vehicle' as const},{...wall,climbable:false},{...wall,max:v(2,.65,0)}])
+    assert.equal(approach(new CollisionWorld(layout([floor,obstacle])),feet,velocity,0),null)
+})
+
+test('the last running stride clears a wall from a short start, at speed and on diagonal arrivals',()=>{
+  const building=box(1,v(-6,0,-8),v(6,8,0))
+  for(const [z,yaw] of [[.5,0],[.82,0],[1.11,.39],[1.62,.88],[2.15,-.88],[3.4,0]]) {
+    const move=v(-Math.sin(yaw),0,-Math.cos(yaw))
+    let braced=0,caught=false
+    play(layout([floor,building],v(0,0,z)),35,(h,p)=>{
+      if(p.mode==='ground' && h.root.position.z<.85) {
+        inspect(h,[building],0)
+        braced++
+      }
+      if(!caught && p.mode==='climb') {
+        inspect(h,[building],.009)
+        caught=true
+      }
+    },()=>({move}),yaw)
+    assert.ok(braced>=2 && caught)
+  }
+})
+
+test('an interrupted preview leaves the ordinary stride, jump, ride, shot and gestures untouched',()=>{
+  const braced=createHero(),regular=createHero()
+  const preview={...wall,radius:0}
+  const run:HeroPose={mode:'ground',velocity:v(0,0,-8),progress:0,charge:1}
+  try {
+    for(const h of [braced,regular])h.root.position.set(0,0,.41)
+    const cuts:Partial<HeroPose>[]=[
+      {mode:'air',velocity:v(0,10,-5)},{rideVelocity:v(4)},{skimming:true},
+      {action:'shoot',aim:north},{aim:north},{action:'kick',progress:.42},
+      {action:'punch',progress:.42},{action:'drain'},{action:'pulse'},{velocity:v()},{}
+    ]
+    for(const cut of cuts) {
+      for(let i=0;i<14;i++) {
+        braced.update(1/60,{...run,approach:preview})
+        regular.update(1/60,run)
+      }
+      assert.ok(world(braced,'leftHand').distanceTo(world(regular,'leftHand'))>.12)
+      braced.update(1/60,{...run,...cut,approach:Object.keys(cut).length ? preview : null})
+      regular.update(1/60,{...run,...cut})
+      for(const key of Object.keys(braced.sockets) as Socket[])
+        near(world(braced,key).distanceTo(world(regular,key)),0,1e-6)
+    }
+  } finally { braced.dispose();regular.dispose() }
+})
 
 test('hands, elbows, hood and legs clear both sides of a corner, a paired awning and a lateral jump',()=>{
   const inner=box(2,v(.8,0,0),v(4,11,2))

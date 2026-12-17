@@ -3,6 +3,7 @@ import type { Color } from 'three'
 import type { HeroPose } from '../contracts.ts'
 import { LimbSolver } from './ik.ts'
 import { Grip } from './grip.ts'
+import { Approach } from './approach.ts'
 import { Surf } from './surf.ts'
 import type { Rig } from './rig.ts'
 
@@ -26,6 +27,7 @@ export function animate(rig: Rig, energy: Color) {
   const solver = new LimbSolver()
   const surf = new Surf()
   const grip = new Grip()
+  const preview = new Approach()
   const shoulder = new Vector3()
   const velocity = new Vector3(), support = new Vector3(), aim = new Vector3()
   const linkDir = new Vector3()
@@ -39,7 +41,7 @@ export function animate(rig: Rig, energy: Color) {
   let lastLaunch = 0, recovery = recoveryTime, sweepOut = 0
   let lastAge = -1, interrupted = false
   let surfTransfer=1, waterJump=false, surfaceY=0
-  let wallExit=0, linked=false, settle=0
+  let wallExit=0, linked=false, settle=0, reachingWall=false
   let time = 0, cycle = 0, wind = 0, inertia = 0, lastYaw = 0, clothPhase = 0, swirl = 0, moving=false
 
   return function update(dt: number, pose: HeroPose) {
@@ -86,6 +88,10 @@ export function animate(rig: Rig, energy: Color) {
       ? smooth(-4,-10,velocity.y)*smooth(1.8,.06,root.position.y-surfaceY) : 0
     const walk = ground && !skimming ? intensity : 0
     const riding=ground && !skimming && !!pose.rideVelocity
+    const caught=climb && reachingWall
+    if (reachingWall && !caught) preview.restore(rig)
+    reachingWall=ground && !riding && !skimming && !action && !pose.aim && !!pose.approach
+      && preview.prepare(pose.approach,root.position,inverse,speed)
     if (riding) {
       roof.copy(pose.rideVelocity!)
       if (dt>0 && onVehicle) {
@@ -290,12 +296,14 @@ export function animate(rig: Rig, energy: Color) {
       const rate=lerp(12.5,29,smooth(.003,.043,age))
       blend=lerp(1-Math.exp(-dt*rate),1,smooth(.022,.113,age))
     }
-    const torsoBlend=skimming && focus && !reset ? Math.min(blend,1-Math.exp(-dt*26)) : blend
-    hip.position.lerp(temp.set(x,h,z),climb ? Math.max(.72,blend) : blend)
+    const torsoBlend=caught ? Math.max(.82,blend)
+      : skimming && focus && !reset ? Math.min(blend,1-Math.exp(-dt*26)) : blend
+    hip.position.lerp(temp.set(x,h,z),climb ? Math.max(caught ? .93 : .72,blend) : blend)
     hip.quaternion.slerp(bootQ.setFromEuler(angles.set(0,hipTwist,-tilt*.21)),torsoBlend)
     chest.setFromEuler(angles.set(lean,yaw,tilt,'YXZ'))
     back.quaternion.slerp(bootQ.copy(hip.quaternion).invert().multiply(chest),torsoBlend)
     chest.multiplyQuaternions(hip.quaternion,back.quaternion)
+    if (reachingWall) preview.brace(rig,chest)
     const gaze = Math.sin(time*.92)+.29*Math.sin(time*2.11)
     const rest = ground ? (1-(skimming ? surf.stance : walk))*(1-focus) : 0
     const gazeYaw=climb || mantle ? grip.shoulders+.24*grip.side : yaw
@@ -507,12 +515,12 @@ export function animate(rig: Rig, energy: Color) {
         }
       }
       const now = current[i]
-      const plant=wire ? 1 : Math.max(blend,kick,climb ? .64 : 0)
-      const armBlend=(shoot || link) && s===1 ? 1 : Math.max(blend,punch,climb ? .94 : 0)
+      const plant=wire || caught ? 1 : Math.max(blend,kick,climb ? .64 : 0)
+      const armBlend=caught || (shoot || link) && s===1 ? 1 : Math.max(blend,punch,climb ? .94 : 0)
       now.foot.lerp(foot,plant)
       // Catch the wall in depth first. Let the palms slide up into their
       // first holds, avoiding a sudden reach from a low running arm.
-      if (climb && transition>0 && !action && !focus && blend<1)
+      if (climb && (!caught || preview.contact<.6) && transition>0 && !action && !focus && blend<1)
         palm.y=lerp(now.hand.y,palm.y,blend/armBlend)
       now.hand.lerp(palm,armBlend)
       if (s===1 && !action) now.hand.x+=arcOut
@@ -547,17 +555,23 @@ export function animate(rig: Rig, energy: Color) {
           now.foot.z=origin.z+dz*ratio
         }
       }
-      temp.copy(now.foot).sub(origin)
+      if (reachingWall) {
+        shoulder.copy(sleeve.position).applyQuaternion(chest).add(hip.position)
+          .add(temp.copy(back.position).applyQuaternion(hip.quaternion))
+        preview.overlay(s,shoulder,now)
+      }
+      const visible=reachingWall ? preview : now
+      temp.copy(visible.foot).sub(origin)
       bootQ.setFromEuler(angles.set(now.pitch,now.yaw,0,'YXZ'))
       if(now.toe) bootQ.multiply(localYaw.setFromEuler(angles.set(0,now.toe,0)))
-      solver.solve(hip.quaternion,thigh,shin,boot,temp,now.knee,false,bootQ)
-      solver.solve(chest,sleeve,cuff,hand,now.hand,now.pole,true)
+      solver.solve(hip.quaternion,thigh,shin,boot,temp,visible.knee,false,bootQ)
+      solver.solve(chest,sleeve,cuff,hand,visible.hand,visible.pole,true)
       hand.rotation.set(0,now.twist,now.wrist)
-      if (now.contact>.001) {
-        bootQ.copy(chest).multiply(sleeve.quaternion).multiply(cuff.quaternion).invert().multiply(now.wristQ)
-        hand.quaternion.slerp(bootQ,now.contact)
+      if (visible.contact>.001) {
+        bootQ.copy(chest).multiply(sleeve.quaternion).multiply(cuff.quaternion).invert().multiply(visible.wristQ)
+        hand.quaternion.slerp(bootQ,visible.contact)
       }
-      fingers.rotation.z = -s*now.grip
+      fingers.rotation.z = -s*visible.grip
       const braidPitch = -.052*Math.sin(time*3.2+s) - .116*walk*swing + .117*lean-.048*wind
       braid.rotation.x = launch || releasing || surfTransfer<1 ? lerp(braid.rotation.x,braidPitch,blend) : braidPitch
       braid.rotation.z = .052*s+.057*Math.cos(time*3.69+s)-.254*swirl
