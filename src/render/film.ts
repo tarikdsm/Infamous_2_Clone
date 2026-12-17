@@ -6,6 +6,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import type { Quality } from '../contracts.ts'
 import { sunDir } from './sky.ts'
 import { reflectionShader } from './reflections.ts'
+import { LocalOcclusion, occlusionShader } from './occlusion.ts'
 import { rainShelters, sceneShelters } from './rainField.ts'
 import { sunlightShader } from './sunlight.ts'
 
@@ -61,6 +62,7 @@ float rand(vec2 p) {
   return fract(52.982 * fract(dot(p, vec2(.06711056,.00583715))));
 }
 ${reflectionShader}
+${occlusionShader}
 // Pairwise horizon estimate. Opposing taps cancel depth changes from a flat, sloping surface.
 float contact(vec2 p, float z) {
   if(z > 53. || effects < 1.5) return 1.;
@@ -126,8 +128,10 @@ void main() {
   vec3 c = source.rgb;
   float dist = viewDistance(p);
   if(effects < 2.5) c = edgeAA(p,c);
+  // Keep the new contact term off the reflected light and bloom.
+  if(pixelAngle > 0.) c *= localLight(dist,c);
   c = roadReflection(c,p,dist,1.-source.a);
-  c *= contact(p,dist);
+  if(pixelAngle <= 0.) c *= contact(p,dist);
   c = photoFocus(p,dist,c);
   vec4 closeLight = blur4(nearBlur,p,pixel*2.7);
   vec3 halo = closeLight.rgb*.17 + blur4(midBlur,p,pixel*6.1).rgb*.12 + blur4(farBlur,p,pixel*13.).rgb*.12;
@@ -169,6 +173,7 @@ function target(depth: boolean) {
 export class Film {
   private emptyShelters=rainShelters({solids:[]})
   private hdr = target(true)
+  private occlusion = new LocalOcclusion(screen,this.hdr)
   private pyramid = [target(false), target(false), target(false)]
   private filter = new ShaderMaterial({
     uniforms: { image: { value: this.hdr.texture }, stride: { value: new Vector2() }, first: { value: 0 } },
@@ -193,6 +198,7 @@ export class Film {
       speed: { value: 0 }, aspect: { value: 1 }, time: { value: 0 },
       rainNight: { value: new Vector2() }, tanHalfFov: { value: new Vector2() }, viewToWorld: { value: null },
       shelters: { value: this.emptyShelters },
+      contactMap:this.occlusion.map, pixelAngle:this.occlusion.pixelAngle,
       lens: { value: new Vector2() },
     },
     vertexShader: screen, fragmentShader: compose, depthTest: false, depthWrite: false,
@@ -232,6 +238,7 @@ export class Film {
       this.hdr.samples = samples
     }
     this.hdr.setSize(this.direct ? 1 : w, this.direct ? 1 : h)
+    this.occlusion.resize(w,h,!this.direct && quality==='ultra')
     for (let i = 0; i < 3; i++) {
       const scale = [3, 6, 12][i]
       this.pyramid[i].setSize(this.direct ? 1 : Math.ceil(w/scale), this.direct ? 1 : Math.ceil(h/scale))
@@ -248,6 +255,8 @@ export class Film {
     }
     gl.setRenderTarget(this.hdr)
     gl.render(scene, camera)
+    // The wardrobe uses a separate scene without the city's sun shadow.
+    this.occlusion.draw(gl,this.quad,camera,!!shadow)
     // Borrow the alpha of the first bloom level. No additional framebuffer
     // or scene pass is needed, and the studio can use its own lighting.
     const daylight=1-(state.storm??0)-(state.night??0)
@@ -290,6 +299,7 @@ export class Film {
   }
   dispose() {
     this.emptyShelters.dispose()
+    this.occlusion.dispose()
     this.hdr.dispose()
     for (const level of this.pyramid) level.dispose()
     this.quad.dispose()
