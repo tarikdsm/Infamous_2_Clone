@@ -128,3 +128,18 @@ Cada conquista depende dos IDs de locais e tempos já salvos. Uma nova instalaç
 Em `src/hero/pattern.ts` a posição anterior à animação serve de molde. Um atributo de um byte seleciona as partes tingidas da jaqueta e do capuz, deixando o rosto, a faixa e os acessórios intactos. A estampa acompanha os ossos, preserva um campo liso atrás do emblema e mantém os quatro grupos de desenho. A seleção muda um parâmetro do material. O teste `node tools/qa-wardrobe.mjs` verifica a combinação, o bloqueio de uma amostra, os recordes necessários para equipar Aurora e a persistência depois de recarregar.
 
 Na carona, o movimento relativo determina a passada. A velocidade do apoio determina a pressão do vento e a transferência lateral do peso. A figura flexiona os joelhos e afasta os pés em repouso. A cinemática inversa mantém os pés plantados, inclusive nas curvas.
+
+## Cabeça, cabelo e acessórios
+
+Na tela **Personagem**, abra **Cabeça**. O provador aproxima a câmera do rosto e lembra a distância usada para a roupa ao voltar de aba. Use o mouse, A e D ou o analógico direito para girar. **F**, **□** ou **X** no controle Xbox alterna o zoom. Confirmar aplica a cor, a estampa disponível e o acessório de uma vez. Voltar descarta as mudanças. Todos os acessórios ficam disponíveis desde o início.
+
+| Opção | Característica | Triângulos ativos do conjunto |
+| --- | --- | ---: |
+| Capuz | Modelo inicial, com gola alta e detalhes na cor do traje | 39.882 |
+| Tranças | Fecho de cobre e quatro articulações que respondem a curvas e velocidade | 40.382 |
+| Lenço | Coque trançado e nó na lateral da faixa | 40.264 |
+| Visor | Lentes azul-petróleo, hastes e rebites metálicos | 40.810 |
+
+A malha mantém quatro materiais. A parte variável de cada conjunto de vértices e índices é atualizada pela seleção, sem desmontar o esqueleto nem mudar os apoios, a altura de colisão ou o alcance. Cada conjunto reserva espaço para a maior opção daquele material. Íris e o fantasma usam a mesma geometria e a mesma ordem de articulações, com animações independentes.
+
+O teste `node tools/qa-style.mjs` entra pelo menu, toca cada opção, troca cor e estampa, recarrega, desfaz uma troca e percorre a fachada leste com teclado e dois controles simulados. `node tools/qa-wall.mjs` registra as poses do salto entre paredes e da passagem da Gráfica para o fio.

@@ -174,6 +174,9 @@ export function portrait(m: Sculpt, rig: Rig) {
   face(m, rig)
   m.on(rig.head)
   mask(m)
+}
+
+export function capuz(m:Sculpt,rig:Rig) {
   m.on(rig.head,rig.hood,(y,_x,z)=>Math.min(.92,Math.max(0,(z+9)/24))*Math.min(1,Math.max(0,(y-3)/9)))
   hood(m)
 }

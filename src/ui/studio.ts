@@ -5,7 +5,7 @@ import {
 import type { Graphics } from '../render/index.ts'
 import { createHero } from '../hero/index.ts'
 import type { Palette } from '../contracts.ts'
-import type { Pattern } from '../wardrobe.ts'
+import type { HeadStyle, Pattern } from '../wardrobe.ts'
 
 const still = new Vector3()
 export const suits = [
@@ -24,8 +24,22 @@ export class Studio {
   private yaw = .48
   private close = 0
   private selected?: Palette
-  zoom = false
+  private face = 0
+  private outfitZoom = false
+  private headZoom = true
+  portrait = false
   rotation = .48
+  get zoom() { return this.portrait ? this.headZoom : this.outfitZoom }
+  set zoom(value:boolean) {
+    if(this.portrait) this.headZoom=value
+    else this.outfitZoom=value
+  }
+  reset() {
+    this.portrait=this.outfitZoom=false
+    this.headZoom=true
+    this.face=this.close=0
+    this.rotation=this.yaw=.48
+  }
   constructor(private graphics: Graphics) {
     const s = this.scene
     s.background=new Color(0x0c2833)
@@ -72,9 +86,10 @@ export class Studio {
     }
     s.add(floor,softbox,ambient,sun,rim,fill,this.hero.root)
   }
-  wear(palette: Palette, pattern: Pattern) {
+  wear(palette: Palette, pattern: Pattern, head: HeadStyle) {
     if (palette!==this.selected) this.hero.setPalette(palette)
     this.hero.setPattern(pattern)
+    this.hero.setHeadStyle(head)
     this.selected=palette
   }
   prepare() {
@@ -83,12 +98,13 @@ export class Studio {
   frame(dt: number) {
     const g=this.graphics, cam=this.camera
     this.close=MathUtils.damp(this.close,+this.zoom,9,dt)
+    this.face=MathUtils.damp(this.face,+(this.portrait && this.zoom),9,dt)
     this.yaw=MathUtils.damp(this.yaw,this.rotation,17,dt)
     const {innerWidth:w,innerHeight:h}=window
     const tight=w/h<1.14
-    cam.fov=(tight?41:35)-this.close*17
+    cam.fov=(tight?41:35)-this.close*17-this.face*(tight?2:5.4)
     cam.position.set(0,1.06+this.close*.49,-3.57+this.close*.6)
-    cam.lookAt(0,.832+this.close*.538,0)
+    cam.lookAt(0,.832+this.close*.538+this.face*.143,0)
     cam.setViewOffset(w,h,-w*(tight?.218:.174),0,w,h)
     this.hero.root.rotation.y=this.yaw
     this.hero.update(dt,{mode:'ground',velocity:still,charge:1,progress:0})

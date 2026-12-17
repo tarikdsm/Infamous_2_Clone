@@ -1,5 +1,13 @@
 import type { Save } from './save.ts'
 
+export const headStyles = [
+  { id:'capuz', name:'Capuz', description:'Capuz alto com forro da cor da jaqueta.' },
+  { id:'trancas', name:'Tranças', description:'Tranças presas no alto com um fecho de cobre.' },
+  { id:'lenco', name:'Lenço', description:'Lenço de oficina com nó lateral e coque trançado.' },
+  { id:'visor', name:'Visor', description:'Lentes azul-petróleo com aro de cobre.' },
+] as const
+export type HeadStyle = typeof headStyles[number]['id']
+
 export const patterns = [
   { id:'lisa', name:'Original', description:'Sarja lisa com o emblema de Íris.' },
   { id:'faixa', name:'Rastro', description:'Faixa diagonal de corrida.' },

@@ -1,7 +1,7 @@
 import { Color, MathUtils, ShaderMaterial, Skeleton, SkinnedMesh, type Vector3 } from 'three'
 import type { Hero } from '../contracts.ts'
 import { animate } from '../hero/motion.ts'
-import { buildRig } from '../hero/rig.ts'
+import { buildCharacter } from '../hero/rig.ts'
 import { Pose, type Tape } from './tape.ts'
 
 // A single translucent surface with a brighter silhouette. No lights, shadow
@@ -50,7 +50,8 @@ function hologram() {
 }
 
 export class GhostModel {
-  private readonly rig = buildRig()
+  private readonly character = buildCharacter()
+  private readonly rig = this.character.rig
   readonly root = this.rig.root
   private readonly skeleton: Skeleton
   private readonly surface = hologram()
@@ -58,7 +59,7 @@ export class GhostModel {
   private readonly update = animate(this.rig, new Color())
   private time = 0
 
-  constructor(hero: Hero) {
+  constructor(private readonly hero: Hero) {
     this.root.name = 'Íris • melhor volta'
     this.root.visible = false
     this.root.updateMatrixWorld()
@@ -89,7 +90,9 @@ export class GhostModel {
     const dt = time - this.time
     // After a restart or a hidden interval, settle the rig into the sampled
     // action before showing it. A paused clock always leaves the pose still.
-    this.update(dt > 0.2 || dt < 0 ? 0.1 : dt, pose)
+    const elapsed=dt > 0.2 || dt < 0 ? 0.1 : dt
+    this.update(elapsed, pose)
+    this.character.tail.update(elapsed,pose,this.hero.headStyle==='trancas')
     this.time = time
   }
 

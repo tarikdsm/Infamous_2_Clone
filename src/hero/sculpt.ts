@@ -5,7 +5,8 @@ import {
 } from 'three'
 import type { Palette } from '../contracts.ts'
 import { surfaceMap } from './material.ts'
-import { patternIndex, type Pattern } from '../wardrobe.ts'
+import { patternIndex, type HeadStyle, type Pattern } from '../wardrobe.ts'
+import { headSlot } from './headSlot.ts'
 import { patternShader } from './pattern.ts'
 
 // The sculpt and bind positions use centimetres. The skeleton and all public transforms use metres.
@@ -301,7 +302,7 @@ export class Sculpt {
     for (let i = 2; i < points.length; i++) b.triangles.push(base, base + i - 1, base + i)
   }
 
-  finish(root: Group, joints: Joint[]) {
+  finish(root: Group, joints: Joint[], heads:Record<HeadStyle,Sculpt>) {
     const shared = { vertexColors: true, side: DoubleSide }
     const map = surfaceMap(false), alloy=surfaceMap(true)
     const materials = {
@@ -346,8 +347,20 @@ export class Sculpt {
     }
     root.updateMatrixWorld()
     const skeleton = new Skeleton(joints)
+    const slots:ReturnType<typeof headSlot>[]=[]
     const meshes = (Object.keys(this.batches) as Surface[]).map(surface => {
-      const mesh = new SkinnedMesh(this.batches[surface].geometry(surface==='cloth'||surface==='hard',surface==='cloth'), materials[surface])
+      const build=(b:Batch)=>b.geometry(surface==='cloth'||surface==='hard',surface==='cloth')
+      const geometry=build(this.batches[surface])
+      if(surface!=='skin') {
+        const piece=(m:Sculpt)=>{
+          const batch=m.batches[surface]
+          return {geometry:build(batch),dye:(id:Palette)=>batch.dye(id)}
+        }
+        slots.push(headSlot(geometry,{
+          capuz:piece(heads.capuz),trancas:piece(heads.trancas),lenco:piece(heads.lenco),visor:piece(heads.visor),
+        }))
+      }
+      const mesh = new SkinnedMesh(geometry, materials[surface])
       mesh.name = 'Íris • ' + surface
       mesh.castShadow = mesh.receiveShadow = surface !== 'lit'
       mesh.boundingSphere = new Sphere(new Vector3(0, 1, 0), 1.7)
@@ -358,9 +371,14 @@ export class Sculpt {
     return {
       energy: materials.lit.color,
       dusk,
-      setPalette: (id: Palette) => { for (const b of Object.values(this.batches)) b.dye(id) },
+      setPalette: (id: Palette) => {
+        for (const b of Object.values(this.batches)) b.dye(id)
+        for(const slot of slots)slot.tint(id)
+      },
+      setHeadStyle: (style:HeadStyle)=>{ for(const slot of slots)slot.select(style) },
       setPattern: (id: Pattern) => { pattern.value=patternIndex(id) },
       dispose() {
+        for(const slot of slots)slot.dispose()
         for (const mesh of meshes) {
           mesh.geometry.dispose()
           mesh.material.dispose()

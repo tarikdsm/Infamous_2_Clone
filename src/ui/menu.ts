@@ -4,7 +4,7 @@ import type { Device } from '../input.ts'
 import { timeString, type Cell } from '../activities.ts'
 import { Hud } from './hud.ts'
 import { Studio, suits } from './studio.ts'
-import { equipped, patterns, patternIndex, patternProgress, type Pattern } from '../wardrobe.ts'
+import { equipped, headStyles, type HeadStyle, patterns, patternIndex, patternProgress, type Pattern } from '../wardrobe.ts'
 import type { Palette } from '../contracts.ts'
 import { scout } from './scout.ts'
 import { MapCursor } from './cursor.ts'
@@ -26,6 +26,7 @@ export class Menus {
   private studio?: Studio
   private color: Palette='ambar'
   private pattern: Pattern='lisa'
+  private head: HeadStyle='capuz'
   private photo?: Photography
   private calibration?: Calibration
   private cells: Cell[]=[]
@@ -158,13 +159,15 @@ export class Menus {
     if(next==='gear') {
       this.studio ??= new Studio(g.graphics)
       if(prev!=='gear') {
-        this.studio.zoom=false
-        this.studio.rotation=.48
+        this.studio.reset()
         this.color=g.save.settings.palette
         this.pattern=equipped(g)
+        this.head=g.save.settings.head
       }
-      selection=page ? patternIndex(this.pattern) : suits.findIndex(s=>s.id===this.color)
-      this.studio.wear(this.color,this.pattern)
+      this.studio.portrait=page===2
+      selection=page===2 ? headStyles.findIndex(h=>h.id===this.head) :
+        page===1 ? patternIndex(this.pattern) : suits.findIndex(s=>s.id===this.color)
+      this.studio.wear(this.color,this.pattern,this.head)
       this.studio.frame(0)
     } else if(prev==='gear' || prev==='photo' || (next==='pause' && prev==='options')) {
       this.refreshBackdrop()
@@ -215,12 +218,14 @@ export class Menus {
       }
       case 'gear': {
         if(!this.page) this.color=suits[next].id
-        const design=patterns[this.page?next:patternIndex(this.pattern)]
+        if(this.page===2) this.head=headStyles[next].id
+        const design=patterns[this.page===1?next:patternIndex(this.pattern)]
         const progress=patternProgress(design.id,this.game)
         if(progress.open) this.pattern=design.id
-        this.studio!.wear(this.color,design.id)
+        this.studio!.wear(this.color,design.id,this.head)
         const message=get('#tailor')
-        message.textContent=progress.open ? this.page ? design.description : 'Estampa  ·  '+design.name : progress.task
+        message.textContent=this.page===2 ? headStyles[next].description :
+          !progress.open ? progress.task : this.page===1 ? design.description : 'Estampa  ·  '+design.name
         message.classList.toggle('pending',!progress.open)
         break
       }
@@ -347,7 +352,7 @@ export class Menus {
     this.activate(btn.dataset.action)
   }
   private tab(page: number) {
-    const max=this.screen==='options'?settingsTabs.length:this.screen==='gear'?2:this.screen==='map'?4:3
+    const max=this.screen==='options'?settingsTabs.length:this.screen==='map'?4:3
     this.game.audio.ui()
     this.show(this.screen,0,wrap(page,max))
   }
@@ -370,7 +375,7 @@ export class Menus {
   }
   private commitSuit() {
     const g=this.game
-    if(this.page) {
+    if(this.page===1) {
       const {id}=patterns[this.index]
       if(!patternProgress(id,g).open) {
         if(!g.save.settings.reduced) get('#tailor').animate([{opacity:.25},{opacity:1}],{duration:300})
@@ -380,8 +385,10 @@ export class Menus {
     }
     g.hero.setPalette(this.color)
     g.hero.setPattern(this.pattern)
+    g.hero.setHeadStyle(this.head)
     g.save.settings.palette=this.color
     g.save.settings.pattern=this.pattern
+    g.save.settings.head=this.head
     writeSave(g.save)
     this.back()
   }

@@ -1,5 +1,6 @@
 import { Group, Object3D } from 'three'
 import { Joint } from './sculpt.ts'
+import { HeadBraid } from './headBraid.ts'
 
 export type Side = -1 | 1
 export const sides = [-1, 1] as const
@@ -47,6 +48,13 @@ export function buildRig() {
     chest: socket(back, 'chest', 0, 25, 0),
   }
   return { root, bones, hip, back, head, blink, sight, hood, limbs, sockets, scarf }
+}
+
+/** Hero and ghost share geometry. Their skin indices must always refer to
+ * the same joints, even when an accessory is changed during a race. */
+export function buildCharacter() {
+  const rig=buildRig()
+  return {rig,tail:new HeadBraid(rig)}
 }
 
 export type Rig = ReturnType<typeof buildRig>

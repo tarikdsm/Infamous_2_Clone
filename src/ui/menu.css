@@ -178,12 +178,16 @@ body[data-screen=gear] #menu { background:linear-gradient(90deg,#061721f7 0%,#04
 .wardrobe { width:23em; z-index:2 }
 .wardrobe h2 { font-size:5.8em }
 .wardrobe p { line-height:1.5; font-weight:500; font-size:1.22em; color:#bbd1d6; margin:.32em 0 .46em }
-.wardrobe .tabs { margin-top:.8em; width:min(18em,100%) }
+.wardrobe .tabs { margin-top:.8em; width:min(18em,100%); gap:1.18em }
+@media(max-aspect-ratio:1/1) {
+  .wardrobe .tabs { gap:.7em; font-size:.93em }
+}
 .wardrobe #tailor { margin-top:.84em; font-size:1.03em; min-height:2.6em; line-height:1.25; max-width:19em }
 .wardrobe #tailor.pending { color:var(--gold) }
 .suit { display:flex; position:relative; width:13.6em; padding:.74em 1.35em .74em 1em; margin:.16em 0; gap:.9em; align-items:center; font:700 1.32em/1 var(--display); text-transform:uppercase; letter-spacing:.055em; isolation:isolate }
 .suit span { width:1.24em; height:1.05em; background:var(--dye); transform:skew(-12deg); border:.09em solid currentColor }
 .suit .ico { margin-left:auto; font-size:.8em; opacity:0 }
+.suit.style .ico:first-child { width:1.24em; height:1.12em; font-size:1em; margin:0; opacity:.9 }
 .current.suit .ico { opacity:1 }
 .locked.suit:not(.current) .ico { opacity:.8 }
 .swatch { --dye:#ffffff63 }

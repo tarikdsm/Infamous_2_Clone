@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readSave, writeSave } from '../src/save.ts'
-import { patterns, patternProgress, equipped } from '../src/wardrobe.ts'
+import { headStyles, patterns, patternProgress, equipped } from '../src/wardrobe.ts'
 import { Activities } from '../src/activities.ts'
 import { createCityLayout } from '../src/city/index.ts'
 import { CollisionWorld } from '../src/motion/index.ts'
@@ -17,6 +17,29 @@ function fixture() {
   const battle={arenas:city.landmarks.filter(p=>p.kind==='arena').map(mark=>({mark}))}
   return {save,activities,battle,disk}
 }
+
+test('o cabelo e os acessórios ficam disponíveis sem desafios e persistem sem afetar o traje',()=>{
+  const {save,disk}=fixture()
+  save.settings.palette='nevoa'
+  save.settings.pattern='faixa'
+  assert.equal(save.settings.head,'capuz')
+  assert.deepEqual(headStyles.map(h=>h.id),['capuz','trancas','lenco','visor'])
+  for(const {id} of headStyles){
+    save.settings.head=id
+    assert.equal(writeSave(save,disk),true)
+    const s=readSave(disk).settings
+    assert.equal(s.head,id)
+    assert.equal(s.pattern,'faixa')
+    assert.equal(s.palette,'nevoa')
+  }
+  for(const invalid of [undefined,null,true,'desconhecido','',{},['lenco'],2]){
+    disk.setItem('',JSON.stringify({settings:{head:invalid,pattern:'faixa',palette:'brasa'}}))
+    const s=readSave(disk).settings
+    assert.equal(s.head,'capuz')
+    assert.equal(s.pattern,'faixa')
+    assert.equal(s.palette,'brasa')
+  }
+})
 
 test('as duas estampas iniciais ficam disponíveis com qualquer cor',()=>{
   const g=fixture()

@@ -93,6 +93,7 @@ export class Game {
     this.activities = new Activities(this.city,this.world,save)
     this.hero.setPalette(save.settings.palette)
     this.hero.setPattern(equipped(this))
+    this.hero.setHeadStyle(save.settings.head)
     for (const {id} of patterns) if(patternProgress(id,this).open) this.unlocked.add(id)
     this.world.dynamic = this.traffic.colliders
     graphics.scene.add(this.city.root,this.life.root,this.traffic.root,this.hero.root,this.ghost.root,this.opponents.root,this.markers.root,this.effects.root)

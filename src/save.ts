@@ -1,11 +1,12 @@
 import type { Palette, Quality } from './contracts.ts'
-import { patterns, type Pattern } from './wardrobe.ts'
+import { headStyles, patterns, type HeadStyle, type Pattern } from './wardrobe.ts'
 
 export type Settings = {
   quality: Quality | 'auto'
   weather: 'sunset' | 'storm' | 'night'
   palette: Palette
   pattern: Pattern
+  head: HeadStyle
   music: number
   volume: number
   camera: number
@@ -30,7 +31,7 @@ export type Save = {
 export type Progress = Pick<Save, 'cells' | 'arenas' | 'records'>
 
 export const defaults: Readonly<Settings> = {
-  quality: 'auto', weather: 'sunset', palette: 'ambar', pattern: 'lisa', music: .48, volume: .8,
+  quality: 'auto', weather: 'sunset', palette: 'ambar', pattern: 'lisa', head: 'capuz', music: .48, volume: .8,
   camera: 1, padCamera: 1, deadzone:.15, shake: .65, invert: false, assist: true,
   vibrate: true, hints: true, ghost: true, reduced: false, dynamic: true, fps: false,
 }
@@ -79,6 +80,7 @@ function clean(raw: Partial<Save>, base: Readonly<Settings> = defaults): Save {
     if (['sunset', 'storm', 'night'].includes(settings.weather)) result.settings.weather = settings.weather
     if (['ambar', 'mare', 'brasa', 'nevoa'].includes(settings.palette)) result.settings.palette = settings.palette
     if (patterns.some(p=>p.id===settings.pattern)) result.settings.pattern=settings.pattern
+    if (headStyles.some(h=>h.id===settings.head)) result.settings.head=settings.head
   }
   for (const id of records) {
     const time = raw.records?.[id]
