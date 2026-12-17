@@ -13,6 +13,7 @@ export function scoutEye(world:Queries,at:Landing,yaw:number) {
   aim.y+=.39
   const eye=aim.clone()
   const dir=new Vector3()
+  const candidate=new Vector3(),sight=new Vector3()
   const max=at.wireId===undefined?15:12.5
   let best=0
   for(const elevation of elevations){
@@ -23,7 +24,12 @@ export function scoutEye(world:Queries,at:Landing,yaw:number) {
       const length=hit ? Math.max(0,hit.distance-.18) : max
       const score=length-.65*Math.abs(turn)-4*Math.abs(elevation-.55)
       if(score>best){
-        eye.copy(aim).addScaledVector(dir,length)
+        // The clearance probe starts above the feet. A windshield can sit
+        // below that probe and still hide the chosen spot on the hood.
+        candidate.copy(aim).addScaledVector(dir,length)
+        const distance=sight.subVectors(at.pos,candidate).length()
+        if(distance<1.5 || world.raycast(candidate,sight,distance-.12))continue
+        eye.copy(candidate)
         best=score
         if(!hit && turn===0 && elevation===.55)return eye
       }

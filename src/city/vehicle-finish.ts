@@ -6,11 +6,7 @@ import { Tile } from './geometry.ts'
 export const enamel = -3, glass = -5, chrome = -7, windshield = -9, saloon = -11
 export const tyre = -13, tread = -15, sidePort = -17, sideStarboard = -19
 
-/** +Z or +X facing, with right-hand parking relative to each road centreline. */
-export function laneSign(x: number,z: number,w: number,d: number) {
-  const offset = d>w ? x : z
-  return (d>w ? -1 : 1)*Math.sign(offset-40*Math.round(offset/40))
-}
+export { laneSign } from './vehicle-profile.ts'
 
 export const carRoughness = `
   bool automotive = tile == ${Tile.Plain}. && vMapUv.y < -1.5;

@@ -1,5 +1,6 @@
 import { Vector3, type Group } from 'three'
 import type { HeroPose } from '../contracts.ts'
+import { parkedHeight, type ParkedProfile } from '../city/vehicle-profile.ts'
 
 const clamp=(n:number,min=-1,max=1)=>Math.min(max,Math.max(min,n))
 function smooth(a:number,b:number,x:number) {
@@ -22,6 +23,49 @@ class Step {
   reachX=0
   reachZ=0
   releaseAngle=0
+}
+
+/** The physical steps under the car roof are for the capsule. Follow the
+ * actual glass instead, using the sole axis after yaw and pitch. */
+function onCar(f:Step,p:ParkedProfile,position:Vector3,c:number,s:number,heading:number,body:number) {
+  const alongX=p.axis==='x',facing=p.facing
+  const x=position.x+f.x*c+f.z*s,z=position.z+f.z*c-f.x*s
+  let v=((alongX?x:z)-p.center)*facing
+  const u=(alongX?z:x)-p.across
+  const dx=Math.sin(heading),dz=Math.cos(heading)
+  const length=(alongX?dx:dz)*facing
+  const cross=alongX?dz:dx
+  const radius=.05*Math.abs(cross)
+  // Shorten the stride where a van would put the leading knee above the
+  // hip. Keep the transverse separation between the two boots.
+  const sign=v<0?-1:1
+  const original=v
+  const limit=.217
+  const bias=.048*length+sign*radius
+  const h=parkedHeight(p,v-bias,u)
+  if(h>body+limit || h<body-.14) {
+    let a=v,b=v+sign*(h>body?1:-1)*.94
+    const goal=clamp(h,body-.14,body+limit)
+    for(let i=0;i<8;i++) {
+      const mid=(a+b)*.5
+      if((parkedHeight(p,mid-bias,u)>goal)===(h>body))a=mid
+      else b=mid
+    }
+    v=(a+b)*.5
+    const shift=(v-original)*facing
+    f.x+=shift*(alongX?c:-s)
+    f.z+=shift*(alongX?s:c)
+  }
+  const contact=(d:number)=>parkedHeight(p,v+d*length-sign*radius,u+d*cross)
+  const slope=Math.atan2(contact(-.175)-contact(.065),.24)
+  const incline=smooth(.015,.35,Math.abs(slope))
+  f.pitch=clamp(slope+f.pitch*(1-.84*incline),-.84,.9)
+  const sn=Math.sin(f.pitch),cs=Math.cos(f.pitch)
+  // Pitch is about the ankle, 9 cm above the sole. Cancel the flat-ground
+  // ankle offset already in the leg solver before applying this envelope.
+  const rise=(t:number)=>contact(t*cs-.09*sn)+t*sn
+  const floor=Math.max(rise(-.175),rise(-.02),rise(.065))
+  f.level=floor-position.y-Math.max(.085*sn,-.187*sn)
 }
 
 /** Foot targets in the pelvis' horizontal frame. During stance a boot stays
@@ -52,6 +96,47 @@ export class Footwork {
   still=0
   pivot=0
   bodyRoll=0
+  onParked=false
+  hipX=0
+  hipZ=0
+
+  private kickSurface?:ParkedProfile
+
+  /** A chambered kick can hit the steep delivery-van windshield. Limit
+   * extension along its strike, leaving simulation and impact timing alone.
+   * Project the toe and heel after the attacking boot has rotated. */
+  stopKick(goal:{foot:Vector3,knee:Vector3,pitch:number,yaw:number}) {
+    const p=this.kickSurface
+    if(!p)return
+    const {foot,pitch}=goal
+    const sign=p.axis==='x',yaw=this.yaw
+    const c=Math.cos(yaw),s=Math.sin(yaw),heading=yaw+goal.yaw
+    const dx=Math.sin(heading),dz=Math.cos(heading)
+    const sn=Math.sin(pitch),cs=Math.cos(pitch)
+    const origin=this.position,stance=this.legs[1]
+    const clear=(t:number)=>{
+      const x=stance.x+(foot.x-stance.x)*t,z=stance.z+(foot.z-stance.z)*t
+      const xx=origin.x+x*c+z*s,zz=origin.z+z*c-x*s
+      const ankle=origin.y+foot.y-.09*cs
+      for(let i=0;i<3;i++){
+        const at=i===0?-.175:i===1?-.02:.065,d=at*cs-.09*sn
+        const a=xx+dx*d,b=zz+dz*d
+        const v=((sign?a:b)-p.center)*p.facing,u=(sign?b:a)-p.across
+        if(ankle-at*sn<parkedHeight(p,v,u)-.004)return false
+      }
+      return true
+    }
+    if(clear(1))return
+    let lo=0,hi=1
+    for(let i=0;i<9;i++){
+      const mid=(lo+hi)*.5
+      if(clear(mid))lo=mid
+      else hi=mid
+    }
+    foot.x=stance.x+(foot.x-stance.x)*lo
+    foot.z=stance.z+(foot.z-stance.z)*lo
+    goal.knee.x+=.342*(1-lo)
+  }
 
   update(dt:number,p:HeroPose,root:Group,local:Vector3,cycle:number,
     speed:number,run:number,walk:number,frequency:number,stride:number) {
@@ -79,6 +164,8 @@ export class Footwork {
       }
     }
     if(!grounded) {
+      this.onParked=false
+      this.hipX=this.hipZ=0
       this.position.copy(position)
       this.yaw=yaw
       this.previousVelocity.copy(p.velocity)
@@ -151,6 +238,25 @@ export class Footwork {
     this.yaw=yaw
     this.previousVelocity.copy(p.velocity)
     this.position.copy(position)
+    // The display position may be interpolated between two physical
+    // samples. Accept either stair height while crossing a pane.
+    const floorAtRoot=!ride && position.y>.9 && position.y<=2.31 ?
+      p.terrain?.supportAt(position.x,position.z,position.y+.3,.32) : undefined
+    const car=floorAtRoot?.kind==='vehicle' && floorAtRoot.id>=0 && Math.abs(position.y-floorAtRoot.max.y)<.3 ?
+      floorAtRoot.parked : undefined
+    this.onParked=!!car && (!p.action || p.action==='kick' || p.action==='punch') && !reset
+    this.kickSurface=p.action==='kick' && car?.van ? car : undefined
+    this.hipX=this.hipZ=0
+    if(car?.van){
+      // Make room for the knee over a steep delivery van. Ramp the offset
+      // in and out spatially, so a paused rig never accumulates drift.
+      const v=(position[car.axis]-car.center)*car.facing
+      const away=.174*smooth(car.front-.14,car.front+.196,v)*smooth(car.nose+.4,car.nose,v)*car.facing
+      this.hipX=away*(car.axis==='x'?c:-s)
+      this.hipZ=away*(car.axis==='x'?s:c)
+    }
+    const body=car ? parkedHeight(car,(position[car.axis]-car.center)*car.facing,
+      (car.axis==='x'?position.z:position.x)-car.across) : position.y
     let lowest=0
     for(let i=0;i<2;i++) {
       const f=this.legs[i],sign=i?1:-1
@@ -191,6 +297,8 @@ export class Footwork {
       f.yaw+=f.releaseAngle*orient
       f.x+=f.reachX*weight
       f.z+=f.reachZ*weight
+      const heading=yaw+f.yaw
+      if(car)onCar(f,car,position,c,s,heading,body)
       if(stanceNow) {
         f.turn=yaw+f.yaw
         f.plantX=f.x*c+f.z*s
@@ -198,18 +306,22 @@ export class Footwork {
       }
 
       // Sample the complete sole, including the toe overhang on a riser.
-      const heading=yaw+f.yaw
       const sole=.038*Math.cos(f.pitch)+.09*Math.sin(f.pitch)
-      const floor=p.terrain?.supportAt(position.x+f.x*c+f.z*s-sole*Math.sin(heading),
+      const floor=car?floorAtRoot:p.terrain?.supportAt(position.x+f.x*c+f.z*s-sole*Math.sin(heading),
         position.z+f.z*c-f.x*s-sole*Math.cos(heading),position.y+.317,.172)
       const level=floor?floor.max.y-position.y:0
       const target=level>-.49 && level<.315 && floor?.kind!=='water'?level:0
       const oldLevel=reset ? target : f.level-deltaY
-      f.level=Math.max(target,Math.min(.31,oldLevel+(target-oldLevel)*(1-Math.exp(-dt*29))))
+      if(!car)f.level=Math.max(target,Math.min(.31,oldLevel+(target-oldLevel)*(1-Math.exp(-dt*29))))
       if(!f.planted && stanceNow && !reset && floor && speed>.62 && Math.abs(level)<.32 && dt>0)
         p.terrain?.step(sign,speed,floor.kind)
       f.planted=stanceNow
       if(f.level<0)lowest=Math.min(lowest,f.level*(1-smooth(.03,.22,f.lift)))
+    }
+    if(car) {
+      this.stepDown=position.y-body
+      this.crouch+=this.stepDown
+      return
     }
     // Let the pelvis ride through a succession of stair risers. Absorb
     // the body's discrete rise without lifting the trailing leg with it.

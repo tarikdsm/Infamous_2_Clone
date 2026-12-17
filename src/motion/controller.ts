@@ -806,7 +806,11 @@ export class MotionController implements MotionState {
         }
         if (!this.clear(this.mantleFrom, this.mantleOver) || !this.clear(this.mantleOver, this.mantleTo)) return false
       } else {
-        if (this.support.dot(this.contacts.normal) < .95) return false
+        // A corner of the bumper has a diagonal normal, even when the next
+        // riser on this same hatch is square. The swept probe has already
+        // stopped at its first contact. Do not transfer to other vehicles.
+        const sameHatch = next.inner && next.id === wall.id && next.max.y - wall.max.y <= STEP
+        if (!sameHatch && this.support.dot(this.contacts.normal) < .95) return false
         this.mantleTo.copy(this.probe)
         this.joint = 1
         return true

@@ -1,6 +1,6 @@
 import { Batch, Tile, type Layers, type Point } from './geometry.ts'
 import type { Site, Fixture } from './layout.ts'
-import { laneSign } from './vehicle-finish.ts'
+import { cabinProfile, laneSign } from './vehicle-profile.ts'
 
 export const iron=0x303b43, rubber=0x192128, seal=0x111821, bright=0xb3bfbe, white=0xffffff
 export const gold=0xf8bb37, cream=0xffedc5, teal=0x057978, navy=0x164761, cherry=0xcc2e22
@@ -18,18 +18,13 @@ export function bodyShape(layers: Layers,site: Site<Fixture>) {
   const edge=Math.min(w,d)*.5, end=Math.max(w,d)*.5
   const radius=bus?.465:van?.354:.33, well=radius+(bus?.061:.053)
   const axle=end-(bus?1.83:van?.91:.772)
-  const sill=bus?.237:.193, waist=bus?1.142:van?.982:.859
+  const sill=bus?.237:.193
   const pad=bus?.436:van?.389:.327
   const paint=car ? carColours[(id*7+model)%carColours.length] : bus ? [teal,navy,0xb43c29,0x167485][fleet] :
     [0xe1cfac,0xacc2b4,0xd6dedb,0xf3dfc8][fleet]
   const roof=car ? model===0?0x25313c:model===1?0xf3e5c5:paint : 0xeee4cb
-  const top=h-(bus?.195:van?.141:.089)
-  const belt=waist+(bus?.075:.063)
+  const {top,waist,belt,nose,tail,front,rear}=cabinProfile(bus?'bus':van?'van':'car',id,end,h)
   const lowW=edge-(bus?.031:.044), highW=lowW-(bus?.034:van?.081:.145)
-  const nose=end-(bus?.144:van?.516:[.727,.609,.781][model])
-  const tail=end-(bus?.122:van?.125:[.391,.146,.259][model])
-  const front=nose-(bus?.119:van?.49:[.564,.421,.549][model])
-  const rear=tail-(bus?.054:van?.034:[.451,.182,.328][model])
   const bevel=bus?.169:van?.125:.123
 
   function p(u:number,y:number,v:number):Point {

@@ -350,7 +350,7 @@ export function animate(rig: Rig, energy: Color) {
     }
     const torsoBlend=caught ? Math.max(.82,blend)
       : skimming && focus && !reset ? Math.min(blend,1-Math.exp(-dt*26)) : blend
-    hip.position.lerp(temp.set(x,h,z),climb ? Math.max(caught ? .93 : .72,blend) : blend)
+    hip.position.lerp(temp.set(x+feet.hipX,h,z+feet.hipZ),feet.onParked ? 1 : climb ? Math.max(caught ? .93 : .72,blend) : blend)
     hip.quaternion.slerp(bootQ.setFromEuler(angles.set(0,hipTwist,-tilt*.21)),torsoBlend)
     chest.setFromEuler(angles.set(lean,yaw,tilt,'YXZ'))
     back.quaternion.slerp(bootQ.copy(hip.quaternion).invert().multiply(chest),torsoBlend)
@@ -564,7 +564,7 @@ export function animate(rig: Rig, energy: Color) {
         }
       }
       const now = current[i]
-      const plant=wire || caught ? 1 : Math.max(blend,kick,climb ? .64 : 0)
+      const plant=wire || caught || feet.onParked ? 1 : Math.max(blend,kick,climb ? .64 : 0)
       const armBlend=caught || (shoot || link) && s===1 ? 1 : Math.max(blend,punch,climb ? .94 : 0)
       now.foot.lerp(foot,plant)
       // Catch the wall in depth first. Let the palms slide up into their

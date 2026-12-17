@@ -1,6 +1,8 @@
 import { Vector3 } from 'three'
 import type { CityLayout, Queries, RayHit, SolidKind } from '../contracts.ts'
+import type { ParkedProfile } from '../city/vehicle-profile.ts'
 import { Grid } from './grid.ts'
+import { parkedSections, type InnerFaces } from './parked.ts'
 import { WireNetwork } from './wires.ts'
 
 const EPS = 1e-8
@@ -10,6 +12,7 @@ export const POLE_GAP = 0.15
 interface Bounds {
   min: Vector3
   max: Vector3
+  inner?: InnerFaces
   /** Positive for posts, whose min/max share the same XZ coordinates. */
   radius: number
 }
@@ -29,6 +32,9 @@ export interface Collider extends Bounds {
   climbable: boolean
   local?: LocalBox
   cap?: number
+  /** The next, narrower tier of a static vehicle hides the floor below it. */
+  coveredBy?: Collider
+  parked?: ParkedProfile
 }
 
 function intoBox(frame: LocalBox, point: Vector3, out: Vector3) {
@@ -53,7 +59,15 @@ export class Contacts {
   }
 }
 
-function containsFootprint(c: Bounds, x: number, z: number, r: number) {
+function containsFootprint(c: Bounds, x: number, z: number, r: number, support = false) {
+  const step=c.inner
+  if(step){
+    // An exact seam can support the feet on the upper surface, while the
+    // adjacent wall remains tangent to a climber on the lower one.
+    const margin = support ? -EPS : EPS
+    if(step.x0 && x<=c.min.x+margin || step.x1 && x>=c.max.x-margin ||
+       step.z0 && z<=c.min.z+margin || step.z1 && z>=c.max.z-margin)return false
+  }
   const radius = r + c.radius
   const dx = Math.max(c.min.x - x, x - c.max.x, 0)
   const dz = Math.max(c.min.z - z, z - c.max.z, 0)
@@ -69,9 +83,18 @@ function containsFootprint(c: Bounds, x: number, z: number, r: number) {
 function sweep(c: Bounds, p: Vector3, d: Vector3, r: number, below: number, above: number,
   limit: number, normal: Vector3, ray: boolean) {
   const radius = c.radius + r
-  const x0 = c.min.x - radius - p.x, x1 = c.max.x + radius - p.x
+  let x0 = c.min.x - radius - p.x, x1 = c.max.x + radius - p.x
   const y0 = c.min.y - above - p.y, y1 = c.max.y + below - p.y
-  const z0 = c.min.z - radius - p.z, z1 = c.max.z + radius - p.z
+  let z0 = c.min.z - radius - p.z, z1 = c.max.z + radius - p.z
+  // A shoulder reaching the next patch of windshield must not raise the
+  // body early. Exterior edges still get the full rounded sweep.
+  const step=c.inner
+  if(step){
+    if(step.x0)x0=c.min.x-p.x
+    if(step.x1)x1=c.max.x-p.x
+    if(step.z0)z0=c.min.z-p.z
+    if(step.z1)z1=c.max.z-p.z
+  }
   // A stationary coordinate exactly on a face is free to slide across it.
   const margin = ray ? -EPS : EPS
   if ((!d.x && (x0 >= -margin || x1 <= margin))
@@ -130,8 +153,10 @@ function separate(c: Bounds, p: Vector3, r: number, height: number) {
   const dx = p.x - Math.max(c.min.x, Math.min(p.x, c.max.x))
   const dz = p.z - Math.max(c.min.z, Math.min(p.z, c.max.z))
   const distance = Math.hypot(dx, dz)
-  const left = p.x - c.min.x + radius, right = c.max.x - p.x + radius
-  const front = p.z - c.min.z + radius, back = c.max.z - p.z + radius
+  const left = p.x - c.min.x + (c.inner?.x0 ? 0 : radius)
+  const right = c.max.x - p.x + (c.inner?.x1 ? 0 : radius)
+  const front = p.z - c.min.z + (c.inner?.z0 ? 0 : radius)
+  const back = c.max.z - p.z + (c.inner?.z1 ? 0 : radius)
   const side = distance ? radius - distance : Math.min(left, right, front, back)
   const up = c.max.y - p.y, down = p.y + height - c.min.y
   if (Math.min(up, down) < side) p.y += up < down ? up : -down
@@ -168,6 +193,13 @@ export class CollisionWorld implements Queries {
   constructor(readonly layout: CityLayout) {
     this.wires = new WireNetwork(layout.wires)
     for (const s of layout.solids) {
+      if(s.kind==='vehicle'){
+        const parts=parkedSections(s)
+        if(parts){
+          for(const c of parts)this.solids.add(c,c.min.x,c.min.z,c.max.x,c.max.z)
+          continue
+        }
+      }
       this.solids.add({ ...s, radius: 0 }, s.min.x, s.min.z, s.max.x, s.max.z)
     }
     for (const { base, radius, height, id, cap=POLE_GAP } of layout.poles) {
@@ -217,7 +249,8 @@ export class CollisionWorld implements Queries {
       }
       const t = sweep(box ?? c, box ? this.localPos : p, box ? this.localDir : d,
         r, below, above, this.time, this.candidateNormal, ray)
-      if (t === Infinity || (t === this.time && first && c.id >= first.id)) continue
+      if (t === Infinity || (t === this.time && first && (c.id > first.id ||
+          c.id === first.id && c.max.y<=first.max.y))) continue
       first = c
       this.time = t
       this.normal.copy(this.candidateNormal)
@@ -243,7 +276,8 @@ export class CollisionWorld implements Queries {
     for (const c of this.nearby(x, z, radius)) {
       if (c.max.y > ceilingY + EPS || (best && (c.max.y < best.max.y
         || (c.max.y === best.max.y && c.id >= best.id)))) continue
-      if (this.contains(c, x, z, radius)) best = c
+      if (this.contains(c, x, z, radius, true) &&
+          !(c.coveredBy && this.contains(c.coveredBy, x, z, radius))) best = c
     }
     return best
   }
@@ -253,9 +287,9 @@ export class CollisionWorld implements Queries {
     return c && { y: c.max.y, solidId: c.id }
   }
 
-  private contains(c: Collider, x: number, z: number, radius: number) {
+  private contains(c: Collider, x: number, z: number, radius: number, support = false) {
     const box = c.local
-    if (!box) return containsFootprint(c, x, z, radius)
+    if (!box) return containsFootprint(c, x, z, radius, support)
     const dx = x - box.x, dz = z - box.z
     return containsFootprint(box, dx * box.dx + dz * box.dz, dz * box.dx - dx * box.dz, radius)
   }

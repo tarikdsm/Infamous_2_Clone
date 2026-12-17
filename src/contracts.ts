@@ -113,7 +113,12 @@ export type Palette = 'ambar' | 'mare' | 'brasa' | 'nevoa'
 export type HeroAction = 'shoot' | 'punch' | 'kick' | 'pulse' | 'land' | 'hit' | 'drain'
 /** Read-only visual contact queries. The animation never moves the physical body. */
 export interface HeroTerrain {
-  supportAt(x:number,z:number,ceiling:number,radius:number):{max:Vector3;kind?:SolidKind;id:number}|null
+  supportAt(x:number,z:number,ceiling:number,radius:number):{
+    max:Vector3
+    kind?:SolidKind
+    id:number
+    parked?:import('./city/vehicle-profile.ts').ParkedProfile
+  }|null
   step(side:number,speed:number,floor?:SolidKind):void
 }
 
