@@ -18,11 +18,21 @@ Para repetir os 35 casos de integração, execute `node --import tsx --test test
 
 | Arena | Ondas | Rastreadores / Vespas / Bastiões | Cronômetro no teste Node | Menor vida antes da vitória | Tempo até derrota sem agir |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Mercado | 2 | 4 / 2 / 0 | 7,27–7,91 s | 90 | 8,33 s |
+| Mercado | 2 | 4 / 2 / 0 | 7,18–7,91 s | 90 | 8,33 s |
 | Docas | 2 | 2 / 3 / 1 | 8,71–9,52 s | 90 | 11,88 s |
-| Usina | 3 | 4 / 3 / 3 | 15,82–17,22 s | 38,7 | 8,68 s |
+| Usina | 3 | 4 / 3 / 3 | 15,82–17,52 s | 42,5 | 8,68 s |
 
 Os tempos descrevem uma sequência automatizada com reações rápidas. A Usina foi a única arena em que esse roteiro chegou a menos da metade da vida. Ficar parado nas Docas dá mais tempo para reagir do que no Mercado. Duas Vespas e só um Rastreador entram na primeira onda das Docas.
+
+## Aproximação e contato no corpo a corpo
+
+O comando `node --import tsx --test tests/combat.lunge.test.ts` reproduz o combo do Mercado sem renderização. A câmera começa em 0,52 rad. Segure W e Shift até 0,52 s e pressione F em 0,50, 0,87 e 1,27 s. No teste de física a 120 Hz, cada entrada vale no primeiro passo em que seu tempo foi alcançado, sem contar a pausa visual nos impactos.
+
+Antes do ajuste, Íris já estava a 29 cm do centro do Rastreador no primeiro soco. A corrida continuava por inércia. No passo 64, os centros chegaram a 3,8 cm e trocaram de lado. `Combat.blockRun` agora freia apenas a componente de velocidade que aproxima Íris das máquinas terrestres. A distância frontal mínima ficou em 93,8 cm. Os golpes continuaram causando 29, 29 e 8 de dano nos passos 78, 123 e 178.
+
+Uma segunda tentativa soltou a corrida logo após o primeiro soco, aos 0,25 s. Antes, o avanço imediato de 1,09 m somava-se à corrida e deslocava Íris 1,18 m em um só passo. `Combat.lunge` distribui o avanço até os 42% da animação em que há contato. O deslocamento máximo caiu para 11,7 cm por passo, com até 8,9 cm de avanço automático nessa tentativa. A direção é definida no início do golpe. O avanço encurta quando o alvo se aproxima e para diante de obstáculos ou na beira da laje.
+
+Os nove testes incluem deslocamento lateral, recuo, perda de contato com o chão, barreira baixa, teto, interrupção e encadeamento dos três golpes. O roteiro das arenas manteve as 18 vitórias. O tempo médio das seis combinações por arena passou de 7,74 s para 7,56 s no Mercado, permaneceu em 9,21 s nas Docas e passou de 16,37 s para 16,62 s na Usina.
 
 ## Ensaio no Chrome
 

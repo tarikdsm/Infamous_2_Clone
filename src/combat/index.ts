@@ -1,5 +1,6 @@
 import { Vector3 } from 'three'
 import type { CityLayout, HeroAction, MotionState, Queries, Solid } from '../contracts.ts'
+import { HERO_HEIGHT, HERO_RADIUS } from '../motion/index.ts'
 import { Arena, stepUnit, Unit, visible, type Projectile } from './arena.ts'
 
 export interface BattleInput {
@@ -30,6 +31,12 @@ export type BattleEvent = {
 const F = new Vector3(), A = new Vector3(), B = new Vector3()
 const range = 58
 const attackRange = 3.1
+const contact = .42
+const strikingDistance = 1.33
+function stride(progress: number) {
+  const x = Math.min(progress / contact, 1)
+  return x * x * (3 - 2 * x)
+}
 const pulseCost = 35
 export const launchCost = 25
 const durations: Record<HeroAction, number> = {
@@ -67,6 +74,8 @@ export class Combat {
   private comboDelay = 0
   private queuedMelee = 0
   private pulseAfterShot = false
+  private lungeTarget: Unit | null = null
+  private lungeLength = 0
   private spent = 0
   private noEnergy = 0
   private healDelay = 0
@@ -108,6 +117,7 @@ export class Combat {
     this.body = body
     this.health = this.energy = 100
     this.action = undefined
+    this.lungeTarget = null
     this.events.length = this.projectiles.length = 0
     this.clearQueuedAttacks()
     this.flash = this.lastHit = this.cooldown = this.noEnergy = this.spent = this.healDelay = 0
@@ -170,6 +180,7 @@ export class Combat {
     this.invulnerable = .64
     this.flash = .44
     if (this.health <= 0) {
+      this.lungeTarget = null
       this.clearQueuedAttacks()
       this.events.push({ type: 'defeat', pos: body.pos.clone() })
       this.locked = null
@@ -268,6 +279,36 @@ export class Combat {
     }
   }
 
+  /** Sweep the whole body. An assisted step cannot slide around a corner or off a roof. */
+  private groundedStep(direction: Vector3, distance: number) {
+    const pos = this.body.pos
+    const candidate = B.copy(pos)
+    if (this.world.moveBody(candidate, F.copy(direction).multiplyScalar(distance), HERO_RADIUS, HERO_HEIGHT)) return false
+    const floor = this.world.groundAt(candidate.x, candidate.z, pos.y + .01)
+    if (!floor || Math.abs(floor.y - pos.y) > .01 || !this.world.canStand(candidate, HERO_RADIUS, HERO_HEIGHT)) return false
+    pos.copy(candidate)
+    this.chest.copy(pos).setY(pos.y + 1.12)
+    return true
+  }
+
+  /** Brake only the incoming component of a run, leaving sidesteps and retreats free. */
+  private blockRun(dt: number) {
+    const { pos, vel, mode } = this.body
+    if (mode !== 'ground' || !this.active) return
+    for (const unit of this.active.units) {
+      if (unit.kind === 'wasp' || unit.hp <= 0 || Math.abs(unit.pos.y - pos.y) > .4) continue
+      const normal = A.subVectors(unit.pos, pos).setY(0)
+      const radius = HERO_RADIUS + unit.spec.radius
+      const gap = normal.length()
+      if (gap >= radius || gap < .001) continue
+      normal.divideScalar(gap)
+      const speed = vel.dot(normal)
+      if (speed <= 0 || !visible(this.world, this.chest, unit.center())) continue
+      this.groundedStep(normal, -Math.min(radius - gap, speed * dt))
+      vel.addScaledVector(normal, -speed)
+    }
+  }
+
   private punch(input: BattleInput) {
     this.queuedMelee = 0
     if (!this.comboDelay) this.combo = 0
@@ -288,12 +329,29 @@ export class Combat {
         }
       }
     }
+    this.lungeTarget = best
     if (best) {
-      this.attackDir.subVectors(best.pos, this.body.pos).setY(0).normalize()
-      const advance = Math.min(1.09, Math.max(0, this.body.pos.distanceTo(best.pos) - 1.33))
-      if (advance > 0) this.world.moveBody(this.body.pos, A.copy(this.attackDir).multiplyScalar(advance), .32, 1.78)
+      this.attackDir.subVectors(best.pos, this.body.pos).setY(0)
+      this.lungeLength = Math.min(1.09, Math.max(0, this.attackDir.length() - strikingDistance))
+      this.attackDir.normalize()
     }
     this.events.push({ type: 'melee', pos: this.body.pos.clone() })
+  }
+  private lunge(prev: number, dt: number) {
+    const unit = this.lungeTarget
+    if (!unit) return
+    const body = this.body
+    const room = A.subVectors(unit.pos, body.pos).dot(this.attackDir) - strikingDistance
+    if (body.mode !== 'ground' || !unit.hp || !unit.arena.units.includes(unit) || room <= 0 ||
+        !this.lungeLength || !visible(this.world, this.chest, unit.center())) {
+      this.lungeTarget = null
+      return
+    }
+    // Keep the committed heading. Running into a punch must not double the ground speed.
+    const travel = this.lungeLength * (stride(this.progress) - stride(prev))
+    const budget = Math.max(0, 14 - body.vel.dot(this.attackDir)) * dt
+    const distance = Math.min(travel, budget, room)
+    if (distance > 0 && !this.groundedStep(this.attackDir, distance)) this.lungeTarget = null
   }
   private meleeContact() {
     const kick = this.action === 'kick'
@@ -367,6 +425,7 @@ export class Combat {
     this.findSource()
     if (mode === 'dash' || mode === 'slam' || mode === 'mantle' || this.body.events.includes('slam')) {
       this.action = undefined
+      this.lungeTarget = null
       this.clearQueuedAttacks()
       if (this.body.events.includes('slam')) { this.pulse(true); this.start('land') }
       return
@@ -374,7 +433,13 @@ export class Combat {
     if (this.action) {
       const prev = this.progress
       this.age += dt
-      if (prev < .42 && this.progress >= .42 && (this.action === 'punch' || this.action === 'kick')) this.meleeContact()
+      if (prev < contact && (this.action === 'punch' || this.action === 'kick')) {
+        this.lunge(prev, dt)
+        if (this.progress >= contact) {
+          this.lungeTarget = null
+          this.meleeContact()
+        }
+      }
       if (this.progress >= 1 || (this.action === 'drain' && (!input.drain || !this.canDrain))) this.action = undefined
     }
     if (input.melee && mode === 'ground') this.queuedMelee = .32
@@ -464,10 +529,12 @@ export class Combat {
     for (const arena of this.arenas) arena.distance = arena.mark.pos.distanceTo(body.pos)
     if (this.disabled) {
       this.clearQueuedAttacks()
+      this.lungeTarget = null
       this.target = this.locked = null
       this.action = undefined
       return
     }
+    this.blockRun(dt)
     this.targetAt(input)
     this.handleInput(input, dt)
     for (const arena of this.arenas) {

@@ -1,8 +1,5 @@
 // Run from the project root. No user profile, save file or existing Vite instance is used.
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 
@@ -156,7 +153,7 @@ async function play({ live, matrix, noAssist }) {
   return { stats, assist: game.save.settings.assist, ghost: game.save.settings.ghost }
 }
 
-const cacheDir = await mkdtemp(join(tmpdir(), 'linha-viva-arenas-'))
+const cacheDir = '.tmp/qa-combat'
 let server, browser
 try {
   server = await createServer({
@@ -188,5 +185,4 @@ try {
 } finally {
   await browser?.close()
   await server?.close()
-  await rm(cacheDir, { recursive: true, force: true })
 }
