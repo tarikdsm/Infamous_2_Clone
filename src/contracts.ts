@@ -1,0 +1,113 @@
+import type { Group, Object3D, Vector3 } from 'three'
+
+/** Shared between drawing and simulation. Distances in metres, time in seconds, feet at origin. */
+export type Quality = 'low' | 'medium' | 'high' | 'ultra'
+export type SolidKind = 'ground' | 'building' | 'roof' | 'vehicle' | 'prop' | 'tree' | 'bridge'
+export interface Solid {
+  id: number
+  min: Vector3
+  max: Vector3
+  kind: SolidKind
+  climbable: boolean
+}
+export interface Pole {
+  /** IDs for solids and poles belong to the same namespace. */
+  id: number
+  base: Vector3
+  height: number
+  radius: number
+}
+export interface Wire {
+  id: number
+  a: Vector3
+  b: Vector3
+  /** y(t) = lerp(a.y,b.y,t) - 4 * sag * t * (1-t) */
+  sag: number
+}
+export interface Landmark {
+  id: string
+  name: string
+  pos: Vector3
+  radius: number
+  kind: 'arena' | 'lookout' | 'district' | 'start' | 'port' | 'park'
+}
+export interface CityLayout {
+  solids: Solid[]
+  poles: Pole[]
+  wires: Wire[]
+  spawn: Vector3
+  waterY: number
+  bounds: { minX: number; minZ: number; maxX: number; maxZ: number }
+  landmarks: Landmark[]
+}
+export interface City extends CityLayout {
+  root: Group
+  update(time: number, cameraPosition: Vector3, quality: Quality): void
+  dispose(): void
+}
+
+export type MotionMode = 'ground' | 'air' | 'glide' | 'wire' | 'climb' | 'pole' | 'mantle' | 'dash' | 'slam'
+export interface MotionInput {
+  move: Vector3
+  look: Vector3
+  jumpPressed: boolean
+  jumpHeld: boolean
+  dashPressed: boolean
+  slamPressed: boolean
+  sprint: boolean
+  /** Hold to drop from or avoid grabbing vertical surfaces and wires. */
+  drop: boolean
+}
+export type MotionEvent = 'jump' | 'dash' | 'land' | 'slam' | 'wire' | 'wireSwitch' | 'climb' | 'mantle' | 'glide' | 'pole'
+export interface MotionState {
+  pos: Vector3
+  vel: Vector3
+  /** Horizontal unit vector in world space, initially (0,0,-1). */
+  facing: Vector3
+  mode: MotionMode
+  /** Wall outward normal, or tangent of the wire in direction of travel. */
+  support: Vector3
+  /** Action phase (0..1), including mantle and dash. */
+  progress: number
+  wireId: number | null
+  /** Cleared at the start of each fixed step. */
+  events: MotionEvent[]
+  step(input: MotionInput, dt: number): void
+  teleport(pos: Vector3): void
+  knockback(impulse: Vector3): void
+}
+export interface RayHit {
+  distance: number
+  point: Vector3
+  normal: Vector3
+  solidId: number
+}
+export interface Queries {
+  raycast(origin: Vector3, dir: Vector3, maxDistance: number, radius?: number, ignoreId?: number): RayHit | null
+  groundAt(x: number, z: number, ceilingY: number, radius?: number): { y: number; solidId: number } | null
+  canStand(pos: Vector3, radius: number, height: number): boolean
+  /** Swept collision, mutates pos. Returns true if any solid blocked the motion. */
+  moveBody(pos: Vector3, delta: Vector3, radius: number, height: number): boolean
+}
+
+export type Palette = 'ambar' | 'mare' | 'brasa' | 'nevoa'
+export type HeroAction = 'shoot' | 'punch' | 'kick' | 'pulse' | 'land' | 'hit' | 'drain'
+export interface HeroPose {
+  mode: MotionMode | 'down'
+  velocity: Vector3
+  aim?: Vector3
+  action?: HeroAction
+  /** Current action phase, otherwise motion phase (mantle/dash). */
+  progress: number
+  side?: 'left' | 'right'
+  charge: number
+  support?: Vector3
+}
+export type Socket = 'leftHand' | 'rightHand' | 'chest' | 'head' | 'leftFoot' | 'rightFoot'
+export interface Hero {
+  root: Group
+  sockets: Record<Socket, Object3D>
+  update(dt: number, pose: HeroPose): void
+  setPalette(id: Palette): void
+  dispose(): void
+}
