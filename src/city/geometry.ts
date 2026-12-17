@@ -66,6 +66,29 @@ export class Batch {
     this.index.push(i, i + 1, i + 2, i + 2, i + 3, i)
   }
 
+  /** Indexed curved patch. Adjacent cells share vertices and a normal, so even
+   * a narrow highlight can move smoothly across a hood or rim. Each patch
+   * still terminates in a hard crease at a gasket or stamped panel edge. */
+  surface(cols: number, rows: number, sample: (i: number, j: number) => Point,
+    color: number, v0 = 0, base = 1, loop = false, tile = Tile.Plain,
+    vCoords?: readonly number[]) {
+    const points: Point[] = [], stride = cols + 1, col = shade(color)
+    const start = this.positions.length / 3, u0 = tile * 128 + 1
+    for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++)points.push(sample(i,j))
+    function delta(a: number, b: number): Point {
+      const l=points[a], r=points[b]
+      return [r[0]-l[0],r[1]-l[1],r[2]-l[2]]
+    }
+    for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
+      const k=i+j*stride, a=k+start
+      const across=delta(i?k-1:loop?k+cols-1:k,i<cols?k+1:loop?k-cols+1:k)
+      const up=delta(j?k-stride:k,j<rows?k+stride:k)
+      const v=vCoords?.[j]??j/rows
+      this.vertex(points[k],axis(across,up),col,u0+i/cols,v0+v,base+(1-base)*v)
+      if(i<cols && j<rows)this.index.push(a,a+1,a+stride+1,a+stride+1,a+stride,a)
+    }
+  }
+
   floor(x: number, y: number, z: number, w: number, d: number, color: number,
     tile = Tile.Plain, u = 1, v = 1, angle = 0) {
     const sx = Math.sin(angle), cx = Math.cos(angle)

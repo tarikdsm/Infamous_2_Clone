@@ -1,8 +1,9 @@
 import { TAU, Tile, type Layers, type Point } from './geometry.ts'
 import type { Fixture, Site } from './layout.ts'
 import { flowering } from './trees.ts'
+import { parkedVehicle } from './vehicles.ts'
 
-const silver = 0xbac6c2, iron = 0x374750, dark = 0x172229, cream = 0xf7dfb4, white = 0xffffff
+const silver = 0xbac6c2, iron = 0x374750, dark = 0x172229, white = 0xffffff
 const paints = [0xeac99b, 0xe8b53e, 0x439c99, 0xc75738, 0x84a7b1, 0xdae1db, 0x406483, 0x6b364a]
 
 function foliage({ solid, nearby, detail }: Layers, s: Site<Fixture>) {
@@ -46,95 +47,11 @@ function foliage({ solid, nearby, detail }: Layers, s: Site<Fixture>) {
   }
 }
 
-function vehicle({ solid, nearby, detail }: Layers, s: Site<Fixture>) {
-  const { x, z, d, w, h } = s
-  const length = Math.max(d, w), width = Math.min(d, w)
-  const paint = paints[s.solid.id % paints.length]
-  const bus = s.type === 'bus', van = s.type === 'van'
-  function p(u: number, y: number, v: number): Point {
-    return d > w ? [x + u, y, z + v] : [x + v, y, z - u]
-  }
-  function block(u: number, y: number, v: number, dx: number, dy: number, dz: number, color: number, tile = Tile.Plain) {
-    nearby.box(...p(u,y,v), d > w ? dx : dz, dy, d > w ? dz : dx, color, tile)
-  }
-  function side(sign: number, center: number, y: number, l: number, h: number,
-    at: number, tint: number, tile = Tile.Plain) {
-    const a = center + sign * l/2, b = center - sign * l/2, u = sign * at
-    nearby.quad(p(u,y,a),p(u,y,b),p(u,y+h,b),p(u,y+h,a),tint,tile)
-  }
-  const base = bus ? 1.12 : 0.83
-  const end = length / 2, edge = width / 2, cut = bus ? 0.1 : van ? 0.3 : 0.79
-  const front = bus ? end - 0.08 : end - 1.07, back = -end + (bus || van ? 0.1 : 0.58)
-  const glass = h - 0.14
-  solid.box(x, (base + 0.2) / 2, z, w, base - 0.2, d, paint)
-  for (const sign of [1, -1]) {
-    const a = sign * (edge - 0.045), b = sign * (edge - 0.13)
-    solid.quad(p(a,base,sign > 0 ? front : back), p(a,base,sign > 0 ? back : front),
-      p(b,glass,sign > 0 ? back + cut * 0.43 : front - cut),
-      p(b,glass,sign > 0 ? front - cut : back + cut * 0.43), van ? paint : white, van ? Tile.Stucco : Tile.Windows, bus ? 3 : 1)
-    const low = sign > 0 ? front : back, high = sign > 0 ? front - cut : back + cut * 0.43
-    solid.quad(p(-a,base,low), p(a,base,low), p(b,glass,high), p(-b,glass,high), white, Tile.Glass)
-    block(0, 0.3, sign * end, width + 0.06, 0.17, 0.12, iron)
-    block(0, 0.57, sign * end, width * 0.44, 0.22, 0.06, dark)
-    block(0, 0.77, sign * end, width * 0.58, 0.052, 0.079, silver)
-    const plate = (end + .075)*sign, pw = sign * .245
-    detail.quad(p(-pw,.26,plate),p(pw,.26,plate),p(pw,.404,plate),p(-pw,.404,plate),white,Tile.Taxi)
-    side(sign,0,.23,length-.07,.086,edge+.006,dark)
-    side(sign,0,.69,length-.26,.061,edge+.007,silver)
-    side(sign,0,.48,length-.34,.054,edge+.006,iron)
-    const cab = (front+back)/2
-    const pillar = bus ? 5 : 2
-    for(let i=0;i<=pillar;i++) {
-      const baseZ=back+(front-back)*i/pillar
-      const roofZ=back+cut*.43+(front-back-cut*1.43)*i/pillar
-      nearby.tube(p(a,base,baseZ),p(b,glass,roofZ),bus?.071:.057,paint,4)
-    }
-    const mirrorZ = front - cut*.46
-    const mirrorY = base + (bus ? 1.05 : .21)
-    block((edge+.047)*sign,mirrorY,mirrorZ,.27,.065,.08,iron)
-    block((edge+.166)*sign,mirrorY+.03,mirrorZ,.11,bus?.36:.106,.15,dark)
-    if(!bus) {
-      side(sign,cab,.32,.021,.48,edge+.021,iron)
-      side(sign,cab+.24,.734,.18,.043,edge+.029,silver)
-      side(sign,cab-.92,.734,.18,.043,edge+.029,silver)
-    }
-    if(van) {
-      side(sign,front-.61,base+.08,.88,.94,edge-.047,white,Tile.Glass)
-      side(sign,back+1.05,base+.14,1.76,.87,edge-.041,white,s.solid.id%2?Tile.Market:Tile.Print)
-      side(sign,back+1.04,base+1.127,1.84,.09,edge-.052,0xaf5542)
-      block(a,1.38,back+.14,.081,.92,.04,silver)
-      if(sign<0) block(0,1.37,back,.04,1.06,.06,iron)
-    }
-    for (const k of [-1, 1]) {
-      const dz = sign * (end - (bus ? 1.8 : 0.77))
-      const r = bus ? 0.47 : 0.33
-      nearby.tube(p(k * (edge - 0.2),r,dz), p(k * (edge + 0.041),r,dz), r, dark, 10, r, true)
-      detail.tube(p(k * (edge + 0.04),r,dz), p(k * (edge + 0.064),r,dz), r * 0.57, silver, 8, r * 0.57, true)
-      detail.tube(p(k * (edge + 0.066),r,dz), p(k * (edge + 0.076),r,dz), r * 0.28, iron, 7, r * 0.28, true)
-      block(k * (edge - 0.28), 0.61, sign * end, 0.39, 0.19, 0.065, sign > 0 ? cream : 0xe6432a, Tile.Luminaire)
-    }
-    if (bus) {
-      block(a * 1.018,0.92,0,0.044,0.17,length - 0.3,cream)
-      side(sign,.24,.32,4.5,.48,edge+.024,white,Tile.Pier)
-      side(sign,front-2.3,1.88,1.68,.4,edge-.076,white,Tile.Bus)
-      if(sign>0) {
-        block(0,h+.048,0,width*.75,.096,2.28,silver)
-        block(0,h+.108,0,width*.63,.04,1.97,iron)
-      }
-      solid.quad(p(-b,glass - 0.46,high + sign * 0.1), p(b,glass - 0.46,high + sign * 0.1),
-        p(b,glass,high + sign * 0.1), p(-b,glass,high + sign * 0.1), white, Tile.Bus)
-    }
-  }
-  const roofLength = front - back - cut * 1.43
-  solid.box(...p(0,h - 0.07,(front + back - cut * 0.57) / 2), d > w ? width - 0.23 : roofLength,
-    0.14, d > w ? roofLength : width - 0.23, bus ? cream : paint)
-}
-
 export function dress(layers: Layers, f: Site<Fixture>) {
   const { solid, nearby, detail } = layers
   const { x, z, h, w, d, type, solid: { id, min: { y } } } = f
   if (type === 'tree' || type === 'palm') return foliage(layers, f)
-  if (type === 'bus' || type === 'van' || type === 'car') return vehicle(layers, f)
+  if (type === 'bus' || type === 'van' || type === 'car') return parkedVehicle(layers, f)
   const top = y + h
   if (y > 0) nearby.floor(x, y + 0.049, z, w + 0.37, d + 0.37, 0x504c46, Tile.Terrace)
   if (type === 'access') {

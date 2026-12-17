@@ -7,6 +7,7 @@ import { visibilityGLSL, type CableVisibility } from '../motion/visibility.ts'
 import { makeAtlas, margin, rows } from './atlas.ts'
 import { Tile } from './geometry.ts'
 import { randomStream, type Plan } from './layout.ts'
+import { carClearcoat, carRoughness, laneSign } from './vehicle-finish.ts'
 
 export interface Weather { value: Vector2 }
 
@@ -41,7 +42,7 @@ function makeLightField({ layout, fixtures, buildings }: Plan) {
     for(const tail of [-1,1]){
       const side = tail < 0 ? 1.8 : 2.7
       const span = tail < 0 ? 2.4 : 4.3
-      const offset = tail*(size+1.24)
+      const offset = laneSign(x,z,w,d)*tail*(size+1.24)
       lamp(x+(w>d?offset:0),z+(w>d?0:offset),w>d?span:side,w>d?side:span,tail<0?'#cc2818':'#d7efff')
     }
   }
@@ -335,6 +336,7 @@ export function cityMaterial(plan: Plan, time: { value: number }, weather: Weath
       bool glazing = (tile >= ${Tile.Sash}. && tile <= ${Tile.Arcade}. || tile == ${Tile.Windows}. || tile == ${Tile.Glass}.)
         && tint.b > tint.r * 1.2 && tint.r < .11;
       float roughnessFactor = glazing ? .25 : pavement ? mix(.71,.23,wet) : tile == ${Tile.Blueprint}. ? .31 : .79;
+      ${carRoughness}
       if(tile == ${Tile.FlightDeck}.) roughnessFactor = .47-.19*cell.r;
       diffuseColor.rgb *= (pavement ? 1. - mix(max(damp,wet),wet,.46) * .23 : 1.);
       if (glazing) totalEmissiveRadiance += vec3(.026,.05,.069) * (.4 + stain.g) * (1.-switchedOn*.86);
@@ -346,6 +348,7 @@ export function cityMaterial(plan: Plan, time: { value: number }, weather: Weath
         grainNormal = mat3(viewMatrix) * (fine - .5) * detail * (.13 - wet*.06);
       }
       normal = normalize(normal + grainNormal);
+      ${carClearcoat}
       if(tile == ${Tile.FlightDeck}. || tile == ${Tile.Cobble}. || tile == ${Tile.Walk}. || tile == ${Tile.Slab}.) {
         vec2 relief = vec2(dFdx(cell.r),dFdy(cell.r));
         float strength = tile == ${Tile.FlightDeck}. ? .48 : .24;
