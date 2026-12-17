@@ -30,14 +30,18 @@ O rosto usa o relevo da testa, das maçãs e da mandíbula para posicionar olhos
 
 A fase de apoio é calculada pela distância percorrida e pela escala de cada pessoa. A posição desejada do tornozelo define os ângulos da coxa e da canela. Um ajuste gradual no comprimento da perna evita travar o joelho no limite de extensão. Os testes limitam o ajuste a 5% para as proporções e velocidades amostradas. Os dois pés alternam apoio do calcanhar, transferência de peso e impulso do antepé. Quando alguém precisa desacelerar por causa de uma fila, a amplitude do passo também diminui.
 
-As instâncias próximas usam de 4.646 a 5.300 triângulos por adulto. A pose alimenta a renderização e o passe de sombras, e duas sombras de contato acompanham os pés. As figuras distantes têm de 314 a 354 triângulos, contornos simplificados, sinais gráficos do figurino e uma sombra de contato aproximada. A distância da troca foi reduzida para reservar o detalhe extra às pessoas mais próximas. A troca pode ser percebida com campo de visão muito estreito.
+As instâncias próximas usam de 4.646 a 5.300 triângulos por adulto. A pose alimenta a renderização e o passe de sombras, e duas sombras de contato acompanham os pés. As figuras distantes têm de 314 a 354 triângulos, contornos simplificados, sinais gráficos do figurino e uma sombra de contato aproximada. Há uma margem de 12% para a troca de malha durante o afastamento.
 
 | Perfil | Malha próxima até | Alcance dos moradores |
 | --- | ---: | ---: |
 | Baixo | 6 m | 41 m |
 | Médio | 8 m | 60 m |
 | Alto | 9,5 m | 75 m |
-| Ultra | 10,6 m | 86 m |
+| Ultra | 21 m | 108 m |
+
+O jogo passa a câmera de perspectiva para o módulo. Os moradores fora do campo de visão continuam caminhando, mas apenas quem pode aparecer ou projetar sombra na tela entra nos lotes. Para inspeções em todas as direções, os roteiros de estúdio também aceitam um vetor de posição no lugar da câmera.
+
+No Ultra, a distância de maior detalhe aumenta até 2,25 vezes na mira e no modo foto, conforme a distância focal. Ao mudar a lente em pausa, o jogo revê a visibilidade sem avançar a animação. Em 36 orientações no centro do Mercado, o campo normal de 56° produziu entre 26.356 e 43.540 triângulos de vida ambiente no passe principal. `tests/life.test.ts` também verifica o limite de 70 mil com lentes de 42° e 24° no mesmo local.
 
 ## Verificação
 
@@ -55,4 +59,4 @@ Chrome, ANGLE com Direct3D 11, GeForce RTX 3070 Laptop, 1440 × 810, resolução
 | Alto | 0,700 | 0,879 | 0,1055 | 0,1711 |
 | Ultra | 0,704 | 0,863 | 0,1134 | 0,1821 |
 
-Nas 21 vistas integradas em ultra, os lotes de vida ambiente passaram de 7–10 para 6–10 chamadas de desenho. A geometria submetida passou de 43.524–66.926 para 40.726–69.214 triângulos. Os contadores consideram apenas o passe principal. Os tempos variam entre execuções e medem o módulo isolado. O desempenho do jogo inteiro depende do restante da cena.
+Na revisão dos modelos, antes da ampliação de alcance e do descarte por ângulo, as 21 vistas integradas em Ultra passaram de 7–10 para 6–10 chamadas de desenho. A geometria submetida passou de 43.524–66.926 para 40.726–69.214 triângulos. Os contadores consideram apenas o passe principal. Os tempos variam entre execuções e medem o módulo isolado. O desempenho do jogo inteiro depende do restante da cena.

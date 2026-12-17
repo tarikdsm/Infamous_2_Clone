@@ -152,6 +152,7 @@ export class Photography {
       r.toneMappingExposure=startExposure*2**(rig.exposure*.1)
       g.state.speed=g.state.damage=0
       g.film.setFocus(rig.focalDistance,rig.aperture*.1)
+      game.life.update(0,game.time,rig.camera,game.view.pos,!!game.battle.active,g.quality)
       g.render(rig.camera,game.view.pos,game.world,0)
       if(exporting) r.domElement.toBlob(blob=>this.download(blob),'image/png')
     } finally {

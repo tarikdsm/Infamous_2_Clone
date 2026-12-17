@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { InstancedMesh, Matrix4, Vector3 } from 'three'
+import { InstancedMesh, Matrix4, PerspectiveCamera, Vector3 } from 'three'
 import { createCityLayout } from '../src/city/index.ts'
 import { createLife } from '../src/life/index.ts'
 import { populate, sample, stroll } from '../src/life/walks.ts'
@@ -9,6 +9,41 @@ import { CollisionWorld } from '../src/motion/index.ts'
 const city = createCityLayout()
 const world = new CollisionWorld(city)
 const plaza = new Vector3(-20,0,20)
+
+test('a telephoto lens resolves more pedestrians without advancing the paused crowd',()=>{
+  const life=createLife(city,world)
+  const matrix=new Matrix4()
+  const camera=new PerspectiveCamera(56,16/9,.06,850)
+  camera.position.copy(plaza).setY(1.64)
+  const subject=populate(city,world).find(p=>p.position.distanceTo(plaza)>27 && p.position.distanceTo(plaza)<40)!
+  camera.lookAt(subject.position)
+  camera.updateMatrixWorld()
+  function positions(fov:number) {
+    camera.fov=fov
+    camera.updateProjectionMatrix()
+    life.update(0,1,camera,city.spawn,false,'ultra')
+    const all:string[]=[]
+    let detailed=false, found=false
+    for(const batch of life.root.children) {
+      if(!(batch instanceof InstancedMesh) || !batch.name.startsWith('Moradores')) continue
+      for(let i=0;i<batch.count;i++) {
+        batch.getMatrixAt(i,matrix)
+        if(new Vector3().setFromMatrixPosition(matrix).distanceTo(subject.position)<.01) {
+          found=true
+          detailed=batch.name.endsWith('perto')
+        }
+        all.push(matrix.elements.slice(12,15).join(','))
+      }
+    }
+    assert.ok(found)
+    return {detailed,all:all.sort()}
+  }
+  try {
+    const wide=positions(56),zoom=positions(24),reset=positions(56)
+    assert.ok(!wide.detailed && zoom.detailed && !reset.detailed)
+    assert.deepEqual(reset.all,wide.all)
+  } finally { life.dispose() }
+})
 
 test('complete pedestrian tracks including both lateral limits fit between static colliders', () => {
   const people = populate(city,world)
@@ -49,8 +84,12 @@ test('quality adapts the visible triangle count and all instance transforms are 
   const n=city.solids.length, poles=city.poles.length
   const life=createLife(city,world)
   const totals:number[]=[]
+  const camera=new PerspectiveCamera(56,16/9,.06,850)
+  camera.position.copy(plaza).setY(1.64)
+  camera.lookAt(-20,1.63,19)
+  camera.updateMatrixWorld()
   for (const quality of ['low','medium','high','ultra'] as const) {
-    life.update(1/60,1,plaza,plaza,false,quality)
+    life.update(1/60,1,camera,plaza,false,quality)
     let vertices=0, calls=0
     for (const m of life.root.children) {
       assert.ok(m instanceof InstancedMesh)
@@ -65,6 +104,19 @@ test('quality adapts the visible triangle count and all instance transforms are 
   }
   assert.ok(totals[0]<totals[1] && totals[1]<totals[2] && totals[2]<totals[3])
   assert.ok(totals[3]<=70000)
+  for(const fov of [56,42,24]) {
+    camera.fov=fov
+    camera.updateProjectionMatrix()
+    for(let i=0;i<36;i++) {
+      const a=i*Math.PI/18
+      camera.lookAt(-20+Math.sin(a),1.63,20+Math.cos(a))
+      camera.updateMatrixWorld()
+      life.update(0,1,camera,plaza,false,'ultra')
+      const visible=life.root.children as InstancedMesh[]
+      const sum=visible.reduce((total,m)=>total+m.geometry.index!.count*m.count/3,0)
+      assert.ok(sum>0 && sum<=70000)
+    }
+  }
   assert.equal(city.solids.length,n)
   assert.equal(city.poles.length,poles)
   life.dispose()

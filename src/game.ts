@@ -428,7 +428,7 @@ export class Game {
     g.atmosphere.lightning(reduced ? 0 : this.storm.flash,this.storm.origin,cam.position)
     this.city.setWeather(g.atmosphere.storm,g.atmosphere.night)
     this.city.update(this.time,cam.position,g.quality)
-    this.life.update(dt,this.time,cam.position,shown.pos,!!b.active,g.quality)
+    this.life.update(dt,this.time,cam,shown.pos,!!b.active,g.quality)
     this.traffic.present(this.time,cam.position,g.quality,g.atmosphere.storm,g.atmosphere.night,this.accumulator/step)
     this.opponents.update(dt,b)
     effects.update(dt,this.time,g.height,cam.position,shown,hero,b)

@@ -1,6 +1,6 @@
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedBufferAttribute, InstancedMesh,
-  Matrix4, MeshLambertMaterial, Vector3,
+  Matrix4, MeshLambertMaterial, Sphere, Vector3, type Frustum,
 } from 'three'
 import type { CityLayout, Queries, Quality } from '../contracts.ts'
 import { randomStream } from '../city/layout.ts'
@@ -112,6 +112,7 @@ export function gulls(layout: CityLayout,world: Queries) {
   const random=randomStream(175)
   const flock: Gull[]=[]
   const at = new Vector3()
+  const bounds=new Sphere(at,1.36)
   function soaring(x:number,z:number,r:number,n:number,h:number) {
     const clearance = r+8
     for (const s of layout.solids) {
@@ -165,7 +166,7 @@ export function gulls(layout: CityLayout,world: Queries) {
   mesh.count=0
   return {
     mesh,
-    update(dt:number,time:number,player:Vector3,camera:Vector3,quality:Quality) {
+    update(dt:number,time:number,player:Vector3,camera:Vector3,quality:Quality,view?:Frustum) {
       mesh.count=0
       const limit=range[quality]**2
       for (let i=0;i<flock.length;i++) {
@@ -191,7 +192,7 @@ export function gulls(layout: CityLayout,world: Queries) {
           bank=-.23+.082*Math.sin(t*1.3)
         }
         at.set(x,y,z)
-        if (at.distanceToSquared(camera)>limit) continue
+        if (at.distanceToSquared(camera)>limit || (view && !view.intersectsSphere(bounds))) continue
         const k=mesh.count++
         const beat=time*(14.3+b.scale)+b.phase, strength=b.perched ? .71 : Math.max(0,Math.sin(t*3.34+i))*.61
         const tilt=.16+strength*Math.sin(beat)

@@ -1,14 +1,14 @@
 import {
   BufferGeometry, Float32BufferAttribute, Group, InstancedMesh,
-  Matrix4, MeshBasicMaterial, Vector3,
+  Frustum, Matrix4, MeshBasicMaterial, Sphere, Vector3, type PerspectiveCamera,
 } from 'three'
 import type { CityLayout, Quality, Queries } from '../contracts.ts'
 import { gulls } from './gulls.ts'
 import { walkerDepth, walkerMaterial, walkers } from './people.ts'
 import { populate, stroll } from './walks.ts'
 
-const nearRange: Record<Quality, number> = {low:6,medium:8,high:9.5,ultra:10.6}
-const farRange: Record<Quality, number> = {low:41,medium:60,high:75,ultra:86}
+const nearRange: Record<Quality, number> = {low:6,medium:8,high:9.5,ultra:21}
+const farRange: Record<Quality, number> = {low:41,medium:60,high:75,ultra:108}
 
 function footprints(capacity: number) {
   const shape = new BufferGeometry()
@@ -44,6 +44,7 @@ export function createLife(layout: CityLayout, world: Queries) {
   const root = new Group()
   root.name='Vida de Porto Âmbar'
   const residents=populate(layout,world)
+  const detailed=new Uint8Array(residents.length)
   const close=walkerMaterial(true),far=walkerMaterial(false),depth=walkerDepth()
   const groups=Array.from({length:8},(_,i)=>{
     const kind=i%4
@@ -55,28 +56,52 @@ export function createLife(layout: CityLayout, world: Queries) {
   const shade=footprints(residents.length*2)
   const last=new Vector3()
   const matrix=new Matrix4()
+  const view=new Frustum(), bounds=new Sphere()
   let initialized=false
   for (const group of groups) root.add(group.mesh)
   root.add(shade,birds.mesh)
   return {
     root,
-    update(dt:number, time:number, camera:Vector3, player:Vector3, inCombat:boolean, quality:Quality) {
+    update(dt:number, time:number, camera:Vector3|PerspectiveCamera, player:Vector3, inCombat:boolean, quality:Quality) {
       dt=Number.isFinite(dt) ? Math.min(.1,Math.max(0,dt)) : 0
+      const project='isPerspectiveCamera' in camera
+      const eye=project ? camera.position : camera
+      const fov=project ? camera.fov : 56
+      if(project) view.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
       const moved=player.distanceToSquared(last)
       const rush=initialized && dt>0 && moved>(dt*4.29)**2 && moved<(dt*37)**2
+      const simulate=!initialized || dt>0
       initialized=true
       last.copy(player)
-      const near2=nearRange[quality]**2, far2=farRange[quality]**2
+      // A long lens keeps faces readable farther down the street. Keep a small
+      // overlap so a resident walking past the cutoff doesn't flicker.
+      const zoom=quality==='ultra' && fov<56 ? Math.min(2.25,.53171/Math.tan(fov*Math.PI/360)) : 1
+      const near=nearRange[quality]*zoom, far2=farRange[quality]**2
+      const near2=near**2, hold2=(near*1.12)**2
       shade.count=0
       for (let i=0;i<groups.length;i++) groups[i].mesh.count=0
       for (let i=0;i<residents.length;i++) {
         const p=residents[i]
-        stroll(p,dt,player,inCombat,rush)
-        const d=p.position.distanceToSquared(camera)
+        if(simulate) stroll(p,dt,player,inCombat,rush)
+        const d=p.position.distanceToSquared(eye)
+        const useDetail=d<(detailed[i]?hold2:near2)
+        detailed[i]=+useDetail
         if (d>far2) continue
-        const batch=groups[p.kind+(d<near2 ? 0 : 4)]
+        if(project) {
+          // All residents keep walking, including those just behind the eye.
+          // Nearby bounds also enclose the foot-to-shadow span for the fixed sun.
+          bounds.center.set(p.position.x,p.position.y+.93,p.position.z)
+          bounds.radius=1.42
+          if(!view.intersectsSphere(bounds)) {
+            if(!useDetail) continue
+            bounds.center.set(p.position.x+1.18,p.position.y+.06,p.position.z+1.04)
+            bounds.radius=2.24
+            if(!view.intersectsSphere(bounds)) continue
+          }
+        }
+        const batch=groups[p.kind+(useDetail ? 0 : 4)]
         batch.add(p,time)
-        if(d<near2) {
+        if(useDetail) {
           const cos=Math.cos(p.yaw),sin=Math.sin(p.yaw)
           for(let j=0;j<2;j++) {
             const x=(j===0 ? -1 : 1)*(.091-(.024+.017*p.sprint)*p.effort)*p.size.x
@@ -93,7 +118,7 @@ export function createLife(layout: CityLayout, world: Queries) {
       for (let i=0;i<groups.length;i++) groups[i].commit()
       shade.visible=shade.count>0
       shade.instanceMatrix.needsUpdate=true
-      birds.update(dt,time,player,camera,quality)
+      birds.update(dt,time,player,eye,quality,project?view:undefined)
     },
     dispose() {
       for (const {mesh} of groups) {
