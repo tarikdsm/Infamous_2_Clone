@@ -116,7 +116,7 @@ export class Effects {
   private first = true
   constructor(readonly world: Queries, private waterY: number) {
     this.root.name = 'Condutores'
-    this.root.add(this.light,this.wake.mesh)
+    this.root.add(this.light,this.wake.mesh,this.wake.contact)
   }
 
   clear() {
@@ -280,13 +280,12 @@ export class Effects {
       const speed=Math.hypot(vel.x,vel.z)
       const blend=Math.min(1,speed/19)
       if(this.light.intensity<.1) this.flash(pos,.84+blend*1.1)
-      this.motes.light(pos,.72+blend*.31,ICE,.46+blend*.63)
       for(let i=0;i<2;i++) {
         const facing=body.facing
         ;(i ? hero.sockets.rightFoot : hero.sockets.leftFoot).getWorldPosition(V)
         B.copy(V)
         B.y=this.waterY+.045
-        this.motes.light(B,.45+.21*blend,CYAN,.76)
+        this.wake.boot(i,B)
         C.copy(B).addScaledVector(vel,-.092)
         C.y=B.y+.028
         C.x+=(i?1:-1)*(.14+blend*.41)*facing.z
@@ -351,7 +350,7 @@ export class Effects {
       this.shadows.wall(this.world,hero.sockets.rightFoot.getWorldPosition(V),body.support,'boot')
     }
     const ground = this.world.groundAt(pos.x,pos.z,pos.y+.17)
-    if (ground) {
+    if (ground && !skim) {
       const d = Math.max(0,pos.y-ground.y)
       this.shadows.stamp(pos,ground.y,1.02+d*.24,.49/(1+d*1.58),.8)
       if (d < .47) {

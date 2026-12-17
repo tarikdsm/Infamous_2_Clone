@@ -82,8 +82,12 @@ test('a espuma acompanha curvas sem unir dois saltos e some quando outro local Ã
     assert.ok(u.distanceTo(w)<2)
     assert.ok(u.y>-2.6 && u.y<-2.52)
   }
+  assert.ok(wake.contact.visible)
   wake.update(6,-2.6,p,v,false,1)
-  assert.ok(!wake.mesh.visible)
+  assert.ok(!wake.mesh.visible && !wake.contact.visible)
+  wake.update(7,-2.6,p,v.set(0,0,0),true,1)
+  assert.ok(wake.contact.visible && !wake.mesh.visible)
+  assert.ok(Math.abs(wake.contact.position.y+2.565)<.001)
   wake.clear()
   assert.equal(g.drawRange.count,0)
   wake.dispose()

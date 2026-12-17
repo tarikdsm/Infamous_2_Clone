@@ -68,8 +68,12 @@ export function ocean(level: number, weather: Weather) {
         vec3 sea = mix(vec3(.012,.045,.073),vec3(.033,.192,.173), b.g*.28+c.g*.6);
         float pier = max(abs(p.x),abs(p.z)) - 168.;
         sea *= .42 + .58 * smoothstep(0.,7.,pier);
-        float foam = 1. - smoothstep(.0,.46, pier - b.r * 1.14 + .26 * sin(tick + c.r*13.));
-        sea = mix(sea, vec3(.53,.76,.74), foam * (.35 + a.g * .65));
+        // The wind breaks the backwash against the quay into individual
+        // patches. A continuous band here looks like a white pipe at eye level.
+        float backwash = .23+.16*sin(tick*1.72+c.r*15.+b.g*6.)+.53*capillary.g;
+        float edge = 1.-smoothstep(.0,.23+capillary.b*.25,pier-backwash+.54*(a.r-.4));
+        float foam = edge*smoothstep(.36,.79,capillary.b*.41+a.g*.43+b.g*.16-.2*pier);
+        sea = mix(sea, vec3(.38,.64,.63), foam * (.22 + a.g * .58));
         vec3 color = mix(sea,sky,.03 + .56 * f);
         // Intersect the reflected view with the approximate radius of the
         // opposite bank. Low rays catch the hills, steep rays reflect the sky.
