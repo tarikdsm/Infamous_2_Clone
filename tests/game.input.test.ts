@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { Activities } from '../src/activities.ts'
 import { FerryRide } from '../src/ferry/ride.ts'
 import { ferryMark } from '../src/ferry/chart.ts'
 import { Game } from '../src/game.ts'
-import { CollisionWorld, MotionController } from '../src/motion/index.ts'
+import { CollisionWorld, HERO_RADIUS, MotionController } from '../src/motion/index.ts'
+import { trafficState } from '../src/traffic/drivers.ts'
 import { Combat } from '../src/combat/index.ts'
 import { FollowCamera } from '../src/camera.ts'
 import { Controls } from '../src/input.ts'
@@ -57,6 +59,70 @@ function wire() {
   g.view.reset()
   return g
 }
+
+function besideVan() {
+  const g=fixture(),{player:p,input:c}=g
+  const traffic=trafficState(city,g.world)
+  Object.assign(g,{traffic})
+  g.world.dynamic=traffic.colliders
+  const van=traffic.cars.find(car=>car.kind===2 && car.track.name==='Mercado' && car.z>10)!
+  const along=(van.model.cabinRear+van.model.cabinFront)/2
+  const side=v(van.dz,0,-van.dx).normalize()
+  p.teleport(v(van.x+along*van.dx,0,van.z+along*van.dz).addScaledVector(side,HERO_RADIUS+van.model.width*.442+.11))
+  traffic.advance(0,p,0)
+  g.view.reset()
+  g.camera.snap(p.pos,Math.atan2(-side.x,side.z))
+  g.battle.practiceAttacks=false
+  function ticks(n:number) { for(let i=0;i<n;i++)g.frame(dt) }
+  function grab() {
+    c.key('KeyW',true)
+    ticks(32)
+    c.key('Space',true)
+    ticks(20)
+    c.key('Space',false)
+    c.key('KeyW',false)
+  }
+  return {g,p,c,van,traffic,ticks,grab}
+}
+
+for(const when of ['antes de embarcar','durante a subida','no teto']) {
+  test('chamar máquinas '+when+' mantém a carona livre até sofrer um impacto forte',()=>{
+    const {g,p,c,van,traffic,ticks,grab}=besideVan()
+    if(when==='antes de embarcar')c.key('KeyB',true)
+    grab()
+    assert.equal(p.mode,'mantle')
+    assert.ok(traffic.rideCar===van)
+    if(when==='durante a subida')c.key('KeyB',true)
+    ticks(40)
+    assert.equal(p.mode,'ground')
+    if(when==='no teto')c.key('KeyB',true)
+    const start=p.pos.clone()
+    ticks(90)
+    assert.ok(g.battle.sparring)
+    assert.ok(traffic.rideCar===van)
+    assert.equal(p.pos.y,van.model.roof)
+    assert.ok(p.pos.distanceTo(start)>.5)
+    g.battle.injure(20,p,p.pos.clone().add(v(-1)))
+    ticks(1)
+    assert.equal(g.battle.health,80)
+    assert.equal(p.mode,'air')
+    assert.equal(traffic.riding,false)
+  })
+}
+
+for(const mode of ['prova','arena']) test('o embarque pela lateral continua bloqueado em '+mode,()=>{
+  const {g,p,traffic,ticks,grab}=besideVan()
+  if(mode==='prova'){
+    g.activities.running=new Activities(city,g.world,g.save).selected
+    g.battle.disabled=true
+  }else g.battle.selectArena(g.battle.arenas[0].mark.id)
+  grab()
+  assert.equal(p.mode,'air')
+  ticks(120)
+  assert.equal(p.mode,'ground')
+  assert.equal(p.pos.y,0)
+  assert.equal(traffic.riding,false)
+})
 
 function buttons(g:Game,hz:number,...down:number[]) {
   padFrame(g,hz,0,...down)

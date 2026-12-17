@@ -452,7 +452,7 @@ export class Game {
     }
     m.slamPressed=melee && !ground
     m.wallRunEnabled=b.training && !this.aiming && !b.locked && !this.down && !c.held('drop')
-    m.boardingEnabled=!a.running && b.training && !b.encounter && !this.down &&
+    m.boardingEnabled=!a.running && b.training && !this.down &&
       (p.mode==='mantle' || !this.aiming && !b.locked && !melee)
     m.careful=this.careful && !m.launchPressed && !m.dashPressed && !melee
     m.sprint=!m.careful && c.held('sprint')
