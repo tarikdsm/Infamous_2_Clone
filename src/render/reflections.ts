@@ -1,9 +1,11 @@
+import { rainLookup } from './rainField.ts'
+
 /**
  * Local reflections from the HDR color and depth already rendered this frame.
  * Only horizontal wet paving writes the mask (1 - wet) into the alpha channel.
  * Camera motion and changing the field of view need no history buffer.
  */
-export const reflectionShader = `
+export const reflectionShader = rainLookup+`
 uniform mat4 viewToWorld;
 uniform vec2 tanHalfFov;
 uniform vec2 rainNight;
@@ -35,11 +37,16 @@ vec3 roadReflection(vec3 surface, vec2 p, float z, float wet) {
   vec3 reflected = reflect(normalize(v),up);
   float amount = smoothstep(.23,1.,wet) * (1.-smoothstep(23.,46.,z)) * weather;
   float fresnel = .14 + .61*pow(1.-incidence,2.8);
-  vec2 world = (viewToWorld * vec4(origin,1.)).xz;
+  vec3 point = (viewToWorld * vec4(origin,1.)).xyz;
+  vec2 world = point.xz;
   float ripple = 0.;
   if (rainNight.x>.09 && z<16.) {
-    ripple = (dropAt(world*1.84,time*1.8) + dropAt(world.yx*2.51+2.,time*1.62))
-      * (1.-smoothstep(6.,16.,z)) * rainNight.x;
+    // Keep the glossy film under a bridge, but disturb it only where the
+    // same wind ray used by the particles actually reaches this surface.
+    uint hit=rainHit(world+rainWind*point.y);
+    if((hit&1u)!=0u && abs(rainHeight(hit)-point.y)<.11)
+      ripple = (dropAt(world*1.84,time*1.8) + dropAt(world.yx*2.51+2.,time*1.62))
+        * (1.-smoothstep(6.,16.,z)) * rainNight.x;
   }
   float fleck = rand(gl_FragCoord.xy);
   vec2 waves = vec2(sin(world.x*72.+world.y*42.),sin(world.x*17.-91.*world.y));

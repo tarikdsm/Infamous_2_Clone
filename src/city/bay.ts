@@ -3,6 +3,7 @@ import { Batch, Tile } from './geometry.ts'
 import { roughNoise, type Weather } from './materials.ts'
 import { Cargo, cargoMaterial, prowStrips } from './cargo.ts'
 import { finishQuay, quay, rails } from './cargoDeck.ts'
+import { rainLookup, rainShelters, sceneShelters } from '../render/rainField.ts'
 
 import { terminals, ships, portNames, bayRadius } from './port.ts'
 export { terminals } from './port.ts'
@@ -17,8 +18,10 @@ function dockShadows() {
 
 export function ocean(level: number, weather: Weather) {
   const noise = roughNoise()
+  const emptyShelters = rainShelters({ solids: [] })
   const material = new ShaderMaterial({
     uniforms: {
+      shelters: { value: emptyShelters },
       ...UniformsUtils.clone(UniformsLib.fog), tick: { value: 0 }, noiseMap: { value: noise }, weather,
       harborWeight: { value: 0 }, harborMap: { value: null }, harborMatrix: { value: new Float32Array(16) },
     },
@@ -36,7 +39,7 @@ export function ocean(level: number, weather: Weather) {
         #include <fog_vertex>
       }
     `,
-    fragmentShader: `
+    fragmentShader: rainLookup + `
       varying vec3 p;
       uniform mat4 harborMatrix;
       varying vec4 harborClip;
@@ -125,7 +128,8 @@ export function ocean(level: number, weather: Weather) {
           vec2 shortWave = texture2D(noiseMap,wind*uv*vec2(.019,.064)+tick*vec2(.017,-.041)).rg-.5;
           vec2 slope = n.xz*.68 + (capillary.rb-.5)*.097 + shortWave*close*(.11+.08*weather.x);
           float ring = 0.;
-          if (weather.x > .001 && close > .0) {
+          // The swell continues beneath a bridge, but drops land on its deck.
+          if (weather.x > .001 && close > .0 && rainHit(uv + rainWind*p.y) == 0u) {
             vec2 cell = wind*uv*1.69;
             vec3 seed = textureLod(noiseMap,(floor(cell)+.5)/256.,.0).rgb;
             vec2 drop = (fract(cell)-.5-(seed.xy-.5)*.36)*wind;
@@ -174,8 +178,14 @@ export function ocean(level: number, weather: Weather) {
       }
     `
   })
-  material.addEventListener('dispose', () => noise.dispose())
+  material.addEventListener('dispose', () => {
+    noise.dispose()
+    emptyShelters.dispose()
+  })
   const mesh = new Mesh(new PlaneGeometry(1800,1800),material)
+  mesh.onBeforeRender = (_renderer, scene) => {
+    material.uniforms.shelters.value = sceneShelters.get(scene) ?? emptyShelters
+  }
   mesh.name = 'Baía do Farol'
   mesh.rotation.x = -Math.PI / 2
   mesh.position.y = level

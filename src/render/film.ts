@@ -6,6 +6,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import type { Quality } from '../contracts.ts'
 import { sunDir } from './sky.ts'
 import { reflectionShader } from './reflections.ts'
+import { rainShelters, sceneShelters } from './rainField.ts'
 import { sunlightShader } from './sunlight.ts'
 
 const screen = `
@@ -166,6 +167,7 @@ function target(depth: boolean) {
 }
 
 export class Film {
+  private emptyShelters=rainShelters({solids:[]})
   private hdr = target(true)
   private pyramid = [target(false), target(false), target(false)]
   private filter = new ShaderMaterial({
@@ -190,6 +192,7 @@ export class Film {
       distanceRange: { value: new Vector2() }, sunSpot: { value: new Vector3() }, damage: { value: 0 },
       speed: { value: 0 }, aspect: { value: 1 }, time: { value: 0 },
       rainNight: { value: new Vector2() }, tanHalfFov: { value: new Vector2() }, viewToWorld: { value: null },
+      shelters: { value: this.emptyShelters },
       lens: { value: new Vector2() },
     },
     vertexShader: screen, fragmentShader: compose, depthTest: false, depthWrite: false,
@@ -277,6 +280,7 @@ export class Film {
     u.speed.value = state.speed
     u.time.value = state.time
     u.rainNight.value.set(state.storm ?? 0, state.night ?? 0)
+    u.shelters.value=sceneShelters.get(scene) ?? this.emptyShelters
     const projection = camera.projectionMatrix.elements
     u.tanHalfFov.value.set(1/projection[0],1/projection[5])
     u.viewToWorld.value = camera.matrixWorld
@@ -285,6 +289,7 @@ export class Film {
     this.quad.render(gl)
   }
   dispose() {
+    this.emptyShelters.dispose()
     this.hdr.dispose()
     for (const level of this.pyramid) level.dispose()
     this.quad.dispose()

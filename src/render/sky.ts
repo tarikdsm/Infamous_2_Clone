@@ -1,10 +1,13 @@
 import {
-  BackSide, BufferAttribute, BufferGeometry, Color, DirectionalLight, EquirectangularReflectionMapping,
-  FogExp2, HemisphereLight, LineSegments, Mesh, Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace,
+  BackSide, Color, DirectionalLight, EquirectangularReflectionMapping,
+  FogExp2, HemisphereLight, Mesh, Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace,
   PMREMGenerator, TextureLoader, Vector3, type Texture, type WebGLCubeRenderTarget, type WebGLRenderer,
 } from 'three'
+import type { CityLayout } from '../contracts.ts'
 import type { Settings } from '../save.ts'
 import { resource } from '../resources.ts'
+import { Rain } from './rain.ts'
+import { sceneShelters } from './rainField.ts'
 
 export const sunDir = new Vector3(-.62, .56, -.55).normalize()
 const cross = new Vector3().crossVectors(new Vector3(0, 1, 0), sunDir).normalize()
@@ -14,48 +17,6 @@ const colorRain = [0xbad6f9,0x8db5ed,0x787c98,0x7a99ac].map(c=>new Color(c))
 const colorDark = [0x8fb8fa,0x869ff4,0x987499,0x27395f].map(c=>new Color(c))
 const tmp = new Color()
 
-function rainfall() {
-  const geo = new BufferGeometry()
-  const coords = new Float32Array(5800*6)
-  for (let i=0;i<coords.length;i+=6) {
-    coords[i] = coords[i+3] = Math.random()*44
-    coords[i+1] = coords[i+4] = Math.random()*26
-    coords[i+2] = coords[i+5] = Math.random()*44
-  }
-  geo.setAttribute('position',new BufferAttribute(coords,3))
-  const mat = new ShaderMaterial({
-    transparent:true, depthWrite:false,
-    uniforms:{progress:{value:0}, amount:{value:0}},
-    vertexShader:`
-      uniform float progress;
-      varying float fade;
-      void main(){
-        float t = mod(float(gl_VertexID),2.);
-        vec3 area=vec3(44.,26.,44.);
-        vec3 drop=vec3(2.8,-20.5+position.z*.09,.82);
-        vec3 rel=mod(position+drop*progress-cameraPosition+area*.5,area)-area*.5;
-        rel+=drop*(t*.028);
-        fade=(1.-smoothstep(6.,22.,length(rel)))*smoothstep(.9,3.,length(rel))*(.42+.58*t);
-        gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+rel,1.);
-      }
-    `,
-    fragmentShader:`
-      varying float fade;
-      uniform float amount;
-      void main() {
-        gl_FragColor=vec4(.68,.86,1.,.29*fade*amount);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `,
-  })
-  const rain = new LineSegments(geo,mat)
-  rain.frustumCulled = false
-  rain.renderOrder = 6
-  rain.visible = false
-  return rain
-}
-
 export class Atmosphere {
   readonly sun = new DirectionalLight(0xffd492, 3.87)
   readonly hemisphere = new HemisphereLight(0x9ccaff, 0xc7ab95, 1.04)
@@ -63,14 +24,14 @@ export class Atmosphere {
   private size = 0
   private span = 48
   private readonly dome: Mesh<SphereGeometry, ShaderMaterial>
-  private readonly rain = rainfall()
+  private readonly rain = new Rain()
   private readonly maps: Texture[] = []
   private readonly probes: WebGLCubeRenderTarget[] = []
   storm = 0
   night = 0
   private initialized = false
   readonly ready: Promise<void>
-  constructor(private scene: Scene, renderer: WebGLRenderer) {
+  constructor(private scene: Scene, private renderer: WebGLRenderer) {
     scene.fog = this.fog
     scene.background = new Color(0xffe3c0)
     const loader = new TextureLoader()
@@ -157,6 +118,14 @@ export class Atmosphere {
     scene.add(this.dome, this.hemisphere, this.sun, this.sun.target, this.rain)
   }
 
+  /** Upload the static contact field before the first change of weather.
+   * The two hidden meshes remain in the scene for Film.compile. */
+  shelters(city:CityLayout,settings?:Pick<Settings,'reduced'>) {
+    const map=this.rain.shelters(city,settings)
+    this.renderer.initTexture(map)
+    sceneShelters.set(this.scene,map)
+  }
+
   /** Capture the same sky angles as the eye, including the sun, before play.
    * One prefiltered cube is bound at any time. Weather changes never bake a map. */
   private bakeSkies(renderer: WebGLRenderer) {
@@ -212,9 +181,7 @@ export class Atmosphere {
     }
     this.dome.material.uniforms.storm.value = s
     this.dome.material.uniforms.night.value = n
-    this.rain.visible = s>.004
-    this.rain.material.uniforms.progress.value = time
-    this.rain.material.uniforms.amount.value = s
+    this.rain.weather(time,s)
   }
 
   lightning(flash: number, origin: Vector3, eye: Vector3) {
@@ -230,6 +197,7 @@ export class Atmosphere {
     const { shadow } = this.sun
     if (this.size === size) return
     this.size = size
+    this.rain.quality(size)
     this.span = size > 2048 ? 58 : size >= 2048 ? 49 : 38
     shadow.mapSize.set(size, size)
     if (shadow.map) { shadow.map.dispose(); shadow.map = null }
@@ -255,8 +223,8 @@ export class Atmosphere {
     this.scene.environment=null
     for(const probe of this.probes) probe.dispose()
     for(const map of this.maps) map.dispose()
-    this.rain.geometry.dispose()
-    this.rain.material.dispose()
+    sceneShelters.delete(this.scene)
+    this.rain.dispose()
     this.dome.geometry.dispose()
     this.dome.material.dispose()
     this.sun.shadow.dispose()
