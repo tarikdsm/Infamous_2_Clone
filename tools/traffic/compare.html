@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linha Viva · Frota de Porto Âmbar</title>
+<style>
+  *{box-sizing:border-box}
+  body{font:16px/1.48 system-ui,sans-serif;background:#09151b;color:#eef4f4;margin:0 auto;padding:3vw;max-width:1920px}
+  header,legend,nav{display:flex;gap:1em;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  h1{font-size:clamp(22px,2.6vw,48px);letter-spacing:-.04em;margin:0 0 .3em}
+  b,figcaption{color:#ffbe5b;text-transform:uppercase;font-weight:750;font-size:14px;letter-spacing:.11em}
+  main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1vw;margin:2em 0}
+  figure{margin:0}figcaption{margin-bottom:.8em}
+  figure:last-child figcaption{color:#80eae7}
+  img{display:block;width:100%;height:auto;aspect-ratio:16/9}
+  p{font-size:14px;color:#bdd0d1;margin:.8em 0}
+  nav{gap:6px;justify-content:flex-start}
+  a{color:inherit;text-decoration:none}
+  nav a{font-size:14px;padding:.6em .85em;background:#192b34;border-radius:5px}
+  nav a:hover,nav a:focus{background:#324b56}
+  nav a[aria-current]{background:#ffbe5b;color:#08171b;font-weight:700}
+  @media(max-width:830px){main{grid-template-columns:1fr;gap:1em;margin:1em 0}}
+</style>
+<header>
+  <div><b>LINHA VIVA · Porto Âmbar</b><h1>Frota em movimento</h1></div>
+  <div>Ultra · 1440 × 810<p>GeForce RTX 3070 Laptop</p></div>
+</header>
+<nav aria-label="Cenas de referência"></nav>
+<main>
+  <figure><figcaption>Antes</figcaption><a><img alt=""></a></figure>
+  <figure><figcaption>Depois</figcaption><a><img alt=""></a></figure>
+</main>
+<p>Selecione uma imagem para abri-la em tamanho original. As cenas usam a mesma câmera e sequência de movimentos. A cidade também recebeu ajustes entre as duas séries.</p>
+<script>
+const shots={hatch:'Compacto',curve:'Curva',truck:'Picape',taxi:'Táxi',courier:'Entrega',van:'Traseira',
+  wheel:'Roda',profile:'Perfil',driver:'Motorista',storm:'Temporal',night:'Noite',landing:'Pouso',wire:'Fiação',brake:'Frenagem'}
+const nav=document.querySelector('nav')
+for(const [id,name] of Object.entries(shots)) {
+  const a=document.createElement('a')
+  a.href='#'+id
+  a.textContent=name
+  nav.append(a)
+}
+function show() {
+  const id=Object.hasOwn(shots,location.hash.slice(1)) ? location.hash.slice(1) : 'hatch'
+  for(const link of nav.children) link.toggleAttribute('aria-current',link.hash==='#'+id)
+  document.querySelectorAll('img').forEach((img,i)=>{
+    img.src=img.parentElement.href='../../output/traffic/'+(i ? 'after/' : 'before/')+id+'.png'
+    img.alt=shots[id]+(i ? ' após a revisão' : ' na primeira versão')
+  })
+}
+window.addEventListener('hashchange',show)
+show()
+</script></html>

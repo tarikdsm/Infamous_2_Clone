@@ -56,8 +56,42 @@ window.draw=({eye,look,at=[-8,10,54],weather='sunset',frames=1,fov=46,show=false
   return {calls,triangles,colliders:traffic.colliders.length}
 }
 window.measure=()=>{
-  const start=performance.now()
-  for(let i=0;i<3000;i++) traffic.update(1/60,i/60,camera.position,player,'ultra',0,0)
-  return {ms:(performance.now()-start)/3000,adapter:gfx.adapter}
+  const r=gfx.renderer,gl=r.getContext(),pixel=new Uint8Array(4)
+  for(const m of gfx.scene.children) if(!m.isLight && m!==traffic.root) m.visible=false
+  gfx.scene.remove(traffic.root)
+  const rows=[]
+  for(const quality of ['high','ultra']){
+    gfx.settings.quality=quality
+    gfx.configure()
+    const fleet=createTraffic(city,world)
+    gfx.scene.add(fleet.root)
+    world.dynamic=fleet.colliders
+    const advance=(frames)=>{
+      const start=performance.now()
+      for(let i=0;i<frames;i++) fleet.update(1/60,(time+=1/60),camera.position,player,quality,0,0)
+      return (performance.now()-start)/frames
+    }
+    const batch=(n,fn)=>Array.from({length:n},()=>Number(fn().toFixed(4))).sort((a,b)=>a-b)
+    const draw=()=>{
+      const start=performance.now()
+      for(let i=0;i<24;i++){
+        r.info.reset()
+        fleet.update(1/60,(time+=1/60),camera.position,player,quality,0,0)
+        r.render(gfx.scene,camera)
+      }
+      gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
+      return (performance.now()-start)/24
+    }
+    gfx.atmosphere.update(camera.position,player.pos)
+    r.setRenderTarget(null)
+    advance(240)
+    draw()
+    const renderMs=batch(7,draw)
+    const cpuMs=batch(5,()=>advance(1200))
+    rows.push({quality,renderMs,cpuMs})
+    gfx.scene.remove(fleet.root)
+    fleet.dispose()
+  }
+  return {adapter:gfx.adapter,rows}
 }
 </script></html>

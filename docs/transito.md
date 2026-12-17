@@ -35,14 +35,35 @@ Os motoristas reduzem a velocidade nas curvas e na tempestade, ligam a seta ante
 
 ## Arte e custo
 
-Compactos, táxis, furgões e picapes são modelos procedurais originais. Cada carro próximo tem motorista, interior, retrovisores, limpadores, letreiros ou placas e rodas animadas pela distância percorrida. As rodas dianteiras esterçam nas curvas. A luz dos faróis reage ao clima e à noite. Uma projeção no asfalto combina sombra de contato e dois fachos. A iluminação projetada é aproximada e não cria fontes de luz por veículo.
+Compactos, táxis, furgões e picapes são modelos originais de Porto Âmbar. A versão próxima usa superfícies curvas indexadas, caixas de roda abertas, arcos com revestimento interno, rodas com pneus de perfil arredondado, discos, raios e parafusos. A frente muda conforme o serviço do veículo. O táxi tem grade cromada e uma faixa xadrez, o furgão traz duas aves sobre a onda da empresa de entregas e a picape tem um protetor sob a grade e carga amarrada.
 
-Os quatro modelos usam dois níveis de detalhe, além de lotes compartilhados para os para-brisas e as projeções. O nível baixo usa a malha detalhada até 25 m e o nível ultra até 52 m. A geometria distante fica visível até 73 m ou 161 m, respectivamente. A partir desses limites, a simulação prossegue sem desenhar a carroceria.
+O material da carroceria separa verniz, vidro, liga metálica, borracha e elementos luminosos. O mapa de ambiente da cena e uma projeção aproximada do horizonte do porto fornecem os reflexos. A projeção varia com a posição do veículo, o ângulo da câmera, a chuva e a noite. Não há captura de fachadas em tempo real nem traçado de raios. As janelas dianteiras curvas compartilham um único lote transparente. Os vidros de trás são opacos e refletem o ambiente. A projeção no asfalto mistura a sombra do chassi, o contato de cada pneu e a iluminação dos faróis e freios, sem criar fontes de luz por carro.
+
+O giro das rodas depende da distância percorrida. A direção usa amostras de curvatura à frente e atrás do veículo. A carroceria inclina nas curvas e nas frenagens e se acomoda quando o motorista para. O volante, as mãos e a cabeça do motorista acompanham a curva. Na chuva os limpadores oscilam no plano inclinado do para-brisa. A deformação da carroceria também entra no passe de sombras. Os movimentos secundários são puramente visuais e preservam os colisores, as velocidades, os circuitos e as alturas de pouso.
+
+| Perfil | Detalhe próximo até | Detalhe distante até |
+| --- | ---: | ---: |
+| Baixo | 25 m | 73 m |
+| Médio | 34 m | 100 m |
+| Alto | 43 m | 134 m |
+| Ultra | 52 m | 161 m |
+
+Os quatro modelos usam dois níveis de detalhe, com 9.124 a 9.738 triângulos por malha próxima e 464 a 546 por malha distante. Há oito lotes de carrocerias, um para vidro transparente e um para a projeção no asfalto. Somente as malhas próximas participam da geração do mapa de sombras. A simulação continua depois de o carro sair do alcance de desenho.
 
 ## Verificação
 
-- `node --import tsx --test tests/traffic.test.ts` cobre a folga entre veículos, prédios e pedestres, paradas, filas, retomada após bloqueio, investida a 125 ms, travessia veloz, pousos no furgão, táxi e picape, viagem rápida e orçamento dos lotes.
+- `node --import tsx --test tests/traffic*.test.ts` executa 11 testes de trânsito. A cobertura inclui folga entre veículos, prédios e pedestres, paradas, filas, retomada, investida a 125 ms, travessia veloz, pousos, viagem rápida, dimensões das malhas, articulações, sincronização dos vidros, acomodação da suspensão e liberação dos recursos.
 - `npm run check` confere a tipagem do projeto.
-- `node tools/traffic/preview.mjs` abre um servidor Vite isolado na porta 5192 e usa o Chrome local. As capturas de rua, curva, frenagem, pouso, chuva e noite são gravadas em `output/traffic/`. O ensaio mede 3.000 atualizações da simulação e dos lotes em qualidade ultra. A medição de CPU exclui a renderização. Os contadores de geometria excluem o passe de sombras, o restante da cidade e o pós-processamento.
+- `node tools/traffic/preview.mjs after measure` abre um servidor Vite isolado na porta 5192 e usa Chrome local com `--force-high-performance-gpu`. O comando gera 14 capturas em `output/traffic/after/`, incluindo chuva, noite, pouso e close de uma roda. O argumento `measure` habilita o ensaio em lote. Sem `after`, as capturas ficam em `output/traffic/`. Reserve `before` para registrar uma referência anterior a uma alteração.
+- [Comparador local de capturas](../tools/traffic/compare.html) usa as pastas `before` e `after` de `output/traffic/` e abre diretamente no navegador. A [prévia do compacto](../output/traffic/comparacao.png) mostra a comparação inicial. As capturas usam a mesma câmera e a mesma sequência de movimentos. Há diferenças no cenário da cidade, que também estava em revisão.
 
-No ensaio de 17 de dezembro de 2026 no Chrome com RTX 3070 Laptop, as 12 vistas usaram entre 8 e 10 lotes ativos e de 17.954 a 33.744 triângulos. A atualização levou em média 0,016 ms de CPU por quadro. Esses valores dependem da densidade do tráfego na região da câmera.
+### Ensaio de 17 de dezembro de 2026
+
+Chrome, WebGL 2 via ANGLE e Direct3D 11, GeForce RTX 3070 Laptop, 1440 × 810, resolução fixa. Os tempos por quadro são medianas de sete lotes de 24 quadros depois de aquecimento. Cada quadro inclui atualização da frota, renderização e sombras. O ensaio sincroniza o fim de cada lote lendo um pixel com WebGL. A cena de medição mantém a luz e o ambiente, oculta o resto da cidade e exclui o pós-processamento. Os valores da coluna CPU isolam a atualização e são medianas de cinco lotes de 1.200 passos por perfil.
+
+| Perfil | Antes, ms/quadro | Depois, ms/quadro | CPU antes, ms | CPU depois, ms |
+| --- | ---: | ---: | ---: | ---: |
+| Alto | 0,292 | 0,358 | 0,0051 | 0,0064 |
+| Ultra | 0,858 | 0,850 | 0,0097 | 0,0132 |
+
+Os resultados variam entre execuções. A diferença em ultra é menor que a dispersão observada e o ensaio isolado não estima a taxa de quadros do jogo inteiro. Nas 14 vistas integradas em ultra, o trânsito manteve de 8 a 10 chamadas de desenho no passe principal. A contagem de triângulos variou de 17.954 a 33.744 antes da revisão e de 30.834 a 74.278 depois. Esses contadores excluem o passe de sombras e a geometria da cidade.

@@ -1,8 +1,9 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Vector3 } from 'three'
 
 export type Point3 = [number,number,number]
-export const paint=1, headlamp=2, tail=3, signal=4, cabin=5
-export const carbon=0x161c25, trim=0x28323c, rubber=0x1b1e26, silver=0xacbdc6, ivory=0xf0e8d7, glass=0x244255
+export const paint=1, headlamp=2, tail=3, signal=4, cabin=5, glass=6, silver=7, rubber=8, daytime=9, wiper=10
+export const carbon=0x161c25, trim=0x28323c, ivory=0xf0e8d7
+const tints=[0xffffff,0xffffff,0xffffff,0xffffff,0xffffff,0xffffff,0x29445a,0xb8c4c7,0x30313a,0xe9f9ff,0x181e26]
 
 /** Small rigid vehicle parts are baked into a shared model. Wheel offsets mark articulated vertices. */
 export class Shell {
@@ -11,13 +12,46 @@ export class Shell {
   private channels:number[]=[]
   private indices:number[]=[]
   private tint=new Color()
-  wheel:Point3 = [0,0,0]
+  pivot:Point3 = [0,0,0]
+  joint:0|1|2|3|4 = 0 // fixed, wheel, head, steering, wiper
 
   private point(p:Point3, c:number) {
     this.xyz.push(...p)
-    this.channels.push(c<=5?c:0,...this.wheel)
-    this.tint.set(c<=5 ? 0xffffff : c)
+    this.channels.push(this.joint*16+(c<tints.length?c:0),...this.pivot)
+    this.tint.set(tints[c]??c)
     this.pigment.push(this.tint.r,this.tint.g,this.tint.b)
+  }
+
+  fixed() {
+    this.joint=0
+    this.pivot=[0,0,0]
+  }
+
+  // Shared edges let reflections run continuously across a panel. Split grids at hard creases.
+  surface(c:number,cols:number,rows:number,fn:(i:number,j:number)=>Point3,wrap=false,flip=false) {
+    const first=this.xyz.length/3, stride=wrap ? cols : cols+1
+    for(let j=0;j<=rows;j++) for(let i=0;i<stride;i++) {
+      this.point(fn(i,j),c)
+      if(j===0 || (!wrap && i===cols)) continue
+      const a=first+j*stride+i, b=first+j*stride+(i+1)%stride
+      if(flip) this.indices.push(a,b-stride,a-stride,b,b-stride,a)
+      else this.indices.push(a-stride,b-stride,a,a,b-stride,b)
+    }
+  }
+
+  // A rounded perimeter follows each station along the body or in a section of trim.
+  rounded(c:number,rows:[number,number,number,number,number][],steps=3,x=0) {
+    const n=(steps+1)*4
+    const section=(i:number,j:number):Point3=>{
+      const [y,w,f,b,r]=rows[j]
+      const corner=Math.floor(i/(steps+1))
+      const a=(corner+i%(steps+1)/steps-1)*Math.PI/2
+      return [x+(corner<2 ? w-r : r-w)+r*Math.cos(a),y,
+        (corner===0 || corner===3 ? f+r : b-r)+r*Math.sin(a)]
+    }
+    this.surface(c,n,rows.length-1,section,true,true)
+    this.face(c,Array.from({length:n},(_,i)=>section(i,0)))
+    this.face(c,Array.from({length:n},(_,i)=>section(n-i-1,rows.length-1)))
   }
 
   face(c:number, points:Point3[]) {
@@ -55,21 +89,14 @@ export class Shell {
 
   // Elliptical contours in height order. The final coordinate shifts a ring fore or aft.
   loft(c:number,x:number,z:number,rows:[number,number,number,number][],segments=8) {
-    let prev:Point3[]=[]
-    for(const [y,w,d,offset] of rows) {
-      const ring:Point3[]=[]
-      for(let j=0;j<segments;j++){
-        const a=2*Math.PI*j/segments
-        ring.push([x+Math.sin(a)*w,y,z+offset-Math.cos(a)*d])
-      }
-      if(!prev.length) this.face(c,ring)
-      else for(let j=0;j<segments;j++){
-        const k=(j+1)%segments
-        this.face(c,[prev[j],ring[j],ring[k],prev[k]])
-      }
-      prev=ring
+    const section=(i:number,j:number):Point3=>{
+      const [y,w,d,offset]=rows[j]
+      const a=2*Math.PI*i/segments
+      return [x+Math.sin(a)*w,y,z+offset-Math.cos(a)*d]
     }
-    this.face(c,prev.reverse())
+    this.surface(c,segments,rows.length-1,section,true,true)
+    this.face(c,Array.from({length:segments},(_,i)=>section(i,0)))
+    this.face(c,Array.from({length:segments},(_,i)=>section(segments-i-1,rows.length-1)))
   }
 
   rod(c:number,a:Point3,b:Point3,r:number,segments=6,cap=true) {
