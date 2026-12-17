@@ -21,7 +21,7 @@ export function key(d: Device, which: Command) {
 export const topics = [
   {
     name: 'Movimento',
-    tip: 'Corra contra uma parede ou um poste para subir. Nos fios, aponte para a saída antes do cruzamento. Solte a direção para parar.',
+    tip: 'Corra contra uma parede ou poste para subir. No fio, use o impulso para a frente para acelerar ou para o lado para sair. Aponte para a saída antes de chegar ao cruzamento.',
     rows: [
       ['move','Andar ou subir'],['look','Girar câmera'],['sprint','Correr e acelerar nos fios'],
       ['jump','Saltar e transpor bordas'],['jump','Planar segurando no ar'],['dash','Impulso ou esquiva'],
@@ -30,7 +30,7 @@ export const topics = [
   },
   {
     name: 'Combate',
-    tip: 'Encadeie três golpes ou ataque do alto. Absorva carga em um poste ou cabo para recuperar a energia. A onda elétrica afasta as máquinas próximas.',
+    tip: 'Encadeie três golpes ou ataque do alto. Absorva carga de postes, fios e caixas elétricas para recuperar energia e vida. A onda elétrica afasta as máquinas próximas.',
     rows: [
       ['aim','Mirar sobre o ombro'],['shoot','Disparar raios'],['lock','Fixar ou liberar alvo'],
       ['shoulder','Trocar ombro da mira'],['melee','Golpe corpo a corpo'],['melee','Mergulho de impacto no ar'],

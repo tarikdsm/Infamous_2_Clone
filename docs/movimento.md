@@ -13,7 +13,7 @@ O controlador está em `src/motion/`. O jogo cria um `CollisionWorld` com a plan
 
 A cidade fornece caixas alinhadas aos eixos, postes verticais e fios com identificadores estáveis. O modelo visual e a colisão compartilham os extremos, a altura e a flecha de cada fio. Para uma flecha positiva em metros, o ponto de parâmetro t interpola os extremos e reduz Y em 4 × flecha × t × (1 − t). O parâmetro vai de 0 a 1. A tangente vem da derivada da mesma curva.
 
-Uma grade no plano XZ indexa os volumes estáticos e os segmentos de linha. Toda consulta deduplica candidatos e verifica a geometria em 3D. Sólidos dinâmicos, se presentes, precisam atualizar seus limites separadamente. O menor identificador desempata contatos equivalentes. O solo pode ser formado por várias caixas, deixando passagens reais para a água.
+Uma grade no plano XZ indexa os volumes estáticos e os segmentos de linha. A simulação do trânsito atualiza os volumes dos veículos próximos em `world.dynamic`. Toda consulta elimina candidatos repetidos e verifica a geometria em 3D. O menor identificador desempata contatos equivalentes. O solo pode ser formado por várias caixas, deixando passagens reais para a água.
 
 | Consulta | Resultado e uso |
 | --- | --- |
@@ -39,12 +39,16 @@ Os fios são guias de movimento. Não bloqueiam disparos nem a câmera. Os poste
 | --- | --- | --- |
 | Corrida e salto | Acelerar na direção desejada. Manter o salto durante a queda ativa o planeio elétrico depois de uma espera curta. | Soltar encerra o planeio. Pousar restaura as ações aéreas. |
 | Parede | Com intenção contra uma face escalável, projetar a entrada no plano da parede. O comando para dentro sobe, o lateral percorre a fachada. Reter a face por uma tolerância curta nas juntas. | Saltar afasta da face. Direção oposta solta. No alto, só transpor com espaço para o corpo inteiro. |
-| Poste | Aproximar com intenção de subir, fixar o corpo na superfície lateral e avançar até o ponto de conexão. | Saltar, afastar ou alcançar o topo. Na conexão, escolher a linha pela direção. |
+| Poste | Manter a direção de aproximação para subir, mesmo ao tocar fora do eixo. O comando lateral gira o corpo ao redor do poste. | Saltar, afastar ou alcançar o topo. Na conexão, escolher a linha pela direção. |
 | Fio | Ao passar perto dos pés em descida ou ao sair de uma conexão, verificar distância real à curva e caminho livre. Projetar a intenção na tangente, com zona morta para parar, marcha analógica e deslizamento rápido. | Saltar preserva embalo. Em cruzamentos, escolher a saída alinhada ao comando. Sem saída, manter um apoio válido ou sair com a velocidade atual. |
-| Impulso | Usar a direção desejada ou a frente de referência se estiver parado. Limitar duração e repetição no ar. | Termina por tempo ou bloqueio frontal. O caminho não atravessa volumes finos. |
+| Impulso | Usar a direção desejada ou a frente de referência se estiver parado. No cabo, um comando alinhado segue a curva. | Termina por tempo ou bloqueio frontal. Apontar para o lado permite sair do cabo. |
 | Impacto aéreo | Suspender vínculos, acelerar para baixo e bloquear recaptura e planeio. | O primeiro piso gera um impacto único. A água ou o reaparecimento cancelam a ação. |
 
 No fio, o avanço de t usa o comprimento da derivada no meio do passo para manter a velocidade em metros por segundo. A rede só conecta cruzamentos com distância **tridimensional** inferior a 8 cm. Linhas sobrepostas em planta com alturas distintas continuam independentes. Nos 3,3 m próximos a um nó, uma direção lateral alinhada com outro cabo conduz Íris à junção. Se ela acabou de passar pelo poste, o controlador freia para retornar. O trecho de chegada fica fora da seleção no instante da troca. Na saída da rede para o telhado, o controlador aguarda 160 ms antes de permitir nova captura.
+
+Para ganhar velocidade, manter a direção do cabo e tocar **Q**, **B** ou **círculo**. O impulso acompanha a subida, a descida e a passagem pelo poste. Antes de uma curva, completar a mudança de fio e só então acelerar outra vez. Apontar para o lado e tocar o impulso lança Íris para fora. Soltar o cabo com **C** ou **Ctrl** durante o impulso elimina a velocidade extra. Sem direção, o impulso segue a vista.
+
+Na física, o incremento segue o fio quando a intensidade direcional supera 20% após a zona morta e o ângulo com a tangente é inferior a cerca de 24° em qualquer dos dois sentidos. Nesse intervalo, `mode` vale `dash`, mas `wireId` e `support` continuam disponíveis. Ao saltar com mais de 14 m/s, desvios pequenos de rumo recebem menos aceleração lateral. Isso preserva o embalo se a câmera ainda estiver acompanhando uma curva. Virar deliberadamente ou planar devolve o controle normal. A captura na descida continua limitada a 58 cm no plano horizontal.
 
 ## Ajustes em uso
 
@@ -54,15 +58,27 @@ No fio, o avanço de t usa o comprimento da derivada no meio do passo para mante
 | Velocidade normal e acelerada | 6,5 e 10,8 m/s no chão, 5,5 e 8 m/s na fachada, 8 e 17,5 m/s no cabo |
 | Salto | 10,7 m/s para cima, gravidade de 26 m/s², tolerâncias de 110 ms depois da borda e 135 ms antes do pouso |
 | Planeio | Limite de 2,65 m/s de queda e até 14 m/s horizontais |
-| Calçada e transposição | Passo automático de até 30 cm. Transpor a partir de 1,12 m da borda, em 310 ms |
+| Calçada e transposição | Passo automático de até 30 cm. Transpor a partir de 1,12 m da borda, em 310 ms ou cerca de 224 ms numa corrida frontal contra um objeto de menos de 1,70 m |
 | Esquiva | 4 m em 160 ms, 420 ms de intervalo e uma carga aérea |
 | Impacto no solo | 30 m/s para baixo, evento `slam` apenas no contato |
 
 ## Validação
 
-Executar `tsx --test tests/motion*.test.ts` com o executável instalado no projeto. Os 24 casos passaram na planta inicial. A travessia mantendo a direção norte parte da gráfica, entra no cabo no passo 111 e passa pelos dois primeiros postes nos passos 166 e 767. Com corrida, os mesmos eventos ocorrem nos passos 73, 103 e 378. A bateria cobre desvios laterais de 8% na entrada, o retorno à gráfica, os 120 cabos nos dois sentidos e as 256 aproximações aos 64 postes da planta. A sequência de comandos indexada por passo reproduziu a mesma trajetória agrupando o trabalho em quadros de 30, 60 e 144 Hz.
+Executar `tsx --test tests/motion*.test.ts` com o executável instalado no projeto. São 37 casos. A travessia mantendo a direção norte parte da gráfica, entra no cabo no passo 111 e passa pelos dois primeiros postes nos passos 166 e 767. Com corrida, os mesmos eventos ocorrem nos passos 73, 103 e 378. A bateria cobre desvios laterais de 8% na entrada, o retorno à gráfica, os 120 cabos nos dois sentidos e as 256 aproximações aos 64 postes da planta. O teste do impulso também percorre o centro dos 112 vãos com pelo menos 10 m nos dois sentidos. A sequência de comandos indexada por passo reproduziu a mesma trajetória agrupando o trabalho em quadros de 30, 60 e 144 Hz.
 
-Medição local isolada em Node 26.12.1, com a planta inicial e corrida para o norte desde a gráfica. Após 100 lotes de aquecimento, 200 lotes de 1.024 passos custaram 0,658 ms de mediana por lote e 1,094 ms no percentil 95. Esta medição exclui renderização, combate, câmera e coleta de entrada. Os volumes são estáticos. A câmera usa margem cilíndrica conservadora nas quinas de teto. O integrador decide o resgate ao cair na água.
+Medição local isolada em Node 26.12.1 com corrida para o norte desde a gráfica. Após 100 lotes de aquecimento, 250 lotes de 1.024 passos custaram 0,756 ms de mediana por lote e 1,159 ms no percentil 95. Esta medição exclui renderização, trânsito, combate, câmera e coleta de entrada.
+
+### Revisão no Chrome
+
+Executar `node tools/motion/review.mjs`. O roteiro inicia o Vite em 127.0.0.1 na porta 5251, abre o laboratório sem HUD e mantém W + Shift desde a gráfica. Depois, cada sequência curta começa com uma posição de teste e avança o jogo em quadros de 1/60 s, com tráfego, câmera e animação. As imagens ficam em `tools/motion/output/`. O teste local usou Chrome em 960 × 540 com GeForce RTX 3070 Laptop e um controle virtual. Nesta planta, as ruas são planas. As inclinações verificadas estão nos cabos, cujas tangentes chegam a 8,25°.
+
+| Cenário | Resultado observado |
+| --- | --- |
+| Poste da gráfica | Entrando 22 cm fora do eixo, Íris antes girava e voltava ao chão. Agora sobe até o fio mantendo W + Shift. O teste analógico repetiu a subida com desvio de 23 cm. |
+| Salto após o primeiro poste | Em 400 ms, o avanço para o norte com W + Shift passou de 5,12 para 6,69 m. Sem direção foi de 6,54 m. Ao soltar o salto, Íris pousou de volta no fio. |
+| Banco e esquina | A velocidade 43 quadros após a partida junto ao banco passou de 2,13 para 10,8 m/s. Raspar a esquina da gráfica manteve a corrida no chão. |
+| Cabo sul | O impulso em subida acompanhou a curva a 25 m/s e terminou no fio a 17,5 m/s. |
+| Trânsito | Íris atravessou o teto do carro estacionado a 1,50 m de altura, desceu à rua e, em outra sequência, pousou na cabine de uma van e saltou para o lado. |
 
 ## Provas completas em Porto Âmbar
 
@@ -77,6 +93,8 @@ Executar `tsx --test tests/routes.test.ts` para reproduzir os onze testes de int
 | Voo do Farol | 10,91 s | Correr pela laje, saltar no cabo diagonal, saltar novamente e planar até a base. |
 | Voo do Farol com controle virtual | 10,79 s | Chegar ao cabo transversal sem pular, seguir à direita e planar do segundo arco para a torre. |
 | Voo do Farol sem correr | 17,97 s | Descer à rua, escalar a primeira cobertura e saltar do ramal diagonal para a base. |
+
+Os tempos de ouro continuam acessíveis com esses comandos. Em uma medição extra da Reta, tocar Q pela primeira vez 1,33 s depois de começar e repetir a cada 450 ms reduziu o tempo para 10,79 s. No Circuito, com mudança de direção imediata ao passar pelos arcos, a mesma cadência chegou a 21,09 s. O tempo do Circuito depende da posição ao acionar o impulso. Se a direção já apontar para a próxima saída e Íris ainda estiver no cabo anterior, ela vai saltar para o lado. A melhor margem de controle está nos trechos retos.
 
 ### Voo do Farol com teclado
 

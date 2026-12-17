@@ -10,7 +10,9 @@ const BUFFER = 0.135
 const STEP = 0.3
 const GRAVITY = 26
 const JUMP = 10.7
+const GLIDE_SPEED = 14
 const DASH_TIME = 0.16
+const DASH_SPEED = 25
 const MANTLE_TIME = 0.31
 
 function ease(t: number) {
@@ -39,6 +41,9 @@ export class MotionController implements MotionState {
   private readonly mantleFrom = new Vector3()
   private readonly mantleOver = new Vector3()
   private readonly mantleTo = new Vector3()
+  private readonly poleFrame = new Vector3()
+  private readonly dashHeading = new Vector3()
+  private vaultSpeed = 0
   private wall: Collider | null = null
   private coyote = 0
   private buffered = 0
@@ -80,6 +85,7 @@ export class MotionController implements MotionState {
     this.mode = 'air'
     this.progress = 0
     this.wall = null
+    this.vaultSpeed = 0
     this.support.set(0, 0, 0)
     this.ride.reset()
     this.avoid = Math.max(this.avoid, lock)
@@ -130,6 +136,10 @@ export class MotionController implements MotionState {
     if (input.drop) {
       this.avoid = 0.16
       if (this.wall || this.ride.id !== null) {
+        if (this.mode === 'dash') {
+          this.ride.limitSpeed(input.sprint)
+          this.applyRide()
+        }
         this.detach(0.26)
         this.vel.y = -2.8
         this.coyote = 0
@@ -143,7 +153,10 @@ export class MotionController implements MotionState {
       this.buffered = this.coyote = 0
     } else if (input.dashPressed && this.canDash) {
       this.dashOnFloor = this.mode === 'ground'
-      this.detach(0.23)
+      const alongWire = this.mode === 'wire' && this.move.lengthSq() > 0.04 &&
+        Math.abs(this.support.dot(this.move)) > 0.91 * this.move.length()
+      if (alongWire) this.dashHeading.copy(this.move).normalize()
+      else this.detach(0.23)
       this.mode = 'dash'
       this.dashCooldown = 0.42
       this.airDash = false
@@ -151,7 +164,7 @@ export class MotionController implements MotionState {
       this.delta.set(input.look.x, 0, input.look.z)
       if (this.move.lengthSq()) this.facing.copy(this.move).normalize()
       else if (this.delta.lengthSq()) this.facing.copy(this.delta).normalize()
-      this.vel.copy(this.facing).multiplyScalar(25)
+      this.vel.copy(this.facing).multiplyScalar(DASH_SPEED)
       this.events.push('dash')
     } else if (this.buffered && (this.coyote > 0 || this.mode === 'ground' || this.mode === 'wire' ||
       this.mode === 'climb' || this.mode === 'pole')) {
@@ -163,7 +176,7 @@ export class MotionController implements MotionState {
       case 'climb':
       case 'pole': this.climb(input, dt); break
       case 'mantle': this.mantle(dt); break
-      case 'dash': this.dash(dt); break
+      case 'dash': this.dash(input, dt); break
       default: this.free(input, dt)
     }
   }
@@ -205,9 +218,25 @@ export class MotionController implements MotionState {
         this.vel.y = Math.max(-36, this.vel.y - GRAVITY * dt)
       }
       const glide = this.mode === 'glide'
-      const speed = glide ? (input.sprint ? 14 : 10) : (input.sprint ? 10.8 : 6.5)
+      let speed = glide ? (input.sprint ? GLIDE_SPEED : 10) : (input.sprint ? 10.8 : 6.5)
       const moving = this.move.lengthSq() > 0
-      const acceleration = grounded ? (moving ? 64 : 82) : moving ? 27 : glide ? 9 : 5.5
+      let acceleration = grounded ? (moving ? 64 : 82) : moving ? 27 : glide ? 9 : 5.5
+      // Keep a fast takeoff stable as the camera finishes following a turn.
+      // Apply drag along the velocity, then steer gently for small deviations.
+      // A deliberate turn, braking or gliding retains full control.
+      if (!grounded && !glide && moving) {
+        const horizontal = Math.hypot(this.vel.x, this.vel.z)
+        const alignment = horizontal > speed ? this.move.dot(this.vel) / horizontal : 0
+        if (alignment > 0.93) {
+          speed = Math.max(speed, horizontal - 3.6 * dt)
+          if (horizontal > GLIDE_SPEED) {
+            const carry = Math.min(1, (alignment - 0.93) / 0.03, horizontal - GLIDE_SPEED)
+            this.vel.x *= speed / horizontal
+            this.vel.z *= speed / horizontal
+            acceleration += (1 - acceleration) * carry
+          }
+        }
+      }
       this.steer(speed, acceleration, dt)
     }
 
@@ -216,12 +245,15 @@ export class MotionController implements MotionState {
     const { wall, normal, ceiling, floor } = this.contacts
     if (ceiling) this.vel.y = Math.min(0, this.vel.y)
     if (wall && grounded && this.stepUp(wall)) return
-    if (wall) this.vel.addScaledVector(normal, -Math.min(0, this.vel.dot(normal)))
+    const approach = wall ? Math.max(0, -this.vel.dot(normal)) : 0
+    if (wall) this.vel.addScaledVector(normal, approach)
 
     if (!slam && !this.avoid) {
       if (this.vel.y <= 0 && this.catchWire(grounded)) return
-      if (wall?.climbable && this.move.dot(normal) < -0.19 && wall.max.y - this.pos.y > 0.04) {
+      if (wall?.climbable && this.intendsClimb(wall, normal) && wall.max.y - this.pos.y > 0.04) {
         this.wall = wall
+        if (wall.radius) this.poleFrame.copy(this.move).normalize().negate()
+        this.vaultSpeed = grounded && !wall.radius && wall.max.y - this.pos.y < 1.7 ? approach : 0
         this.support.copy(normal)
         this.facing.copy(normal).negate()
         this.vel.set(0, Math.max(0, this.vel.y), 0)
@@ -241,6 +273,13 @@ export class MotionController implements MotionState {
     } else if (grounded) this.mode = 'air'
   }
 
+  private intendsClimb(wall: Collider, normal: Vector3) {
+    const strength = this.move.length()
+    if (strength < 0.07) return false
+    const corner = !wall.radius && Math.abs(normal.x * normal.z) > 1e-5
+    return -this.move.dot(normal) > strength * (corner ? 0.85 : 0.45)
+  }
+
   private stepUp(wall: Collider) {
     const height = wall.max.y - this.start.y
     if (height <= 0 || height > STEP) return false
@@ -252,9 +291,20 @@ export class MotionController implements MotionState {
     return true
   }
 
-  private dash(dt: number) {
+  private dash(input: MotionInput, dt: number) {
     const duration = Math.min(dt, (1 - this.progress) * DASH_TIME)
     this.progress = Math.min(1, this.progress + dt / DASH_TIME)
+    if (this.ride.id !== null) {
+      this.onWire(input, duration, true)
+      if (this.ride.id !== null && (this.progress >= 1 || this.ride.atExit)) {
+        this.progress = 0
+        this.mode = 'wire'
+        this.airDash = true
+        this.ride.limitSpeed(input.sprint)
+        this.applyRide()
+      }
+      return
+    }
     this.sweep(this.delta.copy(this.vel).multiplyScalar(duration))
     const { wall, normal } = this.contacts
     if (wall) this.vel.addScaledVector(normal, -Math.min(0, this.vel.dot(normal)))
@@ -286,9 +336,9 @@ export class MotionController implements MotionState {
     this.facing.copy(this.support).setY(0).normalize()
   }
 
-  private onWire(input: MotionInput, dt: number) {
+  private onWire(input: MotionInput, dt: number, boosting = false) {
     const previous = this.ride.id
-    this.ride.advance(this.move, input.sprint, dt)
+    this.ride.advance(boosting ? this.dashHeading : this.move, input.sprint, dt, boosting ? DASH_SPEED : 0)
     if (!this.clear(this.pos, this.ride.target)) {
       this.detach(0.2)
       return
@@ -298,6 +348,7 @@ export class MotionController implements MotionState {
     if (!this.ride.atExit) return
     const floor = this.world.supportAt(this.pos.x, this.pos.z, this.pos.y, HERO_RADIUS)
     if (floor && !floor.radius && this.pos.y - floor.max.y < STEP) {
+      if (boosting) this.vel.multiplyScalar(0.43)
       this.detach(0.16)
       this.pos.y = floor.max.y
       this.ground()
@@ -310,7 +361,11 @@ export class MotionController implements MotionState {
 
   private climb(input: MotionInput, dt: number) {
     const wall = this.wall!
-    const inward = -this.move.dot(this.support)
+    // A curved contact rotates around a pole. Use the approach direction as
+    // the control frame so that holding forward never spirals off the shaft.
+    const frame = wall.radius ? this.poleFrame : this.support
+    const inward = -this.move.dot(frame)
+    if (inward <= 0.05) this.vaultSpeed = 0
     if (inward < -0.32) {
       this.detach(0.2)
       this.vel.copy(this.move).multiplyScalar(4)
@@ -319,7 +374,7 @@ export class MotionController implements MotionState {
     const remaining = wall.max.y - this.pos.y
     const reach = wall.radius ? 0.95 : 1.12
     if (inward > 0.05 && remaining <= reach && this.beginMantle(wall)) return
-    const side = this.move.x * this.support.z - this.move.z * this.support.x
+    const side = this.move.x * frame.z - this.move.z * frame.x
     const speed = input.sprint ? 8 : 5.5
     const lateral = side * (wall.radius ? 2.4 : speed * 0.78)
     const up = Math.min(speed * Math.max(0, inward), Math.max(0, remaining - 0.08) / dt)
@@ -337,6 +392,8 @@ export class MotionController implements MotionState {
       return
     }
     this.wall = next
+    if (next !== wall) this.vaultSpeed = 0
+    if (next.radius && !wall.radius) this.poleFrame.copy(this.contacts.normal)
     this.mode = next.radius ? 'pole' : 'climb'
     this.support.copy(this.contacts.normal)
     this.facing.copy(this.support).negate()
@@ -363,7 +420,8 @@ export class MotionController implements MotionState {
   }
 
   private mantle(dt: number) {
-    this.progress = Math.min(1, this.progress + dt / MANTLE_TIME)
+    const duration = MANTLE_TIME - Math.min(0.09, this.vaultSpeed * 0.008)
+    this.progress = Math.min(1, this.progress + dt / duration)
     this.start.copy(this.pos)
     // Both swept legs were validated against the static world before entering.
     if (this.progress < 0.6) {
@@ -374,8 +432,9 @@ export class MotionController implements MotionState {
     this.vel.subVectors(this.pos, this.start).multiplyScalar(1 / dt)
     if (this.progress < 1) return
     const pole = !!this.wall?.radius
+    const carry = this.move.dot(this.support) < 0 ? Math.min(this.vaultSpeed, 10.8) * 0.8 : 0
     this.detach()
-    this.vel.set(0, 0, 0)
+    this.vel.copy(this.move).multiplyScalar(carry)
     if (pole && this.catchWire(false)) return
     if (this.snapDown(STEP)) this.ground()
   }

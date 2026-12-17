@@ -6,6 +6,7 @@ const JUNCTION = 0.08
 // A route gate clears 2.25 m before the pole. Leave room for a walking
 // approach and for a reaction just after passing the node at sprint speed.
 const END_ASSIST = 3.3
+const topSpeed = (sprint: boolean) => sprint ? 17.5 : 8
 
 function sample(wire: Wire, t: number, out: Vector3) {
   out.lerpVectors(wire.a, wire.b, t)
@@ -136,6 +137,10 @@ export class Ride {
     this.speed = 0
   }
 
+  limitSpeed(sprint: boolean) {
+    this.speed = Math.sign(this.speed) * Math.min(this.velocity, topSpeed(sprint))
+  }
+
   reset() {
     this.track = null
     this.speed = 0
@@ -179,7 +184,7 @@ export class Ride {
     return true
   }
 
-  advance(move: Vector3, sprint: boolean, dt: number) {
+  advance(move: Vector3, sprint: boolean, dt: number, boostSpeed: number) {
     let line = this.track!
     const strength = move.length()
     const along = line.along.dot(move)
@@ -190,10 +195,11 @@ export class Ride {
     const turn = Math.abs(this.t - nearEnd) * line.lengthXZ < END_ASSIST && strength > 0 &&
       chooseExit(line, nearEnd, move, Math.max(0.45 * strength, Math.abs(along) + 0.03 * strength))
     if (turn) intent = nearEnd ? 1 : -1
-    const goal = intent * strength * (sprint ? 17.5 : 8)
+    const goal = intent * strength * topSpeed(sprint)
     const returning = turn && goal * this.speed < 0
     const rate = (returning ? 220 : goal && goal * this.speed >= 0 ? 60 : 86) * dt
-    this.speed += Math.max(-rate, Math.min(rate, goal - this.speed))
+    if (boostSpeed) this.speed = boostSpeed * Math.sign(along)
+    else this.speed += Math.max(-rate, Math.min(rate, goal - this.speed))
     this.atExit = false
     const distance = this.speed * dt
     const mid = this.t + distance / (2 * line.metric(this.t))
