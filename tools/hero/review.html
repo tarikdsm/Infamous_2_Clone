@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<base href="../../">
+<title>Íris em Porto Âmbar</title><link rel="icon" href="data:,">
+<style>body{margin:0;background:#07191f;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>
+<canvas></canvas>
+<script type="module">
+  import { Game } from '/src/game.ts'
+  import { AudioEngine } from '/src/audio/index.ts'
+  import { Controls } from '/src/input.ts'
+  import { Graphics } from '/src/render/index.ts'
+  import { Studio } from '/src/ui/studio.ts'
+  import { readSave } from '/src/save.ts'
+  const canvas=document.querySelector('canvas')
+  const save=readSave()
+  save.settings.dynamic=false
+  save.settings.quality='ultra'
+  const gfx=new Graphics(canvas,save.settings)
+  const input=new Controls()
+  const audio=new AudioEngine(save.settings)
+  const game=new Game(gfx,save,input,audio)
+  input.attach(canvas)
+  await game.prepare()
+  game.resume()
+  const wardrobe=new Studio(gfx)
+  window.studio=id=>{
+    wardrobe.rotation=id==='back'?Math.PI-.31:.48
+    wardrobe.wear(id==='mare'?'mare':'ambar')
+    wardrobe.zoom=id!=='full'
+    for(let i=0;i<10;i++) wardrobe.frame(.1)
+  }
+  window.advance=n=>{
+    const {player:p}=game
+    for(let i=0;i<n;i++){
+      input.poll()
+      game.frame(1/60)
+    }
+    return {mode:p.mode,speed:p.vel.length().toFixed(1),wire:p.wireId,position:p.pos.toArray().map(f=>f.toFixed(1))}
+  }
+  window.cleanup=()=>{wardrobe.dispose();game.dispose()}
+</script></html>

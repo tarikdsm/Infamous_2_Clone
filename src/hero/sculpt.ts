@@ -1,9 +1,10 @@
 import {
   Bone, BufferAttribute, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group,
-  DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshBasicMaterial, MeshStandardMaterial, RepeatWrapping,
+  MeshBasicMaterial, MeshStandardMaterial,
   Skeleton, SkinnedMesh, Sphere, Uint16BufferAttribute, Vector3,
 } from 'three'
 import type { Palette } from '../contracts.ts'
+import { surfaceMap } from './material.ts'
 
 // The sculpt and bind positions use centimetres. The skeleton and all public transforms use metres.
 export type Pt = [number, number, number]
@@ -14,40 +15,10 @@ type Surface = 'cloth' | 'hard' | 'lit' | 'skin'
 type Tint = { vertex: number; dye: Dye; amount: number }
 
 const dyes: Record<Palette, Record<Dye, number>> = {
-  ambar: { jacket: 0xffac12, fold: 0xcb590d, trim: 0xffe284, scarf: 0xf04913, hem: 0xa72216 },
+  ambar: { jacket: 0xffab19, fold: 0xb05213, trim: 0xffdc81, scarf: 0xe64519, hem: 0x942916 },
   mare:  { jacket: 0x14ceb4, fold: 0x076e78, trim: 0xafffe1, scarf: 0xff9140, hem: 0xd4350f },
   brasa: { jacket: 0xf13936, fold: 0x9d1a30, trim: 0xffb993, scarf: 0xff940d, hem: 0xf24605 },
   nevoa: { jacket: 0xd9edff, fold: 0x7195ba, trim: 0xffffff, scarf: 0x4262d9, hem: 0x372b86 },
-}
-
-// A small seamless, deterministic weave. A few damaged threads break up the regular pattern.
-function fabric() {
-  const size = 256, data = new Uint8Array(size*size*4)
-  let seed = 7819
-  const random = () => ((seed = Math.imul(1664525,seed) + 1013904223 >>> 0) / 4294967296)
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const k = (y*size+x)*4
-    const thread = 22*Math.sin((x+y)*Math.PI*.5) + ((x%16===0 || y%16===0) ? -24 : 0)
-    const value = Math.min(255, Math.floor(205+thread+89*(random()-.5)))
-    data[k] = data[k+1] = data[k+2] = value
-    data[k+3] = 255
-  }
-  for (let i=0;i<390;i++) {
-    const x=Math.floor(random()*size), y=Math.floor(random()*size)
-    const n=1+Math.floor(random()*6), tone = random()>.28 ? .61 : 1.45
-    for (let j=0;j<n;j++) {
-      const k = (((y+(j>>1))%size)*size+(x+j)%size)*4
-      data[k] = data[k+1] = data[k+2] = Math.min(255,data[k]*tone)
-    }
-  }
-  const map = new DataTexture(data,size,size)
-  map.wrapS = map.wrapT = RepeatWrapping
-  map.generateMipmaps = true
-  map.minFilter = LinearMipmapLinearFilter
-  map.magFilter = LinearFilter
-  map.anisotropy = 4
-  map.needsUpdate = true
-  return map
 }
 
 export class Joint extends Bone {
@@ -146,8 +117,23 @@ class Batch {
       geo.setAttribute('uv',new Float32BufferAttribute(uv,2))
       geo.setAttribute('normal',new Float32BufferAttribute(outputNormals,3))
       geo.setAttribute('position',new Float32BufferAttribute(this.xyz,3))
-      geo.setIndex(this.triangles)
     }
+    // Ellipsoids and the iris disks converge at poles. Drop the collapsed triangles after
+    // assigning their continuous normals and UVs so the skin keeps its original vertex order.
+    const a=new Vector3(),b=new Vector3(),c=new Vector3()
+    let count=0
+    for(let i=0;i<this.triangles.length;i+=3) {
+      const x=this.triangles[i],y=this.triangles[i+1],z=this.triangles[i+2]
+      a.fromArray(this.xyz,x*3)
+      b.fromArray(this.xyz,y*3).sub(a)
+      c.fromArray(this.xyz,z*3).sub(a)
+      if(b.cross(c).lengthSq()<1e-22) continue
+      this.triangles[count++]=x
+      this.triangles[count++]=y
+      this.triangles[count++]=z
+    }
+    this.triangles.length=count
+    geo.setIndex(this.triangles)
     this.attribute = new Float32BufferAttribute(this.colors, 3)
     geo.setAttribute('color', this.attribute)
     geo.setAttribute('skinIndex', new Uint16BufferAttribute(this.bones, 4))
@@ -225,9 +211,10 @@ export class Sculpt {
   }
 
   // A parallel-transport frame keeps piping smooth through curves in three dimensions.
-  tube(color: Pigment, path: Pt[], radius: number | number[], sides = 6) {
+  tube(color: Pigment, path: Pt[], radius: number | number[], sides = 6, cap=false) {
     const points = path.map(p => new Vector3(...p))
     const dir = new Vector3(), u = new Vector3(), v = new Vector3()
+    const first=this.batch.xyz.length/3
     this.rings(color, sides, path.length, (i, a, j) => {
       if (!j) {
         dir.subVectors(points[Math.min(i + 1, path.length - 1)], points[Math.max(0, i - 1)]).normalize()
@@ -243,6 +230,59 @@ export class Sculpt {
       const x = Math.cos(a) * r, y = Math.sin(a) * r
       return [path[i][0] + x * u.x + y * v.x, path[i][1] + x * u.y + y * v.y, path[i][2] + x * u.z + y * v.z]
     })
+    if(cap) this.close(first,sides,path.length)
+  }
+
+  private close(first:number,n:number,count:number) {
+    const last=first+n*(count-1)
+    for(let i=1;i<n-1;i++) {
+      this.batch.triangles.push(first,first+i,first+i+1,last,last+i+1,last+i)
+    }
+  }
+
+  // A chamfered cross-section for sewn webbing, plates and small buckles.
+  strap(color:Pigment,path:Pt[],normal:Pt,width:number,depth:number) {
+    const first=this.batch.xyz.length/3
+    const d=new Vector3(),u=new Vector3(),v=new Vector3(),p=new Vector3()
+    const profile=[[1,.73],[.83,1],[-.83,1],[-1,.73],[-1,-.73],[-.83,-1],[.83,-1],[1,-.73]]
+    this.rings(color,8,path.length,(i,_a,j)=>{
+      if(!j){
+        d.set(...path[Math.min(i+1,path.length-1)]).sub(p.set(...path[Math.max(0,i-1)])).normalize()
+        v.crossVectors(u.set(...normal),d).normalize()
+        u.crossVectors(d,v)
+      }
+      const [x,y,z]=path[i], a=depth*.5*profile[j][0],b=width*.5*profile[j][1]
+      return [x+u.x*a+v.x*b,y+u.y*a+v.y*b,z+u.z*a+v.z*b]
+    },false,(_i,a)=>.91+.17*Math.cos(a))
+    this.close(first,8,path.length)
+  }
+
+  stitch(color:Pigment,path:Pt[],length=.93,radius=.073) {
+    let carried=0
+    const dir=new Vector3(),u=new Vector3(),v=new Vector3()
+    for(let i=1;i<path.length;i++){
+      const a=path[i-1],b=path[i],x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2]
+      const len=Math.hypot(x,y,z)
+      const at=(t:number):Pt=>[a[0]+x*t/len,a[1]+y*t/len,a[2]+z*t/len]
+      if(!len) continue
+      dir.set(x/len,y/len,z/len)
+      u.set(0,1,0)
+      if(Math.abs(dir.y)>.96) u.set(1,0,0)
+      v.crossVectors(dir,u).normalize()
+      u.crossVectors(v,dir)
+      const strip=(p:Pt,q:Pt,n:Vector3)=>{
+        const dx=radius*n.x,dy=radius*n.y,dz=radius*n.z
+        this.patch(color,[[p[0]-dx,p[1]-dy,p[2]-dz],[p[0]+dx,p[1]+dy,p[2]+dz],
+          [q[0]+dx,q[1]+dy,q[2]+dz],[q[0]-dx,q[1]-dy,q[2]-dz]])
+      }
+      for(let k=-carried;k<len;k+=length) {
+        if(k+length*.62<=0) continue
+        const p=at(Math.max(k,0)),q=at(Math.min(len,k+length*.62))
+        strip(p,q,u)
+        strip(p,q,v)
+      }
+      carried=(carried+len)%length
+    }
   }
 
   // Small convex applied patches, listed in perimeter order.
@@ -254,18 +294,19 @@ export class Sculpt {
 
   finish(root: Group, joints: Joint[]) {
     const shared = { vertexColors: true, side: DoubleSide }
-    const map = fabric()
+    const map = surfaceMap(false), alloy=surfaceMap(true)
     const materials = {
-      cloth: new MeshStandardMaterial({ ...shared, roughness: .82, map }),
-      hard: new MeshStandardMaterial({ ...shared, roughness: .37, metalness: .47 }),
-      skin: new MeshStandardMaterial({ ...shared, roughness: .57 }),
+      cloth: new MeshStandardMaterial({ ...shared, roughness: .92, map, roughnessMap:map, bumpMap:map, bumpScale:.53 }),
+      hard: new MeshStandardMaterial({ ...shared, roughness: .43, metalness: .57, map:alloy, roughnessMap:alloy, bumpMap:alloy, bumpScale:.39 }),
+      skin: new MeshStandardMaterial({ ...shared, roughness: .53 }),
       lit: new MeshBasicMaterial(shared),
     }
-    materials.cloth.color.setScalar(1.17)
+    materials.cloth.color.setScalar(1.05)
+    materials.hard.color.setScalar(1.12)
     root.updateMatrixWorld()
     const skeleton = new Skeleton(joints)
     const meshes = (Object.keys(this.batches) as Surface[]).map(surface => {
-      const mesh = new SkinnedMesh(this.batches[surface].geometry(surface==='cloth'), materials[surface])
+      const mesh = new SkinnedMesh(this.batches[surface].geometry(surface==='cloth'||surface==='hard'), materials[surface])
       mesh.name = 'Íris • ' + surface
       mesh.castShadow = mesh.receiveShadow = surface !== 'lit'
       mesh.boundingSphere = new Sphere(new Vector3(0, 1, 0), 1.7)
@@ -283,6 +324,7 @@ export class Sculpt {
         }
         skeleton.dispose()
         map.dispose()
+        alloy.dispose()
         root.clear()
       },
     }

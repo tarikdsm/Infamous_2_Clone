@@ -20,6 +20,8 @@ export function buildRig() {
   const back = new Joint('coluna', bones, hip, 0, 11, 0)
   const head = new Joint('pescoço', bones, back, 0, 43, -1.6)
   const blink = new Joint('olhos', bones, head, 0, 14.9, 0)
+  const sight = new Joint('olhar', bones, blink, 0, 0, 0)
+  const hood = new Joint('capuz', bones, head, 0, 15, 3.5)
   const scarf = [new Joint('faixa.0', bones, back, -10, 42, 9)]
   for (let i = 1; i < 6; i++) scarf.push(new Joint('faixa.' + i, bones, scarf[i - 1], 0, 0, 9))
   const limbs = sides.map(s => {
@@ -32,7 +34,8 @@ export function buildRig() {
     const hand = new Joint('punho' + suffix, bones, cuff, 0, -26, 0)
     const fingers = new Joint('dedos' + suffix, bones, hand, 0, -8, 0)
     const braid = new Joint('trança' + suffix, bones, head, 8.2 * s, 13, -8.9)
-    return { s, thigh, shin, boot, sleeve, cuff, hand, fingers, braid }
+    const brow = new Joint('sobrancelha' + suffix, bones, head, 0, 0, 0)
+    return { s, thigh, shin, boot, sleeve, cuff, hand, fingers, braid, brow }
   })
   const [l, r] = limbs
   const sockets = {
@@ -43,7 +46,7 @@ export function buildRig() {
     head: socket(head, 'head', 0, 14, 0),
     chest: socket(back, 'chest', 0, 25, 0),
   }
-  return { root, bones, hip, back, head, blink, limbs, sockets, scarf }
+  return { root, bones, hip, back, head, blink, sight, hood, limbs, sockets, scarf }
 }
 
 export type Rig = ReturnType<typeof buildRig>

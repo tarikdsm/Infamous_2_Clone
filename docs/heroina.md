@@ -10,7 +10,9 @@ As proporções partem de uma adulta atlética de aproximadamente 1,76 m com bot
 
 Produzir geometria e movimentos autorais. Construir a malha uma vez, em coordenadas locais, por seções elípticas assimétricas e curvas suavizadas com controle de volume. Esculpir as silhuetas do capuz, ombros, cintura, joelhos, panturrilhas, biqueiras e punhos em vistas de frente, perfil e costas. Usar superfícies orgânicas contínuas para a roupa, com mistura de pesos no cotovelo e no joelho. Reservar as peças rígidas para fivelas, solado, condutores e placas. Vincular costuras, bolsos, cabelo, emblema e tiras ao segmento correspondente. Agrupar por material quando isso reduzir chamadas de desenho sem prejudicar a movimentação.
 
-A geometria, as animações e a textura de tecido de 256 × 256 pixels são autorais e geradas localmente em `src/hero/`. O modelo usa um único esqueleto, com quatro superfícies agrupadas por material. A geração síncrona em Three.js permite a troca de paleta sem buscar arquivos externos.
+A geometria, as animações e as duas texturas de 256 × 256 pixels são autorais e geradas localmente em `src/hero/`. Uma textura representa a sarja e a outra, o metal escovado. Cada uma controla cor, relevo e rugosidade do respectivo material. O modelo usa um único esqueleto com quatro superfícies agrupadas por material. A geração síncrona em Three.js permite a troca de paleta sem buscar arquivos externos.
+
+As presilhas passam sobre as dobras do tecido. O zíper e os bolsos seguem o relevo da jaqueta, com fechos de cobre e costuras em relevo. As manoplas têm grades de proteção sobre as bobinas e placas no dorso das mãos. O tecido do capuz reage à velocidade e às viradas, enquanto a borda junto ao rosto acompanha a cabeça. Os olhos acompanham a curvatura das pálpebras, com pequenas mudanças de olhar em repouso, piscadas e reação das sobrancelhas à mira. A franja do lenço acompanha os seis segmentos da faixa.
 
 ## Integração
 
@@ -40,11 +42,15 @@ A palma direita dispara no primeiro quadro de `shoot`. O contato de `punch` e `k
 
 ## Verificação local
 
-O comando `node --import tsx --test tests/hero.test.ts` verifica dimensões da malha animada, pesos de todos os vértices, posições de contato, transições, regularidade em taxas diferentes de atualização, paletas e descarte. A estatura medida na pose de repouso foi de aproximadamente 1,757 m. A pose de escalada aproxima a parede pela distância fixa definida no controle. As mãos não recebem uma malha de colisão da fachada e podem atravessar pequenos detalhes decorativos.
+O comando `node --import tsx --test tests/hero.test.ts tests/hero.motion.test.ts` verifica dimensões da malha animada, pesos de todos os vértices, posições de contato, transições, regularidade em taxas diferentes de atualização, resposta do tecido e do olhar, paletas e descarte. Os 14 testes passaram. A estatura medida na pose de repouso foi de aproximadamente 1,758 m. A pose de escalada aproxima a parede pela distância fixa definida no controle. As mãos não recebem uma malha de colisão da fachada e podem atravessar pequenos detalhes decorativos.
 
-Com Chrome instalado, `node tools/hero/studio.mjs body face palettes modes run fight turn` rende as folhas de referência em `output/hero/` e encerra o servidor local. O estúdio usa a porta 5192. Para a personalização, uma distância horizontal de 2,98 m, campo vertical de 24°, câmera a 1,58 m e alvo a 1,22 m enquadram da cabeça até o meio das coxas.
+Com Chrome instalado, `node tools/hero/studio.mjs body face palettes modes run fight turn gait details game` rende as folhas de referência em `output/hero/` e encerra o servidor local. O estúdio usa Vite na porta 5192 com observação de arquivos e atualização automática desligadas. O argumento `game` abre `tools/hero/review.html`, que usa as classes reais do jogo e da personalização, qualidade ultra e intervalos de 1/60 s. A sequência envia W, Shift e Espaço para verificar a saída do telhado, a troca de cabo, o deslizamento, a impulsão e a flutuação.
 
-O modelo tem 29.834 triângulos em quatro chamadas de desenho. Um mapa de sombras adiciona três chamadas e 28.266 triângulos. Na medição de 10 mil repetições em Chrome sem janela, a atualização isolada ficou entre 6,5 e 7,7 microssegundos por pose de corrida, excluindo renderização, sombras e cena. O piso do estúdio adiciona dois triângulos e uma chamada quando visível.
+Os argumentos opcionais `before` e `after` selecionam subpastas para comparar versões. As capturas gravadas em 17 de dezembro de 2026 incluem os mesmos enquadramentos em `output/hero/before/` e `output/hero/after/`. Entre os dois ensaios, o movimento do jogo recebeu atualizações independentes. Os pontos coincidem até o deslizamento. O salto e a flutuação ficam em posições diferentes na cidade. A geometria e as poses no estúdio podem ser comparadas diretamente.
+
+O modelo passou de 29.834 para 39.882 triângulos e manteve quatro chamadas de desenho. O passe de sombras adiciona três chamadas e 38.870 triângulos. O piso do estúdio adiciona dois triângulos e uma chamada quando visível. Em 15 medições de 10 mil repetições no Chrome sem janela, a mediana da atualização isolada da corrida foi de 10,59 microssegundos por pose. O intervalo observado foi de 8,65 a 21,88 microssegundos, excluindo renderização, sombras e cena.
+
+O teste de passada mede o deslocamento de cada sola em relação ao piso enquanto o ponto de referência permanece a menos de 3 mm dele. Na caminhada e na corrida de frente, a 120 Hz, o limite médio é 0,4 mm por quadro para as cinco velocidades testadas de 1 a 10,8 m/s. O teste de cabo usa tangentes inclinadas nos dois sentidos, com a personagem ainda virada em relação ao fio. O desvio lateral do apoio deve ficar abaixo de 9 mm. Em repouso e a 17,5 m/s as duas solas permaneceram apoiadas nos 240 quadros de cada ensaio.
 
 ## Direção de movimento
 

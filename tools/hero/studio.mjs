@@ -2,23 +2,29 @@ import { chromium } from 'playwright'
 import { createServer } from 'vite'
 const studio = await createServer({
   configFile:false, envDir:false, clearScreen:false,
-  server:{host:'127.0.0.1',port:5192,strictPort:true,hmr:false},
-  cacheDir:'node_modules/.vite-hero', optimizeDeps:{entries:['tools/hero/studio.html']},
+  server:{host:'127.0.0.1',port:5192,strictPort:true,hmr:false,watch:null},
+  cacheDir:'node_modules/.vite-hero', optimizeDeps:{entries:['tools/hero/studio.html','tools/hero/review.html']},
 })
 const browser = await chromium.launch({channel:'chrome',headless:true,args:['--enable-gpu','--force-high-performance-gpu']})
 try {
   await studio.listen()
   const page = await browser.newPage({viewport:{width:1500,height:900}})
-  page.on('pageerror',e=>console.error(e))
-  page.on('console',msg=>{ if(msg.type()==='error') console.error(msg.text())})
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  page.on('console',msg=>{ if(msg.type()==='error') errors.push(msg.text())})
   await page.goto('http://127.0.0.1:5192/tools/hero/studio.html')
   await page.waitForFunction(()=>typeof window.draw==='function',null,{timeout:5000})
   const capture = async (name,views,cols,rows) => {
     const stats = await page.evaluate(({views,cols,rows})=>window.draw(views,cols,rows),{views,cols,rows})
     console.log(name,stats)
-    await page.screenshot({path:'output/hero/'+name+'.png'})
+    await screenshot(name)
   }
   const sets = process.argv.slice(2)
+  const base='output/hero/'+(sets.includes('before')?'before/':sets.includes('after')?'after/':'')
+  const screenshot = async name=>{
+    await page.screenshot({path:base+name+'.png'})
+    if(errors.length) throw Error(errors.join('\n'))
+  }
   if(!sets.length || sets.includes('body')) await capture('body',[[0],[.8],[Math.PI],[4.31]],4,1)
   if(!sets.length || sets.includes('face')) await capture('face',[[.46,1.64,1.515,1.52],[2.82,1.7,1.34,1.8]],2,1)
   if(sets.includes('modes')) {
@@ -29,10 +35,46 @@ try {
     [1.49,1.43,.87,5.32,m],[3.7,1.57,.87,5.32,m],
   ]),4,4)
   if(sets.includes('run')) await capture('run',Array.from({length:16},(_,i)=>[i<8?1.54:3.64,1.31,.91,5.18,'ground',9,.5,60+i%8*3]),4,4)
+  if(sets.includes('gait')) for(const [label,mode,speed] of [['walk','ground',1.65],['jog','ground',6.5],['balance','wire',8]]) {
+    const duration=label==='walk'?46:label==='jog'?29:24
+    await capture(label,Array.from({length:16},(_,i)=>[i<8?1.54:3.64,1.31,.91,5.18,mode,speed,.5,60+Math.round(i%8*duration/8)]),4,4)
+  }
+  if(sets.includes('details')){
+    await capture('portrait',[[0,1.62,1.58,.99],[.94,1.65,1.56,1.12]],2,1)
+    await capture('gloves',[[1.13,1.09,.96,1.44],[4.12,1.05,.94,1.47]],2,1)
+    await capture('soles',[[1.32,.13,.17,1.07],[2.91,.26,.21,1.31]],2,1)
+  }
   if(sets.includes('palettes')) await capture('palettes',['ambar','mare','brasa','nevoa'].map((p,i)=>[i%2===0?.63:2.8,1.44,1.32,2.38,'ground',0,.5,60,p]),4,1)
   if(sets.includes('turn')) {
     await capture('turn',[-.454,0,.454].map(a=>[a,1.58,1.22,2.98]),3,1)
     await capture('orbit',Array.from({length:12},(_,i)=>[i*Math.PI/6,1.58,1.22,2.98]),4,3)
+  }
+  if(sets.includes('game')){
+    await page.setViewportSize({width:1600,height:900})
+    await page.goto('http://127.0.0.1:5192/tools/hero/review.html')
+    await page.waitForFunction(()=>typeof window.advance==='function')
+    for(const pal of ['ambar','mare','back','full']){
+      await page.evaluate(id=>window.studio(id),pal)
+      await screenshot('gear-'+pal)
+    }
+    const advance=async(label,n)=>{
+      console.log(label,await page.evaluate(n=>window.advance(n),n))
+      await screenshot(label)
+    }
+    await advance('spawn',8)
+    await page.keyboard.down('w')
+    await advance('start',5)
+    await advance('jogging',12)
+    await advance('approach',19)
+    await advance('crossing',32)
+    await advance('line',30)
+    await page.keyboard.down('Shift')
+    await advance('slide',24)
+    await page.keyboard.down('Space')
+    await advance('jump',16)
+    await advance('glide',31)
+    await page.evaluate(()=>window.cleanup())
+    if(errors.length) throw Error(errors.join('\n'))
   }
 } finally {
  await browser.close()
