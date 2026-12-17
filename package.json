@@ -14,6 +14,7 @@
     "play": "node tools/serve.mjs --open",
     "check:dist": "node tools/check-dist.mjs",
     "portable": "npm run check && node tools/portable.mjs",
+    "test:levels": "node tools/qa-levels.mjs",
     "test:current": "node tools/qa-current.mjs",
     "test:link": "node tools/qa-link.mjs",
     "test:free": "node tools/qa-free.mjs",

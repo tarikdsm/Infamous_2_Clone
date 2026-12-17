@@ -1,4 +1,5 @@
 import type { CityLayout, Landmark } from '../contracts.ts'
+import type { Landing } from '../free.ts'
 import type { Game } from '../game.ts'
 import type { Cell, Route } from '../activities.ts'
 import { bayRadius } from '../city/port.ts'
@@ -190,7 +191,7 @@ export class Radar {
   }
 
   /** The full chart and the live minimap use the same projection and the same layout. */
-  chart(canvas: HTMLCanvasElement, chosen?: Landmark | Cell, route?: Route, arenas=false) {
+  chart(canvas: HTMLCanvasElement, chosen?: Landing | Cell, route?: Route, arenas=false) {
     if (canvas.width!==1280) canvas.width=canvas.height=1280
     const c = canvas.getContext('2d')!
     const g=this.game
@@ -219,6 +220,19 @@ export class Radar {
     if(route) this.trail(c,route,0)
     const selected=chosen?.kind==='cell'?chosen:undefined
     const free=chosen?.id==='livre'
+    if(free) {
+      // The unlabelled map doubles as a route planner. Keep the full grid
+      // legible even when the atlas is displayed in a 360px-tall window.
+      c.beginPath()
+      for(const {a,b} of g.city.wires){
+        c.moveTo(a.x,a.z)
+        c.lineTo(b.x,b.z)
+      }
+      c.strokeStyle='#61dceda6'
+      c.lineWidth=1.12
+      c.stroke()
+      for(const p of g.city.poles)dot(c,p.base.x,p.base.z,1.94,'#83eef2',ink,.6)
+    }
     const list=selected||free?[]:arenas?g.battle.arenas.map(a=>a.mark):g.city.landmarks
     for(const [i,p] of list.entries()) {
       const done = arenas && g.save.arenas.includes(p.id)
@@ -239,7 +253,10 @@ export class Radar {
     c.translate(g.player.pos.x,g.player.pos.z)
     arrow(c,g.camera.yaw,6.2*factor)
     c.restore()
-    if(free && chosen) this.cross(c,chosen.pos.x,chosen.pos.z,factor)
+    if(free && chosen){
+      if(chosen.kind!=='cell')this.highlight(c,chosen,2.75)
+      this.cross(c,chosen.pos.x,chosen.pos.z,factor)
+    }
   }
   private cross(c:Ctx,x:number,z:number,factor:number) {
     c.save()
@@ -257,13 +274,33 @@ export class Radar {
     dot(c,0,0,1.4,white,ink,.42)
     c.restore()
   }
-  inset(canvas:HTMLCanvasElement,at:Landmark) {
+  private highlight(c:Ctx,at:Landing,size:number) {
+    if(at.wireId===undefined)return
+    const wire=this.game.city.wires.find(w=>w.id===at.wireId)
+    if(!wire)return
+    c.beginPath()
+    c.moveTo(wire.a.x,wire.a.z)
+    c.lineTo(wire.b.x,wire.b.z)
+    c.strokeStyle=ink
+    c.lineWidth=size*2
+    c.stroke()
+    c.strokeStyle=gold
+    c.lineWidth=size
+    c.stroke()
+    for(const p of [wire.a,wire.b])dot(c,p.x,p.z,size*1.65,gold,ink,.7*size)
+  }
+  inset(canvas:HTMLCanvasElement,at:Landing) {
+    canvas.dataset.view='chart'
     if(canvas.width!==768) {canvas.width=768;canvas.height=296}
     const c=canvas.getContext('2d')!
     c.setTransform(9,0,0,9,384,148)
     c.fillStyle=ink
     c.fillRect(-43,-17,86,34)
     c.drawImage(this.tile,-full/2-at.pos.x,-full/2-at.pos.z,full,full)
+    c.save()
+    c.translate(-at.pos.x,-at.pos.z)
+    this.highlight(c,at,.52)
+    c.restore()
     this.cross(c,0,0,.32)
   }
   coordinates(el: HTMLCanvasElement,x:number,y:number) {

@@ -6,6 +6,7 @@ import { sample } from '../src/motion/wires.ts'
 import { destination, levels, landingYaw, canPlaceReturn } from '../src/free.ts'
 import { Controls } from '../src/input.ts'
 import type { Game } from '../src/game.ts'
+import { scoutEye } from '../src/ui/scout.ts'
 import { MapCursor } from '../src/ui/cursor.ts'
 import { idle, v } from './motion.fixtures.ts'
 
@@ -29,6 +30,22 @@ test('destino normal prevalece e um nível inferior nunca esconde uma ocupação
   }
   const roof=levels(city,world,-8,54)
   assert.ok(roof.every(p=>p.wireId!==undefined || p.pos.y>=10))
+})
+
+test('a prévia enxerga a superfície escolhida mesmo sob a passarela',()=>{
+  const dir=v()
+  let count=0
+  for(let x=-260;x<265;x+=3.2)for(let z=-260;z<265;z+=3.2){
+    if(x*x+z*z>269**2) continue
+    for(const p of levels(city,world,x,z)){
+      const eye=scoutEye(world,p,landingYaw(city,p,0)),distance=eye.distanceTo(p.pos)
+      assert.ok(distance>=1.5,'câmera perto demais de '+p.pos.toArray())
+      const block=world.raycast(eye,dir.subVectors(p.pos,eye).normalize(),distance-.15)
+      assert.ok(!block,'vista obstruída para '+p.pos.toArray())
+      count++
+    }
+  }
+  assert.ok(count>27000)
 })
 
 test('todo ponto médio pode ser selecionado, e chega em equilíbrio com direção para avançar',()=>{

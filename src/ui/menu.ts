@@ -6,6 +6,7 @@ import { Hud } from './hud.ts'
 import { Studio, suits } from './studio.ts'
 import { equipped, patterns, patternIndex, patternProgress, type Pattern } from '../wardrobe.ts'
 import type { Palette } from '../contracts.ts'
+import { scout } from './scout.ts'
 import { MapCursor } from './cursor.ts'
 import { explore, practiceHint } from './explore.ts'
 import { Photography } from './photo.ts'
@@ -29,6 +30,7 @@ export class Menus {
   private calibration?: Calibration
   private cells: Cell[]=[]
   private cursor?: MapCursor
+  private previewAfter=0
   private index=0
   private page=0
   private backTo: Screen='home'
@@ -134,6 +136,7 @@ export class Menus {
     if(next!=='play') this.waitForNeutral=Math.hypot(this.c.menuX,this.c.menuY)>.36
     if(prev==='play') g.pause()
     this.cursor=undefined
+    this.previewAfter=0
     this.screen=next
     this.page=page
     this.c.endTick()
@@ -269,6 +272,7 @@ export class Menus {
         return
       }
       this.hud.radar.inset(get<HTMLCanvasElement>('.scout canvas'),target)
+      this.previewAfter=.16
       const distance=Math.round(g.player.pos.distanceTo(target.pos))
       const h=target.pos.y
       get('#landing').textContent=target.name+'   /   '+(h<=0 ? h<0?'Água':'Nível da rua' : h.toLocaleString('pt-BR',{maximumFractionDigits:1})+' m de altura')
@@ -543,6 +547,8 @@ export class Menus {
       if(this.cursor.frame(dt)) {
         if(active?.matches('button:focus-visible')) active.blur()
         this.chart()
+      } else if (this.previewAfter>0 && (this.previewAfter-=dt)<=0 && this.cursor.target){
+        scout(g,this.cursor.target,get<HTMLCanvasElement>('.scout canvas'))
       }
     }
     else if(this.screen==='gear' && c.press('melee')) this.activate('zoom')
