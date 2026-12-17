@@ -129,22 +129,28 @@ export class Tape {
     private readonly route: Route, private readonly data: DataView, readonly end: number,
   ) {}
 
-  static read(route: Route, record: number, raw: string) {
-    const end = ticks(record)
+  /** A null record is only used to compare a competing tab's tape before a
+   * write. Playback still requires the actual saved record to match. */
+  static read(route: Route, record: number | null, raw: string) {
+    const expected = record === null ? null : ticks(record)
     // Bound both the string and the decoded allocation before inspecting it.
-    if (!end || typeof raw !== 'string' || raw.length !== 4 * Math.ceil(bytes(route, end) / 3)) return null
+    if (expected === 0 || typeof raw !== 'string' || raw.length > 4 * Math.ceil(bytes(route, LIMIT) / 3)) return null
     let binary: string
     try { binary = atob(raw) } catch { return null }
-    if (binary.length !== bytes(route, end) || btoa(binary) !== raw) return null
+    if (binary.length < HEADER || btoa(binary) !== raw) return null
     const buffer = Uint8Array.from(binary, ch => ch.charCodeAt(0))
     const data = new DataView(buffer.buffer)
+    const end = data.getUint16(8)
+    if (!end || end > LIMIT || (expected !== null && expected !== end) || binary.length !== bytes(route, end)) return null
     if (data.getUint32(0) !== MAGIC * 256 + route.gates.length ||
-      data.getUint32(4) !== fingerprint(route) || data.getUint16(8) !== end ||
+      data.getUint32(4) !== fingerprint(route) ||
       data.getUint16(10) !== Math.ceil(end / INTERVAL) ||
       data.getUint32(buffer.length - 4) !== hash(buffer.subarray(0, -4))) return null
     const tape = new Tape(route, data, end)
     return tape.valid() ? tape : null
   }
+
+  encode() { return encode(new Uint8Array(this.data.buffer)) }
 
   private valid() {
     const { route, data, end } = this

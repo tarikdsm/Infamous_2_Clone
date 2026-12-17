@@ -1,7 +1,7 @@
 import { MathUtils, Vector3 } from 'three'
 import { angleDelta, FollowCamera } from './camera.ts'
 import { Controls, worldMove } from './input.ts'
-import { type Save, writeSave } from './save.ts'
+import { type Save, watchProgress, writeSave } from './save.ts'
 import type { City, Hero, Landmark, MotionEvent, MotionInput } from './contracts.ts'
 import { AudioEngine } from './audio/index.ts'
 import { Activities, timeString, splitString, type Route } from './activities.ts'
@@ -17,6 +17,7 @@ import { Markers } from './render/markers.ts'
 import { Opponents } from './render/opponents.ts'
 import { Graphics } from './render/index.ts'
 import { DistantStorm } from './render/storm.ts'
+import { Presentation } from './render/pose.ts'
 
 const step = 1/120
 export interface Notice {
@@ -32,6 +33,7 @@ export class Game {
   readonly city: City = createCity()
   readonly world = new CollisionWorld(this.city)
   readonly player = new MotionController(this.world)
+  readonly view = new Presentation(this.player)
   readonly hero: Hero = createHero()
   readonly ghost = new RaceGhost(this.hero)
   readonly camera = new FollowCamera(this.world)
@@ -65,6 +67,7 @@ export class Game {
   private grounded = .5
   private lastMode = this.player.mode
   private lastLand = 0
+  private readonly stopWatching: () => void
   private turn = 0
   private moveInput: MotionInput = { ...blank, move:new Vector3(),look:new Vector3() }
   private battleInput: BattleInput = {
@@ -72,6 +75,7 @@ export class Game {
     pulse:false, drain:false, lock:false, assist:true, pad:false,
   }
   constructor(readonly graphics: Graphics, readonly save: Save, readonly input: Controls, readonly audio: AudioEngine) {
+    this.stopWatching=watchProgress(save)
     this.activities = new Activities(this.city,this.world,save)
     this.hero.setPalette(save.settings.palette)
     this.world.dynamic = this.traffic.colliders
@@ -116,7 +120,7 @@ export class Game {
   resume() {
     this.active = true
     this.effects.lines.brightness=this.effects.motes.brightness=this.save.settings.reduced?.41:1
-    this.accumulator = 0
+    // Preserve the sample between physics steps when returning from pause.
     this.visits++
     this.audio.setPaused(false)
     this.input.setPlaying(true)
@@ -129,6 +133,7 @@ export class Game {
   }
   private warp(p: Vector3, yaw: number, savePoint = true) {
     this.player.teleport(p)
+    this.view.reset()
     const g=this.graphics
     this.traffic.update(0,this.time,p,this.player,g.quality,g.atmosphere.storm,g.atmosphere.night)
     this.camera.snap(p,yaw)
@@ -264,6 +269,7 @@ export class Game {
     m.drop=c.held('drop')
     if (this.aiming && ground) m.move.multiplyScalar(.7)
     if ((b.action==='punch' || b.action==='kick') && ground) m.move.multiplyScalar(.38)
+    this.view.beforeTick()
     p.step(m,dt)
     for (const event of p.events) this.motionEvent(event)
     if (p.pos.y < this.city.waterY+.06 || !Number.isFinite(p.pos.lengthSq())) {
@@ -282,7 +288,7 @@ export class Game {
         this.grounded = 0
       }
     } else this.grounded = 0
-    camera.aimRay(p, frameDt, this.aiming, actions.origin, actions.direction)
+    camera.aimRay(this.view.sample(this.accumulator/step), frameDt, this.aiming, actions.origin, actions.direction)
     actions.aim = this.aiming
     actions.shoot = c.press('shoot') || c.held('shoot')
     actions.melee = melee && ground
@@ -298,7 +304,9 @@ export class Game {
       if(u.mode==='windup' && u.age===0) this.audio.warning(u.pos,u.kind==='warden')
     }
     for (const e of b.events) this.battleEvent(e)
+    const atStart=!a.started && a.running
     a.step(dt,p.pos)
+    if (atStart && a.started && this.notice.title===atStart.name) this.notice.expires=0
     this.ghost.step(a,p)
     for(const e of a.events) {
       if (e.type === 'cell') {
@@ -364,11 +372,12 @@ export class Game {
       }
     }
     for (let i=this.hitNumbers.length-1; i>=0; i--) if (this.time-this.hitNumbers[i].start>.6) this.hitNumbers.splice(i,1)
-    camera.frame(p, dt, this.aiming, b.locked?.center() ?? null, this.save.settings.shake)
+    camera.frame(this.view.sample(this.accumulator/step), dt, this.aiming, b.locked?.center() ?? null, this.save.settings.shake)
     this.draw(dt)
   }
   draw(dt: number) {
     const { battle:b, player:p, camera, hero, graphics:g, activities:a, effects }=this
+    const shown=this.view.sample(this.accumulator/step)
     const cam = camera.camera
     const constrained = p.mode==='pole' || p.mode==='climb' || p.mode==='mantle' || p.mode==='wire'
     const locked = !b.disabled && !constrained && (this.aiming || b.locked || b.action==='shoot')
@@ -381,7 +390,7 @@ export class Game {
     this.spin += angleDelta(this.spin,yaw) * (1-Math.exp(-dt*(melee ? 44 : constrained || this.turn > 0 ? 28 : 19)))
     this.lastLand = Math.max(0,this.lastLand-dt)
     const landing = this.lastLand>0 && !b.action && p.mode==='ground' && p.vel.length()<6
-    hero.root.position.copy(p.pos)
+    hero.root.position.copy(shown.pos)
     hero.root.rotation.y = this.spin
     hero.root.visible = camera.distance > .7
     g.atmosphere.weather(this.save.settings.weather,dt,this.time)
@@ -399,22 +408,23 @@ export class Game {
     g.atmosphere.lightning(reduced ? 0 : this.storm.flash,this.storm.origin,cam.position)
     this.city.setWeather(g.atmosphere.storm,g.atmosphere.night)
     this.city.update(this.time,cam.position,g.quality)
-    this.life.update(dt,this.time,cam.position,p.pos,!!b.active,g.quality)
+    this.life.update(dt,this.time,cam.position,shown.pos,!!b.active,g.quality)
     this.traffic.update(dt,this.time,cam.position,p,g.quality,g.atmosphere.storm,g.atmosphere.night)
     this.opponents.update(dt,b)
-    effects.update(dt,this.time,g.height,cam.position,p,hero,b)
-    this.markers.update(a,effects,p.pos,this.time)
-    this.ghost.draw(a,p.pos,cam.position,this.save.settings.ghost)
+    effects.update(dt,this.time,g.height,cam.position,shown,hero,b)
+    this.markers.update(a,effects,shown.pos,this.time)
+    this.ghost.draw(a,shown.pos,cam.position,this.save.settings.ghost)
     if(!reduced) this.storm.draw(effects.lines)
     effects.finish(dt)
     g.state.damage = Math.max(b.flash * 1.95,this.down ? .94 : b.health < 28 ? .19+.10*Math.sin(this.time*4) : 0)
     g.state.time = this.time
     g.state.speed = reduced ? 0 : MathUtils.damp(g.state.speed,p.mode==='dash' ? 1 : p.mode==='slam' ? .55 : 0,15,dt)
     if(reduced) g.state.damage*=.42
-    g.render(cam,p.pos,this.world,dt)
+    g.render(cam,shown.pos,this.world,dt)
     this.audio.update(dt,this.currentTrack,p,camera.right)
   }
   dispose() {
+    this.stopWatching()
     this.effects.dispose()
     this.markers.dispose()
     this.opponents.dispose()

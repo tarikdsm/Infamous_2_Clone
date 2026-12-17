@@ -3,6 +3,7 @@ import {
 } from 'three'
 import type { Hero, MotionEvent, MotionState, Queries } from '../contracts.ts'
 import type { BattleEvent, Combat } from '../combat/index.ts'
+import type { DisplayMotion } from './pose.ts'
 import { CYAN, GOLD, ICE, Particles, RED, Ribbons, type LightColor } from './particles.ts'
 
 interface Trace {
@@ -180,7 +181,7 @@ export class Effects {
     }
   }
 
-  private trails(dt: number, clock: number, body: MotionState, hero: Hero, combat: Combat) {
+  private trails(dt: number, clock: number, body: DisplayMotion, hero: Hero, combat: Combat) {
     const { pos, vel, mode } = body
     this.wireWait -= dt
     this.boostWait -= dt
@@ -267,7 +268,7 @@ export class Effects {
       this.lines.segment(p.pos,B,p.heavy ? .37 : .21,RED,1.62,.05)
     }
   }
-  update(dt: number, clock: number, height: number, eye: Vector3, body: MotionState, hero: Hero, combat: Combat) {
+  update(dt: number, clock: number, height: number, eye: Vector3, body: DisplayMotion, hero: Hero, combat: Combat) {
     hero.sockets.rightHand.getWorldPosition(rightHand)
     hero.sockets.leftHand.getWorldPosition(leftHand)
     this.lines.begin(eye)

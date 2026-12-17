@@ -1,11 +1,12 @@
 import type { Group, Vector3 } from 'three'
 import type { Activities, Route } from '../activities.ts'
 import type { Hero, MotionState } from '../contracts.ts'
+import { readSave } from '../save.ts'
 import { GhostModel } from './model.ts'
 import { Recorder, Tape, type Store } from './tape.ts'
 
 const key = (route: Route) => 'linhaviva.ghost.v1.' + route.id
-type Entry = { record: number; tape: Tape | null }
+type Entry = { record: number; tape: Tape | null; persisted: boolean }
 
 /** Isolated time-trial recording and presentation. It never moves the player. */
 export class RaceGhost {
@@ -20,6 +21,24 @@ export class RaceGhost {
   constructor(hero: Hero, private readonly storage?: Store) {
     this.model = new GhostModel(hero)
     this.root = this.model.root
+    if (!storage && typeof window !== 'undefined') window.addEventListener?.('storage', this.changed)
+  }
+
+  // Most cross-tab changes are handled by re-reading before a write. Also
+  // reconcile the rare case where two contexts read the old slot concurrently.
+  private readonly changed = (event: StorageEvent) => {
+    for (const [route, entry] of this.cache) {
+      if (event.key !== key(route)) continue
+      try {
+        const disk = window.localStorage
+        if (event.storageArea !== disk || event.newValue !== disk.getItem(event.key)) return
+        const incoming = event.newValue && Tape.read(route, null, event.newValue)
+        if (incoming && entry.tape && incoming.end > entry.tape.end) {
+          this.persist(route, entry)
+        } else if (!entry.tape || entry.persisted) this.cache.delete(route)
+      } catch { /* The previous local replay remains usable. */ }
+      return
+    }
   }
 
   private read(route: Route, record?: number) {
@@ -31,7 +50,7 @@ export class RaceGhost {
       const value = (this.storage ?? window.localStorage).getItem(key(route))
       if (value) tape = Tape.read(route, record, value)
     } catch { /* Private browsing can deny access to localStorage itself. */ }
-    this.cache.set(route, { record, tape })
+    this.cache.set(route, { record, tape, persisted: !!tape })
     return tape
   }
 
@@ -40,9 +59,29 @@ export class RaceGhost {
     const raw = this.recorder.finish(record)
     const tape = Tape.read(route, record, raw)
     if (!tape) return
-    this.cache.set(route, { record, tape })
+    const entry = { record, tape, persisted: false }
+    this.cache.set(route, entry)
+    this.persist(route, entry, raw)
+  }
+
+  private persist(route: Route, entry: Entry, raw?: string) {
+    const { record, tape } = entry
+    if (!tape) return
     try {
-      ;(this.storage ?? window.localStorage).setItem(key(route), raw)
+      const disk = this.storage ?? window.localStorage
+      const saved = readSave(disk).records[route.id]
+      // A quota failure may have prevented the corresponding numeric record
+      // from reaching disk. Leave the old matching tape intact in that case.
+      if ((saved !== undefined || !this.storage) && saved !== record) return
+      const value = disk.getItem(key(route))
+      const other = value && Tape.read(route, null, value)
+      if (other && other.end <= tape.end) {
+        if (other.end === tape.end) this.cache.set(route, { record, tape: other, persisted: true })
+        else this.cache.delete(route)
+        return
+      }
+      disk.setItem(key(route), raw ?? tape.encode())
+      entry.persisted = true
     } catch { /* A full or disabled store still allows replay in this session. */ }
   }
 
@@ -52,6 +91,9 @@ export class RaceGhost {
   start(route: Route, record?: number) {
     this.cancel()
     this.route = route
+    const previous = this.cache.get(route)
+    if (!previous?.tape) this.cache.delete(route)
+    else if (!previous.persisted && previous.record === record) this.persist(route, previous)
     this.replay = this.read(route, record)
     this.recorder = new Recorder(route)
   }
@@ -82,7 +124,7 @@ export class RaceGhost {
     if (finish) {
       // A deterministic run can exactly tie a record from a version without
       // ghosts. Fill that missing replay without changing the saved time.
-      if (event.personalBest || (!this.replay && event.elapsed === activity.save.records[route.id])) {
+      if ((event.personalBest || !this.replay) && event.elapsed === activity.save.records[route.id]) {
         this.save(route, event.elapsed)
       }
       this.recorder = null
@@ -100,6 +142,7 @@ export class RaceGhost {
   }
 
   dispose() {
+    if (!this.storage && typeof window !== 'undefined') window.removeEventListener?.('storage', this.changed)
     this.cancel()
     this.cache.clear()
     this.model.dispose()

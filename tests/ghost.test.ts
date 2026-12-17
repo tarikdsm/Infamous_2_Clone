@@ -155,6 +155,74 @@ test('um empate exato preenche o replay antigo sem anunciar recorde nem regravar
   }
 })
 
+test('duas largadas antigas não substituem o fantasma mais rápido por uma volta lenta ou empatada', () => {
+  const storage = store()
+  let writes = 0
+  const shared = {
+    getItem: storage.getItem,
+    setItem(key: string, value: string) { writes++; storage.setItem(key, value) },
+  }
+  // Model the worst interleaving: all three tabs saw an empty record before
+  // saving and only the replay slot is shared. The blob must defend itself.
+  const fast = trial('reta', shared), slow = trial('reta', shared), tie = trial('reta', shared)
+  const best = fast.finish()
+  const raw = storage.getItem('linhaviva.ghost.v1.reta')!
+  assert.ok(slow.finish(false) > best)
+  assert.equal(tie.finish(), best)
+  assert.equal(writes, 1)
+  assert.equal(storage.getItem('linhaviva.ghost.v1.reta'), raw)
+  assert.ok(Tape.read(fast.route, best, raw))
+  for (const t of [fast, slow, tie]) t.ghost.dispose()
+})
+
+test('o fantasma anterior permanece até o novo tempo ser gravado e a próxima largada tenta de novo', () => {
+  const disk = store(), slow = trial('reta', disk)
+  const old = slow.finish(false)
+  const key = 'linhaviva.ghost.v1.reta'
+  const oldTape = disk.getItem(key)!
+  disk.setItem('linhaviva.save.v1', JSON.stringify({ records: { reta: old } }))
+  const fast = trial('reta', disk, old)
+  const best = fast.finish()
+  assert.equal(disk.getItem(key), oldTape)
+  assert.ok(fast.ghost.has(fast.route, best))
+  disk.setItem('linhaviva.save.v1', JSON.stringify({ records: { reta: best } }))
+  fast.ghost.start(fast.route, best)
+  assert.notEqual(disk.getItem(key), oldTape)
+  assert.ok(Tape.read(fast.route, best, disk.getItem(key)!))
+  fast.ghost.dispose()
+  slow.ghost.dispose()
+})
+
+test('uma escrita simultânea mais lenta é reconciliada pelo evento entre abas', () => {
+  const disk = store(), other = store(), key = 'linhaviva.ghost.v1.reta'
+  const fast = trial('reta', disk), slow = trial('reta', other)
+  const best = fast.finish()
+  slow.finish(false)
+  const original = disk.getItem(key)!, late = other.getItem(key)!
+  disk.setItem('linhaviva.save.v1', JSON.stringify({ records: { reta: best } }))
+  const page = Object.assign(new EventTarget(), { localStorage: disk })
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', { value: page, configurable: true })
+  try {
+    const active = new RaceGhost(hero)
+    assert.ok(active.has(fast.route, best))
+    const dispatch = () => {
+      disk.setItem(key, late)
+      page.dispatchEvent(Object.assign(new Event('storage'), { key, storageArea: disk, newValue: late }))
+    }
+    dispatch()
+    assert.equal(disk.getItem(key), original)
+    active.dispose()
+    dispatch()
+    assert.equal(disk.getItem(key), late)
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'window', descriptor)
+    else Reflect.deleteProperty(globalThis, 'window')
+    fast.ghost.dispose()
+    slow.ghost.dispose()
+  }
+})
+
 test('a largada, a proximidade do jogador, a câmera, a opção e o cancelamento ocultam a réplica', () => {
   const storage = store(), run = trial('reta', storage)
   const best = run.finish()

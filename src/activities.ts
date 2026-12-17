@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import type { CityLayout, Landmark, Queries } from './contracts.ts'
-import { type Save, writeSave } from './save.ts'
+import { type Save, syncProgress, writeSave } from './save.ts'
 
 export interface Gate { pos: Vector3; radius: number; yaw: number; tip: string }
 export interface Route {
@@ -11,7 +11,7 @@ export interface Route {
   gates: Gate[]
   gold: number
 }
-export interface Cell { id: string; pos: Vector3; collected: boolean }
+export interface Cell { id: string; pos: Vector3; readonly collected: boolean }
 export type ActivityEvent =
   | { type: 'cell'; cell: Cell }
   | { type: 'gate'; gate: Gate; index: number }
@@ -90,7 +90,7 @@ export class Activities {
     ]
     this.selected = this.routes[0]
     const add = (id: string, p: Vector3) => {
-      this.cells.push({ id, pos:p.clone().setY(p.y+1.1), collected:save.cells.includes(id) })
+      this.cells.push({ id, pos:p.clone().setY(p.y+1.1), get collected() { return save.cells.includes(id) } })
     }
     for (const [i, coords] of [[-5.5,5.5],[-5.5,-74.5],[74.5,5.5],[-85.5,-34.5],[114.5,-114.5],[-45.5,125.5]].entries()) {
       add('rede-'+i,pole(coords[0],coords[1]))
@@ -105,6 +105,7 @@ export class Activities {
 
   get next() { return this.running?.gates[this.current] }
   start(route = this.selected) {
+    syncProgress(this.save)
     this.selected = this.running = route
     this.waypoint = null
     this.events.length = this.current = this.elapsed = 0
@@ -133,11 +134,13 @@ export class Activities {
       if (this.current < route.gates.length) {
         this.events.push({type:'gate',gate:g,index:this.current})
       } else {
+        syncProgress(this.save)
         const best = this.save.records[route.id]
-        const personalBest = !best || this.elapsed < best
+        let personalBest = !best || this.elapsed < best
         if (personalBest) {
           this.save.records[route.id] = this.elapsed
           writeSave(this.save)
+          personalBest = this.save.records[route.id] === this.elapsed
         }
         this.events.push({ type:'finish',route,elapsed:this.elapsed,personalBest })
         this.running = null
@@ -146,9 +149,10 @@ export class Activities {
       return
     }
     for(const cell of this.cells) {
-      if (cell.collected || Math.abs(cell.pos.x-feet.x)>1.55 || Math.abs(cell.pos.y-feet.y-1.03)>1.6) continue
+      if (Math.abs(cell.pos.x-feet.x)>1.55 || Math.abs(cell.pos.y-feet.y-1.03)>1.6 || cell.collected) continue
       if ((cell.pos.x-feet.x)**2+(cell.pos.z-feet.z)**2>1.55**2) continue
-      cell.collected = true
+      syncProgress(this.save)
+      if (cell.collected) continue
       this.save.cells.push(cell.id)
       writeSave(this.save)
       this.events.push({type:'cell',cell})

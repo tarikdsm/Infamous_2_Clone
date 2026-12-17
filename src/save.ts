@@ -31,23 +31,26 @@ export const defaults: Readonly<Settings> = {
   vibrate: true, hints: true, ghost: true, reduced: false, dynamic: true, fps: false,
 }
 const key = 'linhaviva.save.v1'
-const safeName = /^[a-z0-9_-]{1,40}$/
-const valid = (x: unknown): x is string => typeof x === 'string' && safeName.test(x)
-const array = (x: unknown) => Array.isArray(x) ? [...new Set(x.filter(valid))].slice(0, 512) : []
+const fields = Object.keys(defaults) as (keyof Settings)[]
+const arenas = new Set(['mercado', 'docas', 'usina'])
+const records = new Set([...arenas, 'reta', 'circuito', 'farol'])
+const cell = /^(?:rede-[0-5]|porto-(?:[0-9]|1[0-3]))$/
+type Reader = Pick<Storage, 'getItem'> & Partial<Pick<Storage, 'setItem'>>
+type Writer = Pick<Storage, 'setItem'> & Partial<Pick<Storage, 'getItem'>>
+// Preferences are applied by the tab's own menus. Remember that tab's last
+// successful edits separately from the preferences currently on disk.
+const sessions = new WeakMap<Save, { local: Settings; storage?: Reader; pending?: boolean }>()
 
-/** Storage is optional. A corrupt or newer save cannot block the title screen. */
-export function readSave(storage?: Pick<Storage, 'getItem'>): Save {
-  const result: Save = { settings: { ...defaults }, records: {}, cells: [], arenas: [] }
-  if(!storage && typeof matchMedia!=='undefined') result.settings.reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
-  try {
-    const raw = JSON.parse((storage ?? window.localStorage).getItem(key) ?? '{}')
-    const settings = raw.settings ?? {}
-    for (const field of Object.keys(defaults) as (keyof Settings)[]) {
+function clean(raw: Partial<Save>, base: Readonly<Settings> = defaults): Save {
+  const result: Save = { settings: { ...base }, records: {}, cells: [], arenas: [] }
+  const settings = raw.settings
+  if (settings && typeof settings === 'object') {
+    for (const field of fields) {
       const value = settings[field]
       const type = typeof defaults[field]
       if (typeof value !== type) continue
       if (type === 'boolean') Object.assign(result.settings, { [field]: value })
-      if (type === 'number' && Number.isFinite(value)) {
+      if (typeof value === 'number' && Number.isFinite(value)) {
         const sensitivity = field === 'camera' || field === 'padCamera'
         const v = Math.max(sensitivity ? .2 : 0, Math.min(sensitivity ? 3 : 1, value))
         Object.assign(result.settings, { [field]: v })
@@ -56,18 +59,113 @@ export function readSave(storage?: Pick<Storage, 'getItem'>): Save {
     if (['auto', 'low', 'medium', 'high', 'ultra'].includes(settings.quality)) result.settings.quality = settings.quality
     if (['sunset', 'storm', 'night'].includes(settings.weather)) result.settings.weather = settings.weather
     if (['ambar', 'mare', 'brasa', 'nevoa'].includes(settings.palette)) result.settings.palette = settings.palette
-    for (const [name, time] of Object.entries(raw.records ?? {})) {
-      if (valid(name) && typeof time === 'number' && time > 0 && time < 86400) result.records[name] = time
-    }
-    result.cells = array(raw.cells)
-    result.arenas = array(raw.arenas)
-  } catch { /* Privacy mode or a truncated save. */ }
+  }
+  for (const id of records) {
+    const time = raw.records?.[id]
+    if (typeof time === 'number' && time > 0 && time < 86400) result.records[id] = time
+  }
+  if (Array.isArray(raw.cells)) {
+    result.cells = [...new Set(raw.cells.filter(id => typeof id === 'string' && cell.test(id)))]
+  }
+  if (Array.isArray(raw.arenas)) result.arenas = [...new Set(raw.arenas.filter(id => arenas.has(id)))]
   return result
 }
 
-export function writeSave(save: Save, storage?: Pick<Storage, 'setItem'>): boolean {
+function decode(value: string | null, base: Readonly<Settings> = defaults): Save | null {
+  if (!value || value.length > 65536) return null
   try {
-    ;(storage ?? window.localStorage).setItem(key, JSON.stringify(save))
+    const raw = JSON.parse(value)
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? clean(raw, base) : null
+  } catch { return null }
+}
+
+/** Union for unlocks, minimum for times. Never replay pickup/arena rewards. */
+function mergeProgress(target: Save, other: Save) {
+  let changed = false
+  for (const list of ['cells', 'arenas'] as const) {
+    for (const id of other[list]) {
+      if (target[list].includes(id)) continue
+      target[list].push(id)
+      changed = true
+    }
+  }
+  for (const [id, time] of Object.entries(other.records)) {
+    if (target.records[id] > 0 && target.records[id] <= time) continue
+    target.records[id] = time
+    changed = true
+  }
+  return changed
+}
+
+/** Storage is optional. A corrupt or newer save cannot block the title screen. */
+export function readSave(storage?: Reader): Save {
+  const base = { ...defaults }
+  if (!storage && typeof matchMedia !== 'undefined') base.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  let result: Save | null = null
+  try { result = decode((storage ?? window.localStorage).getItem(key), base) } catch { /* Private mode. */ }
+  result ??= clean({}, base)
+  sessions.set(result, { local: { ...result.settings }, storage })
+  return result
+}
+
+/** Read only at a pickup or race boundary, including before queued storage events. */
+export function syncProgress(save: Save) {
+  const session = sessions.get(save)
+  if (session?.pending) {
+    writeSave(save)
+    return
+  }
+  try {
+    const disk = session?.storage ?? window.localStorage
+    const latest = decode(disk.getItem(key))
+    if (latest) mergeProgress(save, latest)
+  } catch { /* The in-memory run is still usable. */ }
+}
+
+/** Resolve concurrent read-modify-write races and refresh an idle tab's map. */
+export function watchProgress(save: Save) {
+  if (typeof window === 'undefined' || !window.addEventListener || sessions.get(save)?.storage) return () => {}
+  const changed = (event: StorageEvent) => {
+    if (event.key !== key || !event.newValue) return
+    try {
+      const disk = window.localStorage
+      if (event.storageArea !== disk) return
+      const incoming = decode(event.newValue)
+      const latest = decode(disk.getItem(key))
+      if (!incoming || !latest) return
+      mergeProgress(save, incoming)
+      mergeProgress(save, latest)
+      // Only repair missing progress. Keep the latest disk preferences and
+      // avoid sending another storage event when both tabs already agree.
+      if (mergeProgress(latest, clean(save))) disk.setItem(key, JSON.stringify(latest))
+    } catch { /* Keep both tabs playable when storage is denied or full. */ }
+  }
+  window.addEventListener('storage', changed)
+  syncProgress(save)
+  return () => window.removeEventListener('storage', changed)
+}
+
+export function writeSave(save: Save, storage?: Writer): boolean {
+  const session = sessions.get(save)
+  try {
+    const disk = storage ?? session?.storage ?? window.localStorage
+    if (!disk.setItem) return false
+    const latest = disk.getItem ? decode(disk.getItem(key), session?.local) : null
+    if (latest) mergeProgress(save, latest)
+    const next = clean(save)
+    const local = { ...next.settings }
+    if (latest && session) {
+      for (const field of fields) {
+        if (save.settings[field] === session.local[field]) {
+          Object.assign(next.settings, { [field]: latest.settings[field] })
+        }
+      }
+    }
+    disk.setItem(key, JSON.stringify(next))
+    sessions.set(save, { local, storage: session?.storage })
     return true
-  } catch { return false }
+  } catch {
+    if (session) session.pending = true
+    return false
+  }
 }
