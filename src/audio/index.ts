@@ -423,7 +423,7 @@ export class AudioEngine {
       }
       const speed = player.vel.length()
       this.voltage.frequency.setTargetAtTime(79 + speed*4.91,t,.07)
-      this.wire.gain.setTargetAtTime(this.paused ? 0 : skimming ? .033 : player.mode === 'wire' ? .053 : 0,t,.055)
+      this.wire.gain.setTargetAtTime(this.paused ? 0 : skimming ? .033 : player.mode === 'wire' ? .053 : player.wireId!=null ? .074 : 0,t,.055)
     }
     if (this.paused) return
     this.time += dt
@@ -451,7 +451,7 @@ export class AudioEngine {
       }
     }
     else this.striding=false
-    if(mode==='wire' && this.time>this.lastZap) {
+    if((mode==='wire' || player.wireId!=null) && this.time>this.lastZap) {
       this.lastZap = this.time + .07 + Math.random()*.22
       this.sound('noise',3100,1600,.058+speed*.007,.087)
     }

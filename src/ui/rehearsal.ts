@@ -1,9 +1,11 @@
 import { Vector3 } from 'three'
 import { durations } from '../combat/timing.ts'
-import { GRAVITY, JUMP } from '../motion/controller.ts'
+import { DASH_SPEED, DASH_TIME, GRAVITY, JUMP } from '../motion/controller.ts'
+import { wireHeight } from './conductor.ts'
 import type { HeroPose, HeroTerrain } from '../contracts.ts'
 
-const scenes=['Em pé','Caminhada','Corrida','Salto','Combate','Planar','Luva'] as const
+const scenes=['Em pé','Caminhada','Corrida','Salto','Combate','Planar','Luva','Fio'] as const
+const tangent=new Vector3(0,0,-1)
 const floor={max:new Vector3(),kind:'ground' as const,id:0}
 const landing:HeroTerrain={supportAt:()=>floor,step(){}}
 const flightTime=2*JUMP/GRAVITY
@@ -40,7 +42,7 @@ export class Rehearsal {
     pose.mode='ground'
     pose.progress=0
     pose.rest=undefined
-    pose.action=pose.side=pose.terrain=undefined
+    pose.action=pose.side=pose.terrain=pose.support=undefined
     pose.velocity.set(0,0,0)
     switch(this.name) {
       case 'Luva':pose.rest='inspect';break
@@ -68,6 +70,18 @@ export class Rehearsal {
           pose.action='pulse'
           pose.progress=(t-b-.21)/durations.pulse
         }
+        break
+      }
+      case 'Fio': {
+        const t=this.age%5.2
+        const boost=t>=2.89 && t<2.89+DASH_TIME
+        const walk=8*Math.min(1,Math.max(0,(t-.49)*5))
+        const slide=9.5*Math.min(1,Math.max(0,(t-1.86)*3))
+        const speed=boost ? DASH_SPEED : Math.max(0,walk+slide-32*Math.max(0,t-3.86))
+        pose.mode='wire'
+        pose.support=tangent
+        this.height=wireHeight
+        pose.velocity.copy(tangent).multiplyScalar(speed)
         break
       }
       case 'Planar':

@@ -11,6 +11,7 @@ import { createCity } from './city/index.ts'
 import { createHero } from './hero/index.ts'
 import { approach } from './hero/approach.ts'
 import { RaceGhost } from './ghost/index.ts'
+import { poseMode } from './motion/wires.ts'
 import { landingWeight } from './motion/landing.ts'
 import { linkCost } from './motion/link.ts'
 import { CollisionWorld, MotionController } from './motion/index.ts'
@@ -522,7 +523,7 @@ export class Game {
       if (e.type === 'cell') {
         b.energy = Math.min(100,b.energy+45)
         b.health = Math.min(100,b.health+21)
-        this.effects.award(e.cell.pos)
+        this.effects.pickup(e.cell.pos,p.pos.y)
         this.audio.award()
         this.rumble(130,.18,.56)
         this.lastPickup = this.time
@@ -604,7 +605,7 @@ export class Game {
     const { battle:b, player:p, camera, hero, graphics:g, activities:a, effects }=this
     const shown=this.view.sample(this.accumulator/step)
     const cam = camera.camera
-    const constrained = p.link.active || p.mode==='pole' || p.mode==='climb' || p.mode==='mantle' || p.mode==='wire'
+    const constrained = p.link.active || p.mode==='pole' || p.mode==='climb' || p.mode==='mantle' || p.wireId!==null
     const locked = !b.disabled && !constrained && (this.aiming || b.locked || b.action==='shoot')
     const melee = b.action==='punch'||b.action==='kick'
     if (this.lastMode !== p.mode) this.turn = .08
@@ -620,7 +621,7 @@ export class Game {
     hero.root.visible = camera.distance > .7
     g.atmosphere.weather(this.save.settings.weather,dt,this.time)
     hero.update(dt,{
-      mode:this.down>0 ? 'down' : p.mode, velocity:p.vel,terrain:this.terrain,cut:this.cut,
+      mode:this.down>0 ? 'down' : poseMode(p), wireTurn:p.wireTurn, velocity:p.vel,terrain:this.terrain,cut:this.cut,
       rest:!a.running && !b.encounter && !this.save.settings.reduced ? 'free' : undefined,
       approach:p.mode==='ground' && !b.action && !locked && !this.traffic.riding && !this.ferry.riding && !this.skimming && !this.down
         ? approach(this.world,shown.pos,p.vel,this.spin) : null,

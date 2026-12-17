@@ -19,7 +19,7 @@ interface Trace {
   hand: -1 | 0 | 1
   incoming: boolean
 }
-interface Ring { pos: Vector3; color: LightColor; life: number; radius: number; duration: number }
+interface Ring { pickup?: boolean; pos: Vector3; color: LightColor; life: number; radius: number; duration: number }
 const V = new Vector3(), B = new Vector3(), C = new Vector3()
 const rightHand = new Vector3(), leftHand = new Vector3()
 const linkNormal = new Vector3(), linkBinormal = new Vector3()
@@ -144,6 +144,12 @@ export class Effects {
   }
   ripple(pos: Vector3, radius: number, color: LightColor = CYAN, duration = .41) {
     this.rings.push({ pos: pos.clone(), color, life: duration, radius, duration })
+  }
+  pickup(pos: Vector3, feetY:number) {
+    const center=pos.clone().setY(MathUtils.clamp(feetY+.21,pos.y-1.26,pos.y+.12))
+    this.motes.pickup(center)
+    this.rings.push({pos:center,color:GOLD,life:.41,duration:.41,radius:2.23,pickup:true})
+    this.flash(center,2.94)
   }
   award(pos: Vector3, big = false) {
     this.motes.burst(pos,big ? 86 : 35,big ? 12 : 6,GOLD,.67,.14,7)
@@ -366,19 +372,19 @@ export class Effects {
       }
     }
     if (mode === 'wire' || mode === 'dash') {
-      const wire = mode === 'wire'
+      const wire = mode === 'wire' || body.wireId!=null
+      const boost = mode === 'dash'
       const speed = vel.length()
+      const spark = wire && body.wireTrail && hero.root.visible
+        ? body.wireTrail.contact(hero,pos,body.support,C) : pos
       if (this.wireWait <= 0) {
-        this.wireWait = 1/44
+        this.wireWait = wire && speed<.4 ? .19 : 1/44
         V.copy(vel).multiplyScalar(-.42).setY(1.8)
-        this.motes.burst(pos,linking ? 3 : wire ? 4 : 7,3.2,CYAN,linking?.21:.34,linking?.064:.106,9,V)
-        if (wire && speed > 5) this.motes.burst(pos,2,5,GOLD,.235,.083,10,V)
+        this.motes.burst(spark,linking ? 3 : boost ? 7 : speed<.4 ? 1 : 4,3.2,CYAN,linking?.21:.34,linking?.064:.106,9,V)
+        if (wire && speed > 5) this.motes.burst(spark,2,5,GOLD,.235,.083,10,V)
       }
-      this.motes.light(pos,linking ? .51 : wire ? .89 : 1.28,ICE,linking?.52:1.2)
-      if (wire && speed > .1) {
-        V.copy(pos).addScaledVector(body.support,-Math.min(2.4,speed*.21))
-        this.lines.bolt(pos,V,.098,1,CYAN,Math.floor(clock*32))
-      }
+      this.motes.light(spark,linking ? .51 : boost ? 1.28 : .66,ICE,linking?.52:1.2)
+      if (wire && speed > .1) body.wireTrail?.draw(this.lines,pos,clock,boost)
     }
     const thrust = (mode === 'dash' && !linking) || mode === 'glide' || mode === 'slam'
     const emitting = combat.action === 'shoot' || combat.action === 'drain'
@@ -480,7 +486,8 @@ export class Effects {
     for (let i = this.rings.length-1; i >= 0; i--) {
       const r = this.rings[i]
       const t = r.life/r.duration
-      this.lines.ring(r.pos,r.radius*(1-t*t),.068+t*.16,t*1.49,r.color,clock*42,.044)
+      if(r.pickup)this.lines.ring(r.pos,.48+(r.radius-.48)*(1-t*t),.042+t*.039,t*.84,r.color,clock*24,.017)
+      else this.lines.ring(r.pos,r.radius*(1-t*t),.068+t*.16,t*1.49,r.color,clock*42,.044)
       if ((r.life -= dt) <= 0) this.rings.splice(i,1)
     }
   }

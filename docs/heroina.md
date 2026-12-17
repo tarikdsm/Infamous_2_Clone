@@ -68,7 +68,7 @@ Em um intervalo tranquilo do jogo livre, Íris pode conferir a bobina e olhar à
 
 O combate de perto segue o relógio em [timing.ts](../src/combat/timing.ts). A guarda sobe durante a preparação e só começa a baixar quando a sequência termina. O primeiro soco segue uma linha mais direta e o segundo descreve um arco lateral. O quadril antecipa a mão. O chute carrega a perna esquerda, ergue o joelho direito, estende a perna e a recolhe antes de tocar o chão. Pé e punhos alcançam a extensão aos 42% da duração de cada golpe, quando a simulação aplica o dano. O joelho recebe uma referência de dobra para impedir que a canela inverta no fim da extensão. A perna de apoio preserva a postura própria da água e das rampas dos veículos.
 
-[O provador](../src/ui/rehearsal.ts) mantém uma cópia independente com relógio próprio. A rotação pertence à plataforma. Assim, quando a pessoa pausa em um quadro para olhar detalhes, girar o modelo preserva a posição local da roupa e de cada articulação. A prévia de salto usa o mesmo impulso e gravidade do jogo, e a de combate usa os tempos reais. `npm run test:preview` percorre os sete movimentos com entradas reais de teclado e ponteiro e dois controles simulados. `tests/hero.striking.test.ts` mede continuidade e alcance de 30 a 165 Hz.
+[O provador](../src/ui/rehearsal.ts) mantém uma cópia independente com relógio próprio. A rotação pertence à plataforma. Assim, quando a pessoa pausa em um quadro para olhar detalhes, girar o modelo preserva a posição local da roupa e de cada articulação. A prévia de salto usa o mesmo impulso e gravidade do jogo, e a de combate usa os tempos reais. `npm run test:preview` percorre os oito movimentos com entradas reais de teclado e ponteiro e dois controles simulados. `tests/hero.striking.test.ts` mede continuidade e alcance de 30 a 165 Hz.
 
 Na corrida em direção à parede, `src/hero/approach.ts` consulta o primeiro apoio com uma varredura curta sobre cópias da posição e do deslocamento. A consulta só ocorre em avanço frontal a partir de 0,5 m/s. Repouso, recuo e deslocamento lateral ficam de fora. Uma parede escalável a menos de 92,5 cm faz Íris encurtar o passo, afastar os joelhos, girar os ombros e abrir as luvas. A transformação se aplica depois do cálculo da passada. Se a escalada começar, ela aproveita a posição das mãos. Se o jogador saltar, mirar, atacar ou mudar de apoio, a animação recupera a passada original antes da transição.
 
@@ -155,6 +155,14 @@ O controlador registra o módulo da velocidade vertical antes de zerar a queda n
 Ao aterrissar durante a corrida, Íris volta à passada com o pé que estava à frente no ar. Durante o planeio ela estende as pernas ao se aproximar de uma superfície firme. O quadril baixa depois do contato e o movimento dos ombros acompanha com um pequeno atraso. Na água, a postura de surfe trata a entrada. O mergulho de combate mantém sua própria animação de impacto.
 
 Em `tests/hero.landing.test.ts`, a 30, 60, 120 e 165 Hz, a queda vertical sem avanço de 2,65 m/s produziu cerca de 5 cm de flexão do quadril em relação ao repouso. Um salto de 10,7 m/s produziu de 14 a 15 cm e a queda de 22 m/s, de 24 a 26 cm. A resposta satura nas grandes quedas sem alterar a aceleração da personagem nem a fila dos comandos.
+
+## Equilíbrio nos fios
+
+Em **Personagem**, passe de **Luva** para **Fio** para observar a passada, o deslize e o impulso sobre um trecho de cabo na plataforma. No jogo livre, aponte para a próxima rua ainda no fio. Íris antecipa a saída com o olhar nos últimos 220 ms, limitada a 3,3 metros do poste. A decisão de movimento usa o comando atual até a travessia. Na curva, um braço sobe e o outro baixa. A cintura acompanha a troca de apoio. Ao inverter a direção, o pé de trás vira o da frente antes de a ponta da bota completar o giro.
+
+Para testar a diferença, use o impulso na direção do cabo e depois para fora dele. No primeiro caso as duas solas continuam no fio e Íris recolhe os braços e abaixa o tronco. No segundo, ela sai da rede em voo. As novas gravações de fantasma preservam essa distinção no formato que já existia.
+
+A faísca acompanha a projeção da sola apoiada. Durante o deslize, fica na bota de trás. O rastro usa as últimas 22 posições da simulação a 120 Hz e acompanha o caminho do cabo nos cruzamentos. A opção de efeitos reduzidos conserva a linha e remove os arcos secundários. A câmera de foto pode percorrer a curva com o tempo parado.
 
 ## Cabeça, rosto e acessórios
 

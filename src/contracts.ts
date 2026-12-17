@@ -146,6 +146,8 @@ export interface HeroPose {
   rideFloor?(dx:number,dz:number): number | undefined
   /** Boots skim the surface on contact with the bay. */
   skimming?: boolean
+  /** Signed preview of a wire junction, positive for an exit to the right. */
+  wireTurn?: number
   /** Along a vertical face, progressing sideways instead of up. */
   wallRunning?: boolean
   /** Climbing support in world space. Borrowed, read-only for this frame. */

@@ -10,7 +10,7 @@ import { createHero } from '../src/hero/index.ts'
 import { Controls, worldMove } from '../src/input.ts'
 import { CollisionWorld, MotionController } from '../src/motion/index.ts'
 import { readSave } from '../src/save.ts'
-import { idle, near, v } from './motion.fixtures.ts'
+import { floor, idle, layout, near, north, v } from './motion.fixtures.ts'
 
 const city = createCityLayout()
 const world = new CollisionWorld(city)
@@ -365,6 +365,35 @@ test('validação | rejeita mudança de percurso ou tempo e dados corrompidos, t
   assert.equal(loaded.finish(false), time)
   loaded.ghost.dispose()
   t.ghost.dispose()
+})
+
+test('codec | só a arrancada em contato com o fio é gravada como deslize',()=>{
+  const {route:base,ghost}=trial('reta',store())
+  const origin=v(0,15,0)
+  const cable={id:0,a:origin,b:v(0,29,-48),sag:0}
+  const p=new MotionController(new CollisionWorld(layout([floor],v(),[cable])))
+  for(const id of [undefined,0]) {
+    const velocity=v(0,id===undefined?0:7,id===undefined?-25:-24)
+    const goal=origin.clone().addScaledVector(velocity,12*dt)
+    const route={...base,start:{...base.start,pos:origin},gates:[{...base.gates[0],pos:goal}]}
+    const recorder=new Recorder(route)
+    p.teleport(origin,id)
+    for(let tick=1;tick<=12;tick++){
+      p.step({...idle,move:north,dashPressed:tick===1},dt)
+      assert.equal(p.mode,'dash')
+      assert.ok(recorder.step(tick*dt,p,tick===12?1:0))
+    }
+    const tape=Tape.read(route,12*dt,recorder.finish(12*dt))
+    const pose=new Pose()
+    assert.ok(tape?.sample(9*dt,pose))
+    assert.equal(pose.mode,id===undefined?'dash':'wire')
+    if(id===undefined)assert.ok(pose.progress>0)
+    else {
+      near(pose.progress,0)
+      near(pose.support.dot(velocity.normalize()),1)
+    }
+  }
+  ghost.dispose()
 })
 
 test('codec | 180 s de dados limitados, orientação pelo arco menor e chegada entre amostras', () => {

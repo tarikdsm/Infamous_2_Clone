@@ -1,5 +1,6 @@
 import { Vector3 } from 'three'
 import type { Route } from '../activities.ts'
+import { poseMode } from '../motion/wires.ts'
 import type { MotionMode, MotionState } from '../contracts.ts'
 
 // Time is stored in fixed physics ticks. One 12-byte pose every six ticks,
@@ -86,8 +87,9 @@ export class Recorder {
     if (!player) return
     const { facing, mode, vel, progress } = player
     data.setUint8(i+6, Math.round(Math.atan2(-facing.x, -facing.z) * 256 / tau))
-    data.setUint8(i+7, modes.indexOf(mode))
-    data.setUint8(i+8, Math.round(progress * 255))
+    const displayed=poseMode(player)
+    data.setUint8(i+7, modes.indexOf(displayed))
+    data.setUint8(i+8, mode===displayed ? Math.round(progress * 255) : 0)
     data.setInt8(i+9, Math.round(vel.x * 3))
     data.setInt8(i+10, Math.round(vel.y * 3))
     data.setInt8(i+11, Math.round(vel.z * 3))

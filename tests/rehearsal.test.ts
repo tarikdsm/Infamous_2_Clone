@@ -6,10 +6,10 @@ import { GRAVITY,JUMP } from '../src/motion/controller.ts'
 import { buildRig } from '../src/hero/rig.ts'
 import { animate } from '../src/hero/motion.ts'
 
-test('O provador reproduz sete movimentos, segura qualquer quadro e some com a prévia anterior ao sair',()=>{
+test('O provador reproduz oito movimentos, segura qualquer quadro e some com a prévia anterior ao sair',()=>{
   const scene=new Rehearsal()
   const labels=[]
-  for(let i=0;i<7;i++){
+  for(let i=0;i<8;i++){
     labels.push(scene.name)
     assert.equal(scene.frozen,false)
     assert.equal(scene.advance(.1),true)
@@ -23,7 +23,7 @@ test('O provador reproduz sete movimentos, segura qualquer quadro e some com a p
     scene.change()
     assert.equal(scene.name,expected)
   }
-  assert.deepEqual(labels,['Em pé','Caminhada','Corrida','Salto','Combate','Planar','Luva'])
+  assert.deepEqual(labels,['Em pé','Caminhada','Corrida','Salto','Combate','Planar','Luva','Fio'])
   assert.equal(scene.name,'Em pé')
   scene.change();scene.change()
   scene.advance(.1)
@@ -91,4 +91,29 @@ test('O ensaio aplica a sequência de golpes aos ossos sem herdar ação e sem s
     if(scene.advance(1/60))pose(1/60,scene.pose)
   }
   assert.ok(q.angleTo(rig.hip.quaternion)<1e-6 && origin.equals(rig.hip.position))
+})
+
+test('a prévia Fio percorre os apoios, o impulso e a parada sem herdar a direção na troca',()=>{
+  const scene=new Rehearsal()
+  for(let i=0;i<7;i++)scene.change()
+  assert.equal(scene.name,'Fio')
+  const frames=[0,0,0,0]
+  for(let i=0;i<624;i++){
+    scene.advance(1/120)
+    const p=scene.pose
+    assert.equal(p.mode,'wire')
+    assert.ok(scene.height>0 && p.support?.z===-1)
+    const speed=-p.velocity.z
+    if(!speed)frames[0]++
+    if(speed===8)frames[1]++
+    if(speed===17.5)frames[2]++
+    if(speed===25)frames[3]++
+  }
+  assert.ok(frames[0]>90 && frames[1]>100 && frames[2]>120)
+  assert.ok(frames[3]>=19 && frames[3]<=20)
+  scene.change()
+  scene.advance(.02)
+  assert.equal(scene.pose.mode,'ground')
+  assert.equal(scene.height,0)
+  assert.equal(scene.pose.support,undefined)
 })

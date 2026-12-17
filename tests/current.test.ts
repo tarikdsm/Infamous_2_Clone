@@ -100,3 +100,32 @@ test('os contatos partem dos isoladores e cada fio real admite pulsos com caminh
     }
   }
 })
+
+test('a coleta de uma célula deixa espaço no centro e perde intensidade em efeitos reduzidos',()=>{
+  const root=new Group(),lines=new Ribbons(root),motes=new Particles(root)
+  try{
+    const center=v(-5.5,10.21,5.5)
+    const mesh=root.children.find(c=>c.type==='Points') as import('three').Points
+    for(const brightness of [1,.41]){
+      motes.clear()
+      motes.brightness=lines.brightness=brightness
+      motes.pickup(center)
+      lines.begin(v(4,14,6))
+      motes.begin(900)
+      motes.finish(0,lines)
+      const {drawRange,attributes:{position,glow}}=mesh.geometry
+      assert.equal(drawRange.count,brightness===1?30:12)
+      for(let i=0;i<drawRange.count;i++){
+        const d=Math.hypot(position.getX(i)-center.x,position.getZ(i)-center.z)
+        assert.ok(d>.52 && d<.86)
+        assert.ok(position.getY(i)<center.y+.26)
+        assert.ok(glow.getX(i)<=4*brightness && glow.getW(i)<.218)
+      }
+      for(let i=0;i<40;i++){
+        motes.begin(900)
+        motes.finish(1/60,lines)
+      }
+      near(mesh.geometry.drawRange.count,0)
+    }
+  } finally{lines.dispose();motes.dispose()}
+})

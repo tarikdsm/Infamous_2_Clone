@@ -3,6 +3,7 @@ import {
   MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, RingGeometry, Scene, ShaderMaterial, Vector3
 } from 'three'
 import type { Graphics } from '../render/index.ts'
+import { conductor } from './conductor.ts'
 import { Rehearsal } from './rehearsal.ts'
 import { createHero } from '../hero/index.ts'
 import type { Palette } from '../contracts.ts'
@@ -22,6 +23,7 @@ export class Studio {
   private hero = createHero()
   readonly motion = new Rehearsal()
   private stand=new Group()
+  private rail=conductor()
   private subject=new Vector3()
   private lift=0
   private center=new Vector3()
@@ -92,7 +94,7 @@ export class Studio {
       band.position.y=.002
       s.add(band)
     }
-    this.stand.add(this.hero.root)
+    this.stand.add(this.hero.root,this.rail)
     s.add(floor,softbox,ambient,sun,rim,fill,this.stand)
   }
   wear(palette: Palette, pattern: Pattern, head: HeadStyle, face: FaceStyle='mascara') {
@@ -115,6 +117,7 @@ export class Studio {
     // a profile must not bank the runner or tug the cloth in a held frame.
     this.stand.rotation.y=this.yaw
     if(motion.advance(dt)) {
+      this.rail.visible=motion.pose.mode==='wire'
       this.hero.root.position.y=motion.height
       this.hero.update(dt,motion.pose)
       this.state.time+=dt
@@ -140,7 +143,7 @@ export class Studio {
   }
   dispose() {
     this.hero.dispose()
-    this.scene.remove(this.stand)
+    this.stand.remove(this.hero.root)
     this.scene.traverse(o => {
       if(o instanceof Mesh) { o.geometry.dispose(); o.material.dispose() }
       if(o instanceof DirectionalLight) o.dispose()

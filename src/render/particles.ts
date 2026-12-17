@@ -208,6 +208,22 @@ export class Particles {
     this.pos.setXYZ(i,p.x,p.y,p.z)
     this.glow.setXYZW(i,color[0]*intensity, color[1]*intensity, color[2]*intensity,diameter)
   }
+  /** Scatter a pickup around the rider, leaving the centre of the frame open. */
+  pickup(center:Vector3) {
+    const count=this.brightness>.5?30:12
+    for(let i=0;i<count;i++) {
+      const s=this.sparks[this.cursor++ % this.sparks.length]
+      const a=(i+.36*rng())*TAU/count,x=Math.cos(a),z=Math.sin(a)
+      const reach=.69+.16*rng(),speed=3.9+1.72*rng()
+      s.p.set(x*reach,.13+.12*rng(),z*reach).add(center)
+      s.v.set(speed*x,1.86+1.07*rng(),speed*z)
+      s.gravity=6.4
+      s.width=.081+.027*rng()
+      s.streak=i%3!==0
+      s.color=s.streak?GOLD:ICE
+      s.duration=s.life=.43+.16*rng()
+    }
+  }
   burst(from: Vector3, count: number, speed: number, color: LightColor, duration = .38, size = .109, gravity = 12, bias?: Vector3) {
     for (let i=0;i<count;i++) {
       const s = this.sparks[this.cursor++ % this.sparks.length]

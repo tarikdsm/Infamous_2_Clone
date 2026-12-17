@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import type { Wire } from '../contracts.ts'
+import type { MotionState, Wire } from '../contracts.ts'
 import { Grid } from './grid.ts'
 
 const JUNCTION = 0.08
@@ -117,6 +117,12 @@ function chooseExit(line: Track, end: number, input: Vector3, threshold: number)
   return result
 }
 
+/** Keep a magnetic dash visually on its conductor, including in new replays.
+ * The simulation still reports dash for cooldowns, effects and challenges. */
+export function poseMode(player: Pick<MotionState, 'mode'|'wireId'>) {
+  return player.mode==='dash' && player.wireId!==null ? 'wire' : player.mode
+}
+
 /** Parametric position and signed speed on the wire network. */
 export class Ride {
   readonly target = new Vector3()
@@ -132,6 +138,27 @@ export class Ride {
 
   get id() { return this.track?.id ?? null }
   get velocity() { return Math.abs(this.speed) }
+
+  /** Signed bend, positive to the rider's right. Read the chosen exit, never
+   * pre-commit it. The input can still change on the last simulation tick. */
+  lookAhead(move: Vector3) {
+    const line=this.track
+    if (!line || !this.speed) return 0
+    const end=this.speed>0 ? 1 : 0
+    const remaining=Math.abs(this.t-end)*line.lengthXZ
+    const reach=Math.min(END_ASSIST,.22*this.velocity)
+    if (remaining>=reach || !line.ends[end].length) return 0
+    const strength=move.length()
+    if (!strength) return 0
+    const along=line.along.dot(move)*this.sign
+    const next=chooseExit(line,end,move,along<-.28*strength
+      ? Math.max(.45*strength,-along+.03*strength) : .28*strength)
+    if (!next) return 0
+    const direction=endAt(next,end ? line.b : line.a) ? -1 : 1
+    const bend=(line.along.x*next.along.z-line.along.z*next.along.x)*direction*this.sign
+    const t=1-remaining/reach
+    return bend*t*t*(3-2*t)
+  }
 
   /** A deliberate jump up a steep conductor can land before its world-space
    * apex. Keep only this span as a candidate for that earlier contact. */

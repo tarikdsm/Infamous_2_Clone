@@ -9,6 +9,7 @@ import { LimbSolver } from './ik.ts'
 import { Grip } from './grip.ts'
 import { WallStride } from './wallStride.ts'
 import { Approach } from './approach.ts'
+import { Balance } from './balance.ts'
 import { Surf } from './surf.ts'
 import type { Rig } from './rig.ts'
 
@@ -35,6 +36,7 @@ export function animate(rig: Rig, energy: Color) {
   const idle = new Rest()
   const strike = new Striking()
   const surf = new Surf()
+  const rail = new Balance()
   const grip = new Grip()
   const wall = new WallStride()
   const preview = new Approach()
@@ -142,6 +144,7 @@ export function animate(rig: Rig, energy: Color) {
     const grade=smooth(.18,.64,Math.abs(pitch))
     const skate = wire ? Math.max(smooth(8,13,speed),intensity*grade) : 0
     const balance = wire ? intensity*(1-skate) : 0
+    if(wire)rail.update(dt,pose.support,speed,pose.wireTurn ?? 0,previous!=='wire',!previous)
     const wireYaw = wire && Math.hypot(support.x,support.z)>.1 ? Math.atan2(-support.x,-support.z) : 0
     const stride = lerp(.664,.714,run)
     const freq = speed<2 ? speed/lerp(.88,1.3,smooth(.1,1.92,speed))
@@ -248,13 +251,16 @@ export function animate(rig: Rig, energy: Color) {
     } else if (wire) {
       h = .815-.113*skate+.014*Math.sin(time*5)+balance*(bounce*.026-.011)
         -Math.abs(pitch)*(.102+.218*balance+.052*grade) - .054*Math.abs(Math.sin(wireYaw))
-      x = .038*Math.sin(time*2.79)
-      z = .038*skate
-      lean = -.142-.48*skate-.21*balance
-      turn = .21+.28*skate
-      tilt = -.13*Math.sin(time*2.79)
-      hipTwist = .37+.22*skate
-      h-=.076*Math.sin(Math.PI*settle/.145)
+      const {stance,drive,bank,tuck,impact}=rail
+      const rock=Math.sin(time*2.79)*(.97-.64*skate)
+      x = .029*rock+.067*bank
+      z = .038*skate+.033*drive+.031*tuck
+      lean = -.142-.451*skate-.21*balance-.109*drive-.174*tuck-.089*impact
+      turn = stance*(.21+.28*skate)-.23*bank
+      tilt = -.107*rock-.37*bank
+      hipTwist = stance*(.37+.22*skate)-.122*bank
+      h-=.083*tuck+.071*impact+.057*Math.abs(bank)+.035*Math.abs(drive)
+        +.028*Math.sin(Math.PI*settle/.145)
     } else if (runningWall) {
       grip.prepare(pose,root.position,inverse,dt)
       wall.prepare(pose,root.position,support,velocity)
@@ -370,7 +376,8 @@ export function animate(rig: Rig, energy: Color) {
     const gaze = Math.sin(time*.92)+.29*Math.sin(time*2.11)
     const rest = ground ? (1-(skimming ? surf.stance : walk))*(1-focus) : 0
     const gazeYaw=runningWall ? wall.turn : climb || mantle ? grip.shoulders+.24*grip.side : yaw
-    const lookAhead=ground && !skimming && !action && !focus ? feet.lead*.182-.161*feet.bank : 0
+    const lookAhead=wire ? -.57*rail.glance*(1-focus) :
+      ground && !skimming && !action && !focus ? feet.lead*.182-.161*feet.bank : 0
     head.quaternion.slerp(bootQ.setFromEuler(angles.set(-lean*.78 + (climb && !runningWall ? grip.glance : 0)
       + pitchAim*.56*focus - idle.lookDown + .017*breath + (down ? -.61 : 0) - (slam ? .67 : 0)
       + launch*(.18+.294*drive-.207*unfold)+(skimming ? .072*surf.tuck : 0)
@@ -452,22 +459,26 @@ export function animate(rig: Rig, energy: Color) {
           goal.grip*=1-.77*brace
         }
       } else if (wire) {
-        const forward = lerp(s*(.165+.112*skate),travel,balance)
+        const {order,bank,tuck,drive,impact}=rail
         const lift = .09+balance*rise*.321
         // The sole socket sits two centimetres ahead of the ankle. Keep
         // its centre on the cable as the boot turns into a fast slide.
-        goal.toe=-.055*s+.23*skate
+        goal.toe=-.055*s+.23*skate*rail.stance+rail.toe
+        const forward=lerp(order*s*(.165+.112*skate)*(1-.36*Math.abs(bank)),travel,balance)
+          +.02*Math.cos(goal.toe)*(1-balance)
         const width=s*(.003+.054*arc*balance)+.02*Math.sin(goal.toe)
         const along=forward*Math.cos(pitch)+lift*Math.sin(pitch)
         foot.set(width*Math.cos(wireYaw)+along*Math.sin(wireYaw),lift*Math.cos(pitch)-forward*Math.sin(pitch),
           along*Math.cos(wireYaw)-width*Math.sin(wireYaw))
         goal.pitch = pitch-arc*balance*.54
         goal.yaw = wireYaw
-        knee.set(.34*s,0,-1)
-        palm.set(s*(.526-.098*skate-.066*balance),-.113-.11*skate+.105*s*Math.sin(time*2.6),
-          .082*s+.152*skate+.157*balance*Math.cos(tau*gait))
-        pole.set(s*.15,-.47,1)
-        goal.grip = 0
+        knee.set(.34*s+.25*bank,0,-1)
+        palm.set(s*(.526-.098*skate-.066*balance-.085*tuck)-.047*bank,
+          -.113-.11*skate+.105*s*Math.sin(time*2.6)*(1-Math.abs(bank))-.212*s*bank-.071*tuck+.094*impact,
+          .082*s*rail.stance+.152*skate+.157*balance*Math.cos(tau*gait)+.103*drive+.114*tuck)
+        pole.set(s*.15,-.47-.23*bank*s,1)
+        goal.wrist=-.123*bank+.07*s*drive
+        goal.grip = .26*tuck+.096*Math.abs(bank)
       } else if (climb || mantle) {
         shoulder.copy(sleeve.position).applyQuaternion(chest).add(hip.position)
           .add(temp.copy(back.position).applyQuaternion(hip.quaternion))

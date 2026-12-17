@@ -19,8 +19,8 @@ const LEDGE_REACH = 1.12
 const LAUNCH_SPEED = 29
 const LAUNCH_CLEARANCE = 1.2
 const GLIDE_SPEED = 14
-const DASH_TIME = 0.16
-const DASH_SPEED = 25
+export const DASH_TIME = 0.16
+export const DASH_SPEED = 25
 const MANTLE_TIME = 0.31
 const TRUNK_HOLD = 0.09
 const LIP_REACH = .8
@@ -100,6 +100,7 @@ export class MotionController implements MotionState {
   }
 
   get wireId() { return this.ride.id }
+  get wireTurn() { return this.ride.lookAhead(this.mode==='dash' ? this.dashHeading : this.move) }
   get wallRunning() { return this.run.active }
   get grip() { return this.wall }
   get canDash() {
