@@ -162,7 +162,7 @@ body[data-screen=explore] #menu,body[data-screen=options] #menu,body[data-screen
 .binding>*:not(:first-child) { justify-self:center }
 .binding.headers { font:600 .89em/1 var(--display); text-transform:uppercase; letter-spacing:.1em; color:#9cbac2; min-height:2.12em }
 .binding kbd { font-size:.82em }
-.manual .binding { min-height:2.2em }
+.manual .binding { min-height:2.18em }
 .manual .tip { font-size:.95em }
 .manual .tabs { margin-top:.92em }
 body[data-screen=gear] #menu { background:linear-gradient(90deg,#061721f7 0%,#041821cd 24%,transparent 57%) }
@@ -279,13 +279,17 @@ body[data-screen=map] #menu { background:radial-gradient(ellipse at 77% 48%,#164
   .slider { display:none }
   .tabs { gap:1em }
 }
+@media(max-height:630px) and (min-aspect-ratio:1/1) {
+  .manual .tabs { margin:.57em 0 .48em }
+  .manual .binding { min-height:2.1em }
+}
 @media(max-height:570px) and (min-aspect-ratio:1/1) {
   :root { --u:clamp(9px,2.05vh,12px); --edge-x:6vw }
   .main-menu { width:min(29vw,44vh) }
   .city-caption { margin-bottom:1.6em }
   .main-row { font-size:1.31em }
   .panel { font-size:.91em }
-  .manual .binding { min-height:2.14em }
+  .manual .binding { min-height:2.12em }
   .manual .tip,.settings .tip { margin-top:.72em; font-size:.96em }
   .manual .tabs,.settings .tabs { margin:.5em 0 .4em }
   .manual h2,.settings h2 { font-size:3.1em }
@@ -309,5 +313,5 @@ body[data-screen=map] #menu { background:radial-gradient(ellipse at 77% 48%,#164
   #unlock { top:1vh }
 }
 @media(prefers-reduced-motion:reduce) {
-  *,*::before,*::after { animation:none!important; transition-duration:.001s!important }
+  *,*::before,*::after { animation:none!important; transition:none!important }
 }
