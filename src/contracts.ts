@@ -142,6 +142,8 @@ export interface HeroPose {
   launch?: number
   /** World velocity of the support, kept separate from the walking cadence. */
   rideVelocity?: Vector3
+  /** Visual roof height at a sole offset from the avatar, in world axes. */
+  rideFloor?(dx:number,dz:number): number | undefined
   /** Boots skim the surface on contact with the bay. */
   skimming?: boolean
   /** Along a vertical face, progressing sideways instead of up. */

@@ -59,7 +59,7 @@ function display({model,eye,look,fov,weather,brakes=false,lod}) {
   studio.present(1,probe,'ultra',storm,night)
   gfx.state.time=1
   gfx.render(camera,new Vector3(x,0,z),world,1/60)
-  return studio.root.children.filter(c=>c.visible).map(m=>m.geometry.index.count/3*m.count)
+  return studio.root.children.filter(c=>c.visible).map(m=>Math.min(m.geometry.index.count,m.geometry.drawRange.count)/3*m.count)
 }
 window.draw=({eye,look,at=[-8,10,54],weather='sunset',frames=1,fov=46,show=false,land=false,model,brakes,lod})=>{
   if(model!==undefined)return display({eye,look,model,fov,weather,brakes,lod})
@@ -83,7 +83,7 @@ window.draw=({eye,look,at=[-8,10,54],weather='sunset',frames=1,fov=46,show=false
   let calls=0,triangles=0
   for(const m of traffic.root.children) if(m.visible) {
     calls++
-    triangles+=m.geometry.index.count/3*m.count
+    triangles+=Math.min(m.geometry.index.count,m.geometry.drawRange.count)/3*m.count
   }
   city.setWeather(storm,night)
   city.update(time,camera.position,'ultra')
@@ -162,7 +162,7 @@ window.profile=async(factories={frota:vehicleScene},passes=8)=>{
     for(const v of variants){
       v.present(0,camera.position,'ultra',storm,night)
       const parts=v.root.children.filter(m=>m.visible)
-      samples[v.name]={times:[],triangles:parts.reduce((n,m)=>n+m.geometry.index.count/3*m.count,0),
+      samples[v.name]={times:[],triangles:parts.reduce((n,m)=>n+Math.min(m.geometry.index.count,m.geometry.drawRange.count)/3*m.count,0),
         calls:parts.length}
     }
     function collect(){

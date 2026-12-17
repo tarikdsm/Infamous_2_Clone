@@ -226,6 +226,7 @@ export function trafficState(city:CityLayout,world:Queries) {
   return {
     cars,colliders,
     get riding(){ return !!passenger.car },
+    get rideCar(){ return passenger.car },
     get rideVelocity(){ return passenger.velocity },
     step,
     // Standalone traffic previews have no coupled locomotion tick. Their

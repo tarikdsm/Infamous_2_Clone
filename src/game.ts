@@ -625,7 +625,7 @@ export class Game {
       approach:p.mode==='ground' && !b.action && !locked && !this.traffic.riding && !this.ferry.riding && !this.skimming && !this.down
         ? approach(this.world,shown.pos,p.vel,this.spin) : null,
       launch, wallRunning:p.wallRunning, skimming:this.skimming, grip:p.grip, link:p.link.active?p.link.direction:undefined,
-      rideVelocity:this.ferry.rideVelocity ?? this.traffic.rideVelocity,
+      rideVelocity:this.ferry.rideVelocity ?? this.traffic.rideVelocity,rideFloor:this.traffic.rideFloor,
       aim: locked || b.action==='shoot' ? b.aimDirection : undefined,
       action:this.down ? undefined : b.action, landingSpeed:this.landingSpeed || undefined,
       side:b.side, support:p.support, charge:b.energy/100,
@@ -642,9 +642,10 @@ export class Game {
     this.city.ferryX=this.ferry.renderX(this.accumulator/step)
     this.city.ferrySpeed=this.ferry.speed
     this.city.update(this.time,cam.position,g.quality)
+    this.traffic.present(this.time,cam.position,g.quality,g.atmosphere.storm,g.atmosphere.night,this.accumulator/step,reduced)
+    hero.root.position.add(this.traffic.rideOffset)
     this.clearSight(cam.position)
     this.life.update(dt,this.time,cam,shown.pos,!!b.encounter,g.quality)
-    this.traffic.present(this.time,cam.position,g.quality,g.atmosphere.storm,g.atmosphere.night,this.accumulator/step)
     this.opponents.update(dt,b)
     effects.update(dt,this.time,g.height,cam.position,shown,hero,b,launch,p.link.active)
     if(p.link.anchor) effects.link(p.link.anchor,p.link.progress,this.time)

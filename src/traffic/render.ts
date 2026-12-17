@@ -1,7 +1,9 @@
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedBufferAttribute,
-  InstancedMesh, Matrix4, MeshStandardMaterial, ShaderMaterial, Vector3,
+  Color, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3,
 } from 'three'
+import { pool } from './road.ts'
+import { roofHeight } from './roof.ts'
+import { Suspension } from './suspension.ts'
 import { depth, finish } from './finish.ts'
 import { windows } from './windows.ts'
 import type { Quality } from '../contracts.ts'
@@ -60,57 +62,7 @@ function batch(kind:number,lod:number,capacity:number,material:MeshStandardMater
   }
 }
 
-function pool(capacity:number,lighting:{value:number}) {
-  // A single projected quad covers the soft contact shadow and the two lamp footprints.
-  const mat=new ShaderMaterial({
-    transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true,uniforms:{lighting},
-    vertexShader:`
-      varying vec2 local;
-      varying vec3 shape;
-      attribute vec3 footprint;
-      void main() {
-        local=position.xz;
-        shape=footprint;
-        gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);
-      }
-    `,
-    fragmentShader:`
-      uniform float lighting;
-      varying vec2 local;
-      varying vec3 shape;
-      void main() {
-        float d=length(max(abs(local)-vec2(.74,.78),0.));
-        float wheel=length((abs(local)-vec2(.935,shape.x))*vec2(1.,1.86));
-        float under=.67*(1.-smoothstep(.03,.57,d))+.22*(1.-smoothstep(.03,.29,d));
-        under=max(under,.94*(1.-smoothstep(.05,.35,wheel)));
-        float reach=-local.y-1.;
-        float spread=abs(abs(local.x)-.675-.097*reach);
-        float cone=1.-smoothstep(.012,.61+.44*max(0.,reach),spread);
-        float beam=cone*smoothstep(.0,.46,reach)*(1.-smoothstep(.28,2.71,reach))*lighting;
-        float rear=local.y-.96;
-        float tail=(1.-smoothstep(.0,.45,abs(abs(local.x)-.76)))*smoothstep(0.,.16,rear)*
-          (1.-smoothstep(.12,.84,rear))*((.16+.4*lighting)*shape.y+.28*lighting);
-        float alpha=under+beam*(.28+.078*shape.z)+tail*.49;
-        if (alpha<.004) discard;
-        vec3 tint=mix(vec3(.002,.004,.008),vec3(1.,.874,.567),smoothstep(.08,.42,reach));
-        tint=mix(tint,vec3(1.,.027,.014),smoothstep(.05,.38,rear)*(.22+.78*lighting));
-        gl_FragColor=vec4(tint,alpha);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `,
-  })
-  const g = new BufferGeometry()
-  g.setAttribute('position',new Float32BufferAttribute([-3,0,-4,3,0,-4,3,0,2,-3,0,2],3))
-  const footprint=new InstancedBufferAttribute(new Float32Array(capacity*3),3)
-  g.setAttribute('footprint',footprint)
-  g.setIndex([0,3,2,0,2,1])
-  const mesh=new InstancedMesh(g,mat,capacity)
-  mesh.name='Reflexos no asfalto'
-  return {mesh,footprint}
-}
-
-export function vehicleScene(cars:Vehicle[]) {
+export function vehicleScene(cars:Vehicle[],suspension=new Suspension(cars)) {
   const root=new Group()
   root.name='Trânsito'
   const illumination={value:0}
@@ -119,8 +71,10 @@ export function vehicleScene(cars:Vehicle[]) {
   const shadow=depth(weather)
   const capacity=models.map((_,kind)=>cars.filter(c=>c.kind===kind).length)
   const body=Array.from({length:12},(_,i)=>batch(i%4,Math.floor(i/4),capacity[i%4],coat))
+  const roofs=models.map((m,i)=>roofHeight(body[i].mesh.geometry,m))
   const levels=new Uint8Array(cars.length).fill(3)
-  const {mesh:road,footprint}=pool(cars.length,illumination)
+  const pavement=pool(cars.length,illumination,weather)
+  const {mesh:road,footprint}=pavement
   const pane=windows(cars.length,weather)
   const glass=pane.mesh
   glass.count=road.count=0
@@ -135,7 +89,11 @@ export function vehicleScene(cars:Vehicle[]) {
   const matrix=new Matrix4(), local=new Matrix4()
   return {
     root,
-    present(time:number,camera:Vector3,quality:Quality,storm:number,night:number) {
+    rideFloor:(x:number,z:number)=>suspension.floor(roofs,x,z),
+    present(time:number,camera:Vector3,quality:Quality,storm:number,night:number,fraction=1,reduced=false) {
+      suspension.begin(fraction)
+      const wet=storm>.13 && !reduced && quality!=='low'
+      let spraying=false
       const max=far[quality]**2
       const detail=close[quality]**2,detailOut=(close[quality]+2.4)**2
       const mid=street[quality]**2,midOut=(street[quality]+4.1)**2
@@ -168,20 +126,22 @@ export function vehicleScene(cars:Vehicle[]) {
         const load=car.brakes ? .014*moving : 0
         const pitch=compression[j]+(load-compression[j])*response
         compression[j]=pitch
-        const phase=body[car.kind+lod*4].add(car,matrix,time,turn,heave,roll,pitch,1000+(j*137+617)%9000)
-        if(near) pane.add(car.kind,matrix,heave,roll,pitch,phase)
+        const pose=suspension.sample(j,car,heave,roll,pitch)
+        const phase=body[car.kind+lod*4].add(car,matrix,time,turn,pose.x,pose.y,pose.z,1000+(j*137+617)%9000)
+        if(near) pane.add(car.kind,matrix,pose.x,pose.y,pose.z,phase)
         if(dist<108*108){
           const m=car.model
           local.makeScale(m.width*.5,1,m.length*.5)
           local.elements[13]=.038
-          footprint.setXYZ(road.count,2*m.axle/m.length,+car.brakes,storm)
+          const speed=wet&&dist<29**2 ? Math.min(1,Math.max(0,(car.speed-1.25)*.17)) : 0
+          if(speed>0)spraying=true
+          footprint.setXYZW(road.count,2*m.axle/m.length,+car.brakes,speed,j*.739113)
           road.setMatrixAt(road.count++,local.premultiply(matrix))
         }
       }
       for(let j=0;j<body.length;j++) body[j].publish()
-      road.visible=!!road.count
+      pavement.publish(quality,spraying)
       pane.publish()
-      road.instanceMatrix.needsUpdate=footprint.needsUpdate=true
     },
     dispose(){
       for (const b of body) {

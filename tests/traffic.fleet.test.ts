@@ -7,6 +7,7 @@ import { fleet, models } from '../src/traffic/drivers.ts'
 import { vehicle } from '../src/traffic/models.ts'
 import { profiles } from '../src/traffic/profile.ts'
 import { vehicleScene } from '../src/traffic/render.ts'
+import { roofHeight } from '../src/traffic/roof.ts'
 import { panes } from '../src/traffic/windows.ts'
 import { plate } from '../src/traffic/shapes.ts'
 
@@ -49,6 +50,28 @@ function maxHeight(g:BufferGeometry,x:number,z:number) {
   // Every rendered car is placed 22 mm over the asphalt.
   return top+.022
 }
+
+test('roof contact tables follow the near polygons, including pressed ribs and pickup rails',()=>{
+  for(const [i,m] of models.entries()){
+    const g=vehicle(i,true),height=roofHeight(g,m)
+    const half=-(m.cabinFront+m.cabinRear)*.5
+    for(const side of [-1,1])for(const x of [0,.099,.153,.2955,.389,.4925,.534]){
+      for(const z of [half,half-.11,half+.124]){
+        const visible=maxHeight(g,x*side,z)
+        if(visible>m.roof+.078)continue
+        const error=Math.abs(height(x*side,z)+m.roof-visible)
+        assert.ok(error<.005,'roof '+i+' at '+[side*x,z]+' misses by '+error)
+      }
+    }
+    if(i===3) {
+      // The load rail sits several centimetres above the painted panel.
+      const x=profiles[i].roof(.844,.5)[0]
+      assert.ok(height(x,half)>.041)
+      assert.ok(Math.abs(height(x,half)+m.roof-maxHeight(g,x,half))<.004)
+    }
+    g.dispose()
+  }
+})
 
 test('wheel hubs, stationary calipers, registration and roof support keep physical dimensions',()=>{
   for(const [i,model] of models.entries()) {
@@ -135,7 +158,7 @@ test('the full street grid limits the close LOD to the vehicles that warrant it'
     for(const mesh of batches){
       if(!mesh.visible)continue
       calls++
-      triangles+=mesh.count*mesh.geometry.index!.count/3
+      triangles+=mesh.count*Math.min(mesh.geometry.index!.count,mesh.geometry.drawRange.count)/3
       if(mesh.geometry.hasAttribute('enamel'))visible+=mesh.count
     }
     const expected=cars.filter(car=>(x-car.x)**2+(z-car.z)**2+eye.y**2<=161**2)

@@ -23,6 +23,20 @@ As instâncias compartilham um material de carroceria, um de profundidade, um pa
 
 A pintura, as ligas, a borracha, os vidros e as lentes têm respostas diferentes à luz. O cenário fornece o mapa de ambiente. Uma projeção aproximada do horizonte do porto complementa o reflexo conforme mudam o ponto de vista e a posição do carro. A película e a chuva suavizam os contornos desse reflexo. A vigia traseira mostra filamentos de desembaçador de perto. As gotas aderem às coordenadas locais da carroceria. As palhetas seguem a curvatura do para-brisa e da vigia do compacto. O traçado das áreas limpas da chuva acompanha a posição e a fase de cada palheta. As lanternas reagem à frenagem, as setas anunciam as curvas e a projeção no asfalto depende da chuva e da noite.
 
+## Pouso e suspensão
+
+Ao pousar, Íris comprime o lado do carro onde apoiou as botas. A velocidade vertical do impacto, a distância ao centro e a rigidez de cada modelo determinam a resposta. Ao subir pela lateral, o peso passa das luvas para os pés. O salto dá um último impulso e a carroceria volta ao repouso. Os pneus permanecem no pavimento. Há um limite de curso nas quatro caixas de roda, inclusive quando o veículo freia em curva.
+
+Três molas amortecidas a 120 Hz controlam a altura e a inclinação em dois eixos. A cada quadro, a carroceria, seus vidros e sua sombra recebem a mesma pose interpolada. O ponto de apoio da personagem acompanha a transformação da carroceria em três dimensões. Ao sair, o deslocamento visual desaparece em cerca de 90 ms, sem afetar a velocidade física do salto.
+
+Para acomodar uma bota em cada lado do teto curvo, `src/traffic/roof.ts` lê os triângulos de cada carroceria próxima na criação da frota. A grade tem espaçamento de 12,5 mm, usa um byte por altura e ocupa 99.054 bytes para os quatro perfis juntos. A animação interpola as alturas sob as duas botas. O letreiro, o capô e as caixas mantêm seus próprios apoios. A inclinação e o ajuste das botas ficam na apresentação, sem mover o controlador ou alterar os testes de colisão.
+
+## Pneus sob chuva
+
+A roda em movimento espalha pequenas gotas e uma névoa rente à pista. A direção de cada gota segue a tangente da parábola projetada na câmera. As rodas traseiras deixam um rastro mais longo. O material de sombra no chão desenha também essas partículas e conserva o canal de umidade usado pelos reflexos. Para observá-las, escolha chuva e acompanhe o furgão pela lateral.
+
+O efeito cresce com a chuva e a velocidade acima de 1,25 m/s, suaviza com a distância e desaparece aos 27 m. Os níveis Médio, Alto e Ultra usam até 4, 8 e 12 partículas por pneu. Em piso seco, com efeitos reduzidos ou no nível Baixo, o desenho do asfalto envia apenas os dois triângulos da projeção. Isso também ocorre quando nenhum carro próximo tem velocidade para gerar borrifo.
+
 ## Orçamento de desenho
 
 A distância da câmera determina a malha. A troca de volta ocorre 2,4 m depois do primeiro limite e 4,1 m depois do segundo, para evitar oscilações no mesmo lugar. A simulação mantém a posição dos veículos fora da área visível.
@@ -47,6 +61,8 @@ Para comparar as três malhas sob a mesma câmera, use `node tools/traffic/previ
 
 O teste de cobertura usa 1.056 posições espaçadas em dez metros sobre a cidade, com a câmera a 1,6 m do chão em Ultra. Na distribuição inicial dos 49 veículos, a frota submeteu em média 53.797 triângulos e 8,6 lotes por posição, com máximo de 134.572 triângulos. A contagem considera os lotes enviados, inclusive quando parte da geometria está atrás da câmera. O máximo observado foi de 12 lotes. O passe de sombras fica fora dessa contagem.
 
+Sob chuva intensa, nas mesmas posições em Ultra, a média subiu de 53.797 para 54.811 triângulos, com máximo de 136.300. A média continuou em 8,6 lotes. A faixa de índices enviada ao renderizador controla a quantidade de partículas.
+
 A frota anterior nas mesmas 1.056 posições enviava 42.904 triângulos e 8,2 lotes em média. As matrizes, índices e atributos dos lotes de todos os níveis passam de 2,36 MiB para 8,23 MiB, contados pelos tamanhos dos vetores tipados. Esse valor inclui malhas ocultas e exclui programas, mapas de sombra e outros recursos do renderizador.
 
 ## Custo de renderização
@@ -55,7 +71,9 @@ Ensaio local no Chrome com WebGL 2, ANGLE e Direct3D 11, em uma GeForce RTX 3070
 
 Em cada vista, o ensaio alternou a ordem das duas versões. Após 88 quadros de aquecimento, o navegador coletou 144 amostras por versão. Cada amostra contém oito renderizações consecutivas, divididas por oito para reduzir a influência do relógio variável da GPU. Os percentis descrevem esses lotes. A experiência completa de jogo também depende da cidade, da personagem, dos efeitos e da resolução.
 
-| Câmera | Antes, mediana | Frota atual, mediana | Antes, p95 | Frota atual, p95 |
+### Remodelagem dos quatro veículos
+
+| Câmera | Antes, mediana | Remodelagem, mediana | Antes, p95 | Remodelagem, p95 |
 | --- | ---: | ---: | ---: | ---: |
 | Avenida, vista elevada | 0,086 ms | 0,089 ms | 0,511 ms | 0,550 ms |
 | Compacto em primeiro plano | 0,157 ms | 0,193 ms | 0,373 ms | 0,234 ms |
@@ -63,11 +81,23 @@ Em cada vista, o ensaio alternou a ordem das duas versões. Após 88 quadros de 
 
 Nos três enquadramentos, a mediana aumentou de 0,003 a 0,048 ms. A diferença foi maior junto ao furgão sob chuva. Os valores variam com a frequência da GPU e a atividade do sistema. Em um ensaio separado com a câmera parada, a atualização da frota na CPU levou 0,0162 ms por passo em Ultra, mediana de cinco lotes com 1.200 passos.
 
+### Suspensão e borrifos
+
+Três repetições do mesmo ensaio compararam a revisão `14a1a08` e os efeitos de carga e chuva. Os intervalos mostram a menor e a maior mediana de cada conjunto de 144 amostras. As duas versões enviaram dez lotes em cada enquadramento.
+
+| Câmera | Revisão `14a1a08` | Com suspensão e borrifos |
+| --- | ---: | ---: |
+| Avenida, vista elevada | 0,087–0,097 ms | 0,088–0,097 ms |
+| Compacto em primeiro plano | 0,193–0,201 ms | 0,193–0,201 ms |
+| Furgão sob chuva | 0,234–0,237 ms | 0,235–0,239 ms |
+
+Na comparação de cada par de medições, o aumento de mediana ficou entre zero e 0,002 ms. O p95 variou bastante nas duas versões. Na vista do furgão ficou entre 0,258 e 1,175 ms na anterior e entre 0,261 e 1,064 ms na nova. Os tempos acima são do passe da frota na GPU. A amostragem dos pés na CPU e a animação de Íris ficam fora desse ensaio.
+
 ## Verificação
 
 Execute na raiz do projeto, após instalar as dependências.
 
-- `node --import tsx --test tests/traffic*.test.ts` verifica condução, carona, curvas, saltos, colisões, dimensões, triângulos, normais, posição dos vidros, varredura das palhetas, altura de contato dos pés, pinças, placas, trocas de nível de detalhe e descarte de recursos.
+- `node --import tsx --test tests/traffic*.test.ts` verifica condução, carona, curvas, saltos, colisões, dimensões, triângulos, normais, posição dos vidros, varredura das palhetas, altura de contato dos pés, compressão e retorno da carroceria, ativação dos borrifos, pinças, placas, trocas de nível de detalhe e descarte de recursos.
 - `node tools/traffic/ride.mjs` usa o jogador e os controles do jogo para embarcar, permanecer sobre o teto numa curva e saltar para a calçada.
 - `node tools/traffic/preview.mjs fleet-rua` produz 14 vistas com a frota em movimento, inclusive chuva, noite e pouso. As imagens vão para `output/traffic/fleet-rua`.
 - `node tools/traffic/preview.mjs fleet-modelos studio` produz dez vistas fixas de cada veículo na mesma rua. Para focar duas vistas de dois modelos, acrescente `only=compacto,taxi angles=frente,lateral`. O argumento `angles=rosto,maos,retrato,vigia,limpadores` seleciona as vistas de detalhe para inspecionar os condutores e as palhetas.

@@ -142,7 +142,7 @@ export class Footwork {
   }
 
   update(dt:number,p:HeroPose,root:Group,local:Vector3,cycle:number,
-    speed:number,run:number,walk:number,frequency:number,stride:number) {
+    speed:number,run:number,walk:number,frequency:number,stride:number,brace=0) {
     const position=root.position,yaw=root.rotation.y
     const c=Math.cos(yaw),s=Math.sin(yaw)
     const grounded=p.mode==='ground' && !p.skimming
@@ -324,7 +324,14 @@ export class Footwork {
       const sole=.038*Math.cos(f.pitch)+.09*Math.sin(f.pitch)
       const floor=car?floorAtRoot:p.terrain?.supportAt(position.x+f.x*c+f.z*s-sole*Math.sin(heading),
         position.z+f.z*c-f.x*s-sole*Math.cos(heading),position.y+.317,.172)
-      const level=floor?floor.max.y-position.y:0
+      // Widen the riding stance before sampling a curved roof. The sole
+      // socket is two centimetres ahead of its ankle at rest.
+      if(brace>.001){
+        f.x+=.048*brace*sign
+        f.z+=.075*brace*sign
+      }
+      const roof=p.rideFloor?.(f.x*c+f.z*s-.02*Math.sin(heading),f.z*c-f.x*s-.02*Math.cos(heading))
+      const level=(roof??floor?.max.y??position.y)-position.y
       const target=level>-.49 && level<.315 && floor?.kind!=='water'?level:0
       const oldLevel=reset ? target : f.level-deltaY
       if(!car)f.level=Math.max(target,Math.min(.31,oldLevel+(target-oldLevel)*(1-Math.exp(-dt*29))))

@@ -157,7 +157,7 @@ export function animate(rig: Rig, energy: Color) {
       // time-based gait phase could otherwise put both boots in the air.
       cycle=(current[0].foot.z<=current[1].foot.z?0:.5)+.194*strideTime
     }
-    feet.update(dt,pose,root,velocity,cycle,speed,run,walk,freq,stride)
+    feet.update(dt,pose,root,velocity,cycle,speed,run,walk,freq,stride,brace)
     idle.sample(dt,pose,ground && !riding && !skimming && !pose.aim && !action && speed<.08)
     flight.prepare(dt,pose,root.position,current[0].foot.z,current[1].foot.z)
     const breath = Math.sin(time*2.68)
@@ -448,8 +448,6 @@ export function animate(rig: Rig, energy: Color) {
         knee.x+=.107*velocity.x/Math.max(1,speed)
         idle.gesture(s,goal)
         if(brace>.001) {
-          foot.x+=.048*brace*s
-          foot.z+=.075*brace*s
           palm.lerp(temp.set(.278*s,-.382+.031*s*Math.sin(time*3),-.117+.114*s),brace)
           goal.grip*=1-.77*brace
         }
