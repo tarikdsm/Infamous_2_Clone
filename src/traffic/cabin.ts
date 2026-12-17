@@ -1,4 +1,4 @@
-import { amber, carbon, glass, gunmetal, paint, piano, Shell, signal, silver, tail, trim, wiper, type Point3 } from './shapes.ts'
+import { twoTone, amber, carbon, glass, gunmetal, paint, piano, Shell, signal, silver, tail, trim, wiper, type Point3 } from './shapes.ts'
 import type { Model } from './drivers.ts'
 import { profiles, type Profile } from './profile.ts'
 import { bead, lerp, mix, patch } from './surface.ts'
@@ -95,7 +95,7 @@ function mirrors(s:Shell,p:Profile,a:number,detail:boolean) {
 
 function top(s:Shell,p:Profile,detail:boolean) {
   const {m,hatch,taxi,pickup,van,glass:g}=p
-  const color=hatch?piano:paint
+  const color=hatch||pickup?twoTone:paint
   const n=detail?16:6,r=detail?22:7
   s.surface(color,n,r,(i,j)=>p.roof(2*i/n-1,j/r),false,true)
   s.surface(carbon,n,2,(i,j)=>{
@@ -143,7 +143,7 @@ function top(s:Shell,p:Profile,detail:boolean) {
       const [x,y,z]=p.roof(u,1)
       return [1.087*x,y+.057+.015*Math.sin(v*Math.PI)+d,z-.103+.283*v]
     }
-    s.surface(piano,18,4,(i,j)=>spoiler(i/9-1,j*.25,0),false,true)
+    s.surface(twoTone,18,4,(i,j)=>spoiler(i/9-1,j*.25,0),false,true)
     s.surface(trim,18,1,(i,j)=>spoiler(i/9-1,1,-.036*j))
     s.surface(tail,10,1,(i,j)=>spoiler(i/16-.3125,1.015,-.029+.016*j))
     for(const a of [-1,1]){

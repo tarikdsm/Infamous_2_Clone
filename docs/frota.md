@@ -8,10 +8,20 @@ Em Porto Âmbar, os 49 veículos que circulam entre a orla, as colinas e o centr
 | --- | --- | --- |
 | Compacto | Cintura ascendente, teto escuro, vigia e aerofólio curto | Cinco raios em Y, pinças vermelhas, duas lâminas de luz na frente e faixa traseira |
 | Táxi | Capô baixo, teto em arco, quatro portas e porta-malas dedicado | Quatorze raios, grade cromada, faróis duplos, taxímetro, faixa xadrez e letreiro |
-| Furgão | Teto alto com nervuras, porta lateral com trilho e duas portas traseiras | Rodas de aço ventiladas, anteparo da cabine, compartimento de carga com grafismo marítimo |
+| Furgão | Teto alto com nervuras, porta lateral com trilho e duas portas traseiras | Rodas de aço ventiladas, anteparo da cabine, compartimento de carga com identificação de serviço |
 | Picape | Para-lamas largos, estribos, protetor frontal e caçamba com ranhuras | Seis raios escuros com rebordo metálico, caixas e maleta presas por duas cintas |
 
 Os modelos usam peças desenhadas para o jogo. A posição de cada carro na lista de circulação define um número de placa estável. A dianteira e a traseira compartilham o mesmo número, que o material desenha no plano de cada placa. As inscrições PA identificam Porto Âmbar.
+
+## Pinturas e serviços de Porto Âmbar
+
+O furgão azul transporta Gelo do Cais. O verde atende à banca Lima da Feira da Maré. A Maré Entregas usa o furgão claro e a Farol Energia leva ferramentas no amarelo. Os táxis mantêm a carroceria amarela e a faixa xadrez. Um medalhão na porta identifica Porto, Orla, Centro ou Cais. Os três últimos números da placa aparecem no teto dos táxis e dos furgões, onde podem ser lidos a partir de um fio.
+
+Cada modelo tem quatro conjuntos de grafismos. Há compactos com teto contrastante e faixas esportivas, picapes com frisos largos e diferentes combinações de caixas e cintas, além de variações nos bancos e nas roupas dos motoristas. A seleção usa uma placa estável por veículo. Sair do bairro, voltar ou mudar a qualidade gráfica preserva essa identidade.
+
+A distribuição inicial passou de 20 para 29 combinações de modelo, cor e grafismo entre os 49 carros. Nas 1.056 posições de câmera do ensaio de cobertura, 65 pontos tinham ao menos uma combinação repetida num raio de 52 m. Antes havia 439. A contagem considera todas as direções, mesmo quando há prédios no caminho.
+
+A textura em `src/traffic/lettering.ts` reúne os desenhos vetoriais, os textos e o molde dos algarismos. Cada instância lê a sua parte da folha sobre a própria pintura, sem criar polígonos sobrepostos à chapa. O vinil tem brilho e rugosidade próprios. A inversão no eixo longitudinal conserva a leitura do lado oposto.
 
 ## Malhas, contato e materiais
 
@@ -22,6 +32,10 @@ A cabine inclui encostos, apoios de cabeça, painel, instrumentos, espelhos, vol
 As instâncias compartilham um material de carroceria, um de profundidade, um para as janelas e um para as sombras e luzes projetadas no asfalto. As quatro formas dos vidros usam malhas de mesma topologia e um único envio transparente. O modelo da instância escolhe posições e normais previamente calculadas. Nos vidros traseiros da área de carga do furgão, a superfície refletiva é opaca.
 
 A pintura, as ligas, a borracha, os vidros e as lentes têm respostas diferentes à luz. O cenário fornece o mapa de ambiente. Uma projeção aproximada do horizonte do porto complementa o reflexo conforme mudam o ponto de vista e a posição do carro. A película e a chuva suavizam os contornos desse reflexo. A vigia traseira mostra filamentos de desembaçador de perto. As gotas aderem às coordenadas locais da carroceria. As palhetas seguem a curvatura do para-brisa e da vigia do compacto. O traçado das áreas limpas da chuva acompanha a posição e a fase de cada palheta. As lanternas reagem à frenagem, as setas anunciam as curvas e a projeção no asfalto depende da chuva e da noite.
+
+Com qualidade Alta ou Ultra, a iluminação local usa a altura dos prédios, um tom por fachada, possíveis vitrines no térreo e a posição das lâmpadas dos postes. A frota gera esse mapa de 256 × 256 texels uma vez por cidade. Cada amostra corresponde a 1,5 m de rua. A projeção consulta a vizinhança na direção do reflexo e acrescenta a luz do poste sob o qual o veículo passa. É uma aproximação estática das fachadas. Pessoas e carros próximos ficam fora do reflexo. O efeito cai suavemente até 28 m e desliga com efeitos reduzidos. Os faróis projetam dois focos próximos que se alargam e se sobrepõem com a distância.
+
+O ritmo de cada limpador depende da placa. A posição das palhetas na chapa, o desenho da sombra e os arcos limpos no vidro usam o mesmo relógio. Em cada ponto da área varrida, a água volta conforme o tempo desde a última passagem. Duas escalas de gotas aderem ao vidro, formam rastros e alteram os reflexos a até 13 m. Com efeitos reduzidos, as gotas ficam estáticas e a limpeza média do arco permanece constante.
 
 ## Pouso e suspensão
 
@@ -51,19 +65,19 @@ A distância da câmera determina a malha. A troca de volta ocorre 2,4 m depois 
 | Triângulos por carroceria | Próxima | Rua | Silhueta |
 | --- | ---: | ---: | ---: |
 | Compacto | 40.188 | 4.478 | 528 |
-| Táxi | 40.030 | 4.654 | 564 |
-| Furgão | 44.334 | 5.314 | 588 |
+| Táxi | 39.822 | 4.494 | 552 |
+| Furgão | 43.536 | 5.074 | 564 |
 | Picape | 42.720 | 4.906 | 544 |
 
 Os quatro perfis em três faixas geram doze lotes de carroceria. Os vidros acrescentam 1.088 triângulos por carro nas duas primeiras faixas. Um retângulo de dois triângulos por veículo próximo projeta luzes e sombras de contato no piso. Os lotes vazios ficam ocultos. Há no máximo 14 envios por passe principal da frota.
 
 Para comparar as três malhas sob a mesma câmera, use `node tools/traffic/preview.mjs fleet-faixas studio angles=frente,rua,longe`. Nesse modo de inspeção, apenas a seleção da malha recebe uma distância artificial.
 
-O teste de cobertura usa 1.056 posições espaçadas em dez metros sobre a cidade, com a câmera a 1,6 m do chão em Ultra. Na distribuição inicial dos 49 veículos, a frota submeteu em média 53.797 triângulos e 8,6 lotes por posição, com máximo de 134.572 triângulos. A contagem considera os lotes enviados, inclusive quando parte da geometria está atrás da câmera. O máximo observado foi de 12 lotes. O passe de sombras fica fora dessa contagem.
+O teste de cobertura usa 1.056 posições espaçadas em dez metros sobre a cidade, com a câmera a 1,6 m do chão em Ultra. Na distribuição inicial dos 49 veículos, a frota submeteu em média 53.088 triângulos e 8,6 lotes por posição, com máximo de 132.878 triângulos. A contagem considera os lotes enviados, inclusive quando parte da geometria está atrás da câmera. O máximo observado foi de 12 lotes. O passe de sombras fica fora dessa contagem.
 
-Sob chuva intensa, nas mesmas posições em Ultra, a média subiu de 53.797 para 54.811 triângulos, com máximo de 136.300. A média continuou em 8,6 lotes. A faixa de índices enviada ao renderizador controla a quantidade de partículas.
+Sob chuva intensa, nas mesmas posições em Ultra, a média subiu de 53.088 para 54.102 triângulos, com máximo de 134.606. A média continuou em 8,6 lotes. A faixa de índices enviada ao renderizador controla a quantidade de partículas.
 
-A frota anterior nas mesmas 1.056 posições enviava 42.904 triângulos e 8,2 lotes em média. As matrizes, índices e atributos dos lotes de todos os níveis passam de 2,36 MiB para 8,23 MiB, contados pelos tamanhos dos vetores tipados. Esse valor inclui malhas ocultas e exclui programas, mapas de sombra e outros recursos do renderizador.
+A revisão `750e512` enviava 53.797 triângulos e 8,6 lotes em média nas mesmas 1.056 posições em piso seco. As matrizes, índices e atributos dos lotes de todos os níveis passam de 8,23 MiB para 8,14 MiB, contados pelos tamanhos dos vetores tipados. Esse valor inclui malhas ocultas e exclui programas, texturas, mapas de sombra e outros recursos do renderizador. A folha de grafismos em RGBA de 1024 × 1024 usa 4 MiB em resolução integral e cerca de 5,33 MiB incluindo as versões reduzidas para filtragem à distância. O mapa de luz local em RGBA ocupa mais 256 KiB.
 
 ## Custo de renderização
 
@@ -93,6 +107,20 @@ Três repetições do mesmo ensaio compararam a revisão `14a1a08` e os efeitos 
 
 Na comparação de cada par de medições, o aumento de mediana ficou entre zero e 0,002 ms. O p95 variou bastante nas duas versões. Na vista do furgão ficou entre 0,258 e 1,175 ms na anterior e entre 0,261 e 1,064 ms na nova. Os tempos acima são do passe da frota na GPU. A amostragem dos pés na CPU e a animação de Íris ficam fora desse ensaio.
 
+### Pintura, chuva nos vidros e iluminação de rua
+
+A referência `750e512` já inclui suspensão, contato das botas e borrifos dos pneus. Dois ensaios com as novas pinturas, a chuva nos vidros, os faróis e os reflexos de fachada mediram as medianas abaixo. O aparelho enviou dez lotes por vista em ambas as versões.
+
+| Câmera | Revisão `750e512` | Com grafismos, vidros e luz local |
+| --- | ---: | ---: |
+| Avenida, vista elevada | 0,088 ms | 0,095 ms |
+| Compacto em primeiro plano | 0,193–0,197 ms | 0,217–0,219 ms |
+| Furgão sob chuva | 0,237–0,239 ms | 0,270–0,274 ms |
+
+A diferença pareada de mediana ficou entre 0,007 e 0,035 ms. O p95 variou entre 0,215 e 1,596 ms na referência e entre 0,257 e 0,601 ms com as mudanças, considerando todas as vistas e repetições. Esses percentis oscilaram bastante no mesmo computador. O ensaio isola o tempo da frota na GPU e não mede a taxa de quadros do jogo.
+
+Em etapas separadas, os grafismos e as gotas acrescentaram entre 0,009 e 0,014 ms à mediana da referência. O protótipo de iluminação acrescentou até 0,015 ms à versão com os grafismos e as gotas. Depois desse ensaio, os dois feixes ganharam um foco de luz junto a cada farol. A tabela já inclui esses focos.
+
 ## Verificação
 
 Execute na raiz do projeto, após instalar as dependências.
@@ -101,4 +129,5 @@ Execute na raiz do projeto, após instalar as dependências.
 - `node tools/traffic/ride.mjs` usa o jogador e os controles do jogo para embarcar, permanecer sobre o teto numa curva e saltar para a calçada.
 - `node tools/traffic/preview.mjs fleet-rua` produz 14 vistas com a frota em movimento, inclusive chuva, noite e pouso. As imagens vão para `output/traffic/fleet-rua`.
 - `node tools/traffic/preview.mjs fleet-modelos studio` produz dez vistas fixas de cada veículo na mesma rua. Para focar duas vistas de dois modelos, acrescente `only=compacto,taxi angles=frente,lateral`. O argumento `angles=rosto,maos,retrato,vigia,limpadores` seleciona as vistas de detalhe para inspecionar os condutores e as palhetas.
+- `node tools/traffic/preview.mjs fleet-pintura studio variantes only=furgao,taxi angles=lateral,teto` mostra as quatro variantes de cada serviço. Para comparar as duas portas e os três níveis de detalhe, use `angles=lateral,lado-direito,lado-rua,lado-longe`.
 - `node tools/traffic/preview.mjs gpu height=1080` mede o passe isolado com o temporizador do WebGL 2. O navegador precisa expor `EXT_disjoint_timer_query_webgl2`. O ensaio exclui o pós-processamento e as demais malhas da cidade.

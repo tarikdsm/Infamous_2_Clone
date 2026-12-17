@@ -11,7 +11,7 @@ export function createTraffic(city:CityLayout,world:Queries) {
   const previous=state.cars.map(car=>({...car}))
   const visible=state.cars.map(car=>({...car}))
   const suspension=new Suspension(state.cars)
-  const scene=vehicleScene(visible,suspension)
+  const scene=vehicleScene(visible,suspension,city)
   function snapshot(){
     for(let i=0;i<state.cars.length;i++){
       const from=previous[i], now=state.cars[i]

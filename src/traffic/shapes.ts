@@ -4,6 +4,10 @@ export type Point3 = [number,number,number]
 export const paint=1, headlamp=2, tail=3, signal=4, cabin=5, glass=6, silver=7, rubber=8, daytime=9, wiper=10
 export const plate=11, lens=12, piano=13, gunmetal=14, amber=15
 export const carbon=0x161c25, trim=0x28323c, ivory=0xf0e8d7
+// The high byte tags a surface for per-car variation. Preserve the
+// authored colour and the joint, even on the driver's moving sleeves.
+export const twoTone=0x1000000+paint,upholstery=0x2000000,uniform=0x3000000
+export const straps=0x4000000,parcelWrap=0x5000000
 const tints=[0xffffff,0xffffff,0xffffff,0xffffff,0xffffff,0xffffff,0x29445a,0xb8c4c7,0x30313a,0xe9f9ff,0x181e26,
   0xf3f1e4,0x35526c,0x15202d,0x72828d,0xffc260]
 
@@ -20,7 +24,9 @@ export class Shell {
 
   private point(p:Point3, c:number) {
     this.xyz.push(p[0],p[1],p[2])
-    this.channels.push(this.joint*16+(c<tints.length?c:0),this.pivot[0],this.pivot[1],this.pivot[2])
+    const tag=c>>>24
+    c&=0xffffff
+    this.channels.push(this.joint*16+(c<tints.length?c:0)+tag*.125,this.pivot[0],this.pivot[1],this.pivot[2])
     if(this.lastColor!==c){
       this.tint.set(tints[c]??c)
       this.lastColor=c

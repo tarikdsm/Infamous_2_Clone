@@ -9,6 +9,7 @@ try {
   const height=Number(process.argv.find(arg=>/^height=(810|1080|1440|2160)$/.test(arg))?.slice(7)??810)
   const studio=process.argv.includes('studio')
   const profile=process.argv.includes('gpu')
+  const variants=process.argv.includes('variantes')?[0,1,2,3]:[undefined]
   const angles=process.argv.find(arg=>arg.startsWith('angles='))?.slice(7).split(',')
   const include=process.argv.find(arg=>arg.startsWith('only='))?.slice(5).split(',')
   await server.listen()
@@ -28,13 +29,19 @@ try {
     if(errors.length) throw new Error(errors[0])
   } else if(studio) {
     const names=['compacto','taxi','furgao','picape']
-    for(const [kind,name] of names.entries()){
-      if(include && !include.includes(name))continue
+    for(const [kind,modelName] of names.entries())for(const style of variants){
+      if(include && !include.includes(modelName))continue
+      const name=modelName+(style===undefined?'':'-'+style)
       const h=kind===2 ? 1.17 : kind===3 ? 1 : .82
       const shotAt=(angle,eye,look=[0,h,0],fov=31,options={})=>
-        (!angles||angles.includes(angle))&&shot(name+'-'+angle,{model:kind,eye,look,fov,...options})
+        (!angles||angles.includes(angle))&&shot(name+'-'+angle,{model:kind,style,eye,look,fov,...options})
       await shotAt('frente',[-3.66,h+.46,-5.14])
       if(angles){
+        await shotAt('lado-direito',[5.84,h+.16,0])
+        await shotAt('tres-quartos',[-3.79,h+.44,4.99])
+        await shotAt('lado-rua',[-5.84,h+.16,0],undefined,31,{lod:'street'})
+        await shotAt('lado-longe',[-5.84,h+.16,0],undefined,31,{lod:'far'})
+        await shotAt('borrifo',[-2.67,.52,4.74],[-.38,.45,1.61],31,{weather:'storm',speed:7.33,clock:2.13})
         await shotAt('rua',[-3.66,h+.46,-5.14],undefined,31,{lod:'street'})
         await shotAt('longe',[-3.66,h+.46,-5.14],undefined,31,{lod:'far'})
         const j=kind===2?-.928:kind===3?-.49:-.345

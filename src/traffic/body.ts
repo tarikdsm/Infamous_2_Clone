@@ -75,16 +75,6 @@ function skin(s:Shell,p:Profile,a:number,detail:boolean) {
     const z=mix(-mid,mid,i/(detail?16:3))
     return p.side(a,z,p.base+[.001,.049,.086][j],j===1?.013:.006)
   },false,a>0)
-  if(p.taxi){
-    const count=detail?26:20
-    const step=(2*mid-.139)/count
-    for(let i=0;i<count;i++)for(let j=0;j<2;j++){
-      s.surface((i+j)%2?0xf4d285:0x152f44,1,1,(u,v)=>{
-        const z=-mid+.069+(i+u)*step
-        return p.side(a,z,p.belt(z)-.318+(j+v)*.048,detail?.009:.019)
-      },false,a>0)
-    }
-  }
   if(!detail)return
   const side=(z:number,y:number,d=.009)=>p.side(a,z,y,d)
   bead(s,p.pickup?trim:silver,16,t=>side(mix(-mid+.04,mid-.03,t),p.base+.063,.016),.007,[a,0,0],5)

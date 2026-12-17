@@ -78,7 +78,8 @@ test('steering follows road curvature, glazing follows the suspension and stoppe
   assert.equal(stance.getY(0),pane.getY(0))
   assert.equal(stance.getZ(0),pane.getZ(0))
   // The water on the glass and the physical blade share a sweep phase.
-  assert.equal(pane.getW(0),4*body.geometry.getAttribute('enamel').getZ(0))
+  const serial=body.geometry.getAttribute('enamel').getW(0)
+  assert.ok(Math.abs(pane.getW(0)-(serial%997)*2*Math.PI/997)<1e-6)
   assert.equal(pavement.geometry.getAttribute('footprint').getY(0),1)
   car.speed=0
   for(let i=4;i<=20;i++) approach(6,i*.1)

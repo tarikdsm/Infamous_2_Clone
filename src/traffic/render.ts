@@ -1,17 +1,17 @@
 import {
-  Color, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3,
+  Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3,
 } from 'three'
+import { districtLight } from './light.ts'
+import { livery, registration, type Livery } from './livery.ts'
 import { pool } from './road.ts'
 import { roofHeight } from './roof.ts'
 import { Suspension } from './suspension.ts'
 import { depth, finish } from './finish.ts'
 import { windows } from './windows.ts'
-import type { Quality } from '../contracts.ts'
+import type { CityLayout, Quality } from '../contracts.ts'
 import { vehicle } from './models.ts'
 import { models, type Vehicle } from './drivers.ts'
 
-const colors=[0xe7754c,0x73a5ad,0xcac4b5,0x194160,0x9e3336,0x52876d,0x495362,0xa4c2cb,0xe7dac4,0x416795].map(n=>new Color(n))
-const taxi=new Color(0xfdb423), cargo=new Color(0xf4dfc2)
 const names=['Compactos','Táxis','Entregas','Picapes']
 const close:Record<Quality,number>={low:9,medium:13,high:17,ultra:20}
 const street:Record<Quality,number>={low:25,medium:34,high:43,ultra:52}
@@ -38,44 +38,49 @@ function batch(kind:number,lod:number,capacity:number,material:MeshStandardMater
   mesh.receiveShadow=true
   const state=new InstancedBufferAttribute(new Float32Array(capacity*4),4)
   const paint=new InstancedBufferAttribute(new Float32Array(capacity*4),4)
+  const scheme=new InstancedBufferAttribute(new Float32Array(capacity*4),4)
   const stance=new InstancedBufferAttribute(new Float32Array(capacity*4),4)
+  g.setAttribute('edition',scheme)
   g.setAttribute('motion',state)
   g.setAttribute('enamel',paint)
   g.setAttribute('stance',stance)
   mesh.count=0
   return {
     mesh,
-    add(car:Vehicle,mx:Matrix4,time:number,turn:number,heave:number,roll:number,pitch:number,serial:number) {
+    add(car:Vehicle,mx:Matrix4,time:number,turn:number,heave:number,roll:number,pitch:number,style:Livery) {
       const i=mesh.count++
       mesh.setMatrixAt(i,mx)
-      const c=kind===1 ? taxi : kind===2 && car.paint<7 ? cargo : colors[car.paint]
+      const {base:c,trim,serial,variant}=style
       paint.setXYZW(i,c.r,c.g,c.b,serial)
+      scheme.setXYZW(i,trim.r,trim.g,trim.b,variant)
       stance.setXYZW(i,heave,roll,pitch,kind)
       state.setXYZW(i,(car.mileage/car.model.wheel)%(2*Math.PI),turn,+car.brakes,
-        car.indicator && Math.sin(time*9.36)>.1 ? 1 : 0)
-      return c.b*4
+        car.indicator && Math.sin(time*9.36+style.phase)>.1 ? 1 : 0)
+      return style.phase
     },
     publish() {
       mesh.visible=mesh.count>0
-      if(mesh.visible) mesh.instanceMatrix.needsUpdate=state.needsUpdate=paint.needsUpdate=stance.needsUpdate=true
+      if(mesh.visible) mesh.instanceMatrix.needsUpdate=state.needsUpdate=paint.needsUpdate=stance.needsUpdate=scheme.needsUpdate=true
     },
   }
 }
 
-export function vehicleScene(cars:Vehicle[],suspension=new Suspension(cars)) {
+export function vehicleScene(cars:Vehicle[],suspension=new Suspension(cars),city?:CityLayout) {
   const root=new Group()
   root.name='Trânsito'
   const illumination={value:0}
   const weather={value:new Vector3()}
-  const coat=finish(illumination,weather)
+  const district={map:{value:city?districtLight(city):null},strength:{value:0}}
+  const coat=finish(illumination,weather,district)
   const shadow=depth(weather)
   const capacity=models.map((_,kind)=>cars.filter(c=>c.kind===kind).length)
   const body=Array.from({length:12},(_,i)=>batch(i%4,Math.floor(i/4),capacity[i%4],coat))
   const roofs=models.map((m,i)=>roofHeight(body[i].mesh.geometry,m))
+  const styles=cars.map((c,j)=>livery(c.kind,c.paint,registration(j)))
   const levels=new Uint8Array(cars.length).fill(3)
   const pavement=pool(cars.length,illumination,weather)
   const {mesh:road,footprint}=pavement
-  const pane=windows(cars.length,weather)
+  const pane=windows(cars.length,weather,district)
   const glass=pane.mesh
   glass.count=road.count=0
   road.frustumCulled=false
@@ -97,6 +102,7 @@ export function vehicleScene(cars:Vehicle[],suspension=new Suspension(cars)) {
       const max=far[quality]**2
       const detail=close[quality]**2,detailOut=(close[quality]+2.4)**2
       const mid=street[quality]**2,midOut=(street[quality]+4.1)**2
+      district.strength.value=city && !reduced && (quality==='ultra'||quality==='high') ? 1 : 0
       illumination.value=Math.min(1,.67*storm+night)
       weather.value.set(storm,night,time)
       const response=1-Math.exp(-10*Math.min(.1,Math.max(0,time-lastTime)))
@@ -127,7 +133,7 @@ export function vehicleScene(cars:Vehicle[],suspension=new Suspension(cars)) {
         const pitch=compression[j]+(load-compression[j])*response
         compression[j]=pitch
         const pose=suspension.sample(j,car,heave,roll,pitch)
-        const phase=body[car.kind+lod*4].add(car,matrix,time,turn,pose.x,pose.y,pose.z,1000+(j*137+617)%9000)
+        const phase=body[car.kind+lod*4].add(car,matrix,time,turn,pose.x,pose.y,pose.z,styles[j])
         if(near) pane.add(car.kind,matrix,pose.x,pose.y,pose.z,phase)
         if(dist<108*108){
           const m=car.model
@@ -141,13 +147,14 @@ export function vehicleScene(cars:Vehicle[],suspension=new Suspension(cars)) {
       }
       for(let j=0;j<body.length;j++) body[j].publish()
       pavement.publish(quality,spraying)
-      pane.publish()
+      pane.publish(reduced)
     },
     dispose(){
       for (const b of body) {
         b.mesh.geometry.dispose()
         b.mesh.dispose()
       }
+      district.map.value?.dispose()
       coat.dispose()
       shadow.dispose()
       for(const mesh of [road,glass]) {

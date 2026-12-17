@@ -1,4 +1,4 @@
-import { carbon, glass, headlamp, ivory, paint, piano, Shell, signal, tail, trim, type Point3 } from './shapes.ts'
+import { twoTone, parcelWrap, carbon, glass, headlamp, ivory, paint, piano, Shell, signal, tail, trim, type Point3 } from './shapes.ts'
 import type { Profile } from './profile.ts'
 import { mix } from './surface.ts'
 
@@ -62,10 +62,6 @@ function flank(s:Shell,p:Profile,a:number) {
   }
   s.surface(glass,4,2,(i,j)=>p.sideGlass(a,i/4,j/2),false,a>0)
   if(!van&&!pickup)s.surface(carbon,1,2,(i,j)=>p.sideGlass(a,.476+.052*i,.5*j,.018),false,a>0)
-  if(p.taxi)s.surface(0x493a2b,3,1,(i,j)=>{
-    const u=-.95+.631*i
-    return [a*(p.w+.009),p.belt(u)-.309+j*.095,u]
-  },false,a>0)
   const [x,y,q]=p.sideGlass(a,.185,.153)
   const mirror=van||pickup?trim:paint
   s.face(carbon,[[x,y,q],[a*(p.w+.041),y+.039,q-.019],[x-a*.011,y-.063,q+.008]])
@@ -79,15 +75,6 @@ function freight(s:Shell,p:Profile) {
   s.hull(paint,[[b-.061,w-.033,start,end,.109],[h-.117,w-.086,start-.021,end,.114],
     [h-.028,w-.165,start,end-.058,.149]])
   for(const a of [-1,1]){
-    const mural=(c:number,y:number,height:number,d:number)=>{
-      s.surface(c,2,1,(i,j)=>{
-        const y0=b+y+.047*Math.sin(1.81*(i-.59))+height*j
-        return [a*(w-.025-.054*(y0-b)+d),y0,mix(start+.101,end-.161,i/2)]
-      },false,a>0)
-    }
-    mural(0x144a5e,.115,.56,.008)
-    mural(0x087a80,.13,.26,.015)
-    mural(0xffb144,.15,.043,.019)
     s.surface(glass,1,1,(i,j)=>[a*(.054+i*.611),b+.199+j*.579,end+.013])
   }
 }
@@ -97,13 +84,13 @@ export function distant(s:Shell,p:Profile) {
     cap(s,p,a)
     flank(s,p,a)
   }
-  s.surface(p.hatch?piano:paint,4,4,(i,j)=>p.roof([-1,-.711,0,.711,1][i],j*.25),false,true)
+  s.surface(p.hatch||p.pickup?twoTone:paint,4,4,(i,j)=>p.roof([-1,-.711,0,.711,1][i],j*.25),false,true)
   const w=p.w-.081,z=p.edge
   s.face(carbon,[[-w,p.base,-z],[w,p.base,-z],[w,p.base,z],[-w,p.base,z]])
   if(p.van)freight(s,p)
   if(p.pickup) {
     const b=p.m.bonnet,k=p.glass.back
     s.box(0x232e35,0,b+.078,(p.l+k)*.5,2*w,.057,p.l-k-.174)
-    s.box(0x98623d,0,b+.229,k+.485,1.207,.294,.53)
+    s.box(parcelWrap+0x98623d,0,b+.229,k+.485,1.207,.294,.53)
   }
 }

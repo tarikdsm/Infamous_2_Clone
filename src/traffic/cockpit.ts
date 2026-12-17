@@ -1,9 +1,10 @@
 import { carbon, glass, gunmetal, piano, Shell, silver, trim, type Point3 } from './shapes.ts'
 import type { Profile } from './profile.ts'
 import { bead, lerp, mix } from './surface.ts'
+import { uniform, upholstery } from './shapes.ts'
 import { head, skin, hair } from './motorist.ts'
 
-const clothes=[0x3c8196,0xe6d0a8,0xdee8ea,0x68413d]
+const clothes=[0x3c8196,0xe6d0a8,0xdee8ea,0x68413d].map(color=>uniform+color)
 
 // Sweep one continuous surface from the elbow across the wrist into the
 // palm. Tangents blend across that joint rather than intersecting two cones.
@@ -51,7 +52,7 @@ function seats(s:Shell,p:Profile,x:number,e:number,z:number) {
   const {taxi,hatch}=p
   for(const a of [-1,1]){
     const u=x*a
-    const fabric=taxi?0x635447:hatch?0x2e414a:0x35444c
+    const fabric=upholstery+(taxi?0x635447:hatch?0x2e414a:0x35444c)
     s.loft(fabric,u,z+.201,[[e-.653,.217,.107,-.059],[e-.315,.209,.113,.018],
       [e-.179,.19,.093,.034],[e-.132,.133,.079,.046]],12)
     s.loft(trim,u,z+.233,[[e-.116,.069,.041,0],[e-.104,.101,.058,0],

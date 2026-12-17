@@ -1,4 +1,5 @@
 import { DoubleSide, Float32BufferAttribute, InstancedBufferAttribute, InstancedMesh, ShaderMaterial, type Matrix4 } from 'three'
+import type { DistrictLight } from './light.ts'
 import { Shell } from './shapes.ts'
 import { skyReflection, suspension, sweepAngle, type Climate } from './finish.ts'
 import { profiles, type Profile } from './profile.ts'
@@ -33,7 +34,7 @@ export function panes(p:Profile) {
   return g
 }
 
-export function windows(capacity:number,weather:Climate) {
+export function windows(capacity:number,weather:Climate,area:DistrictLight) {
   const g=panes(profiles[0])
   for(let i=1;i<profiles.length;i++) {
     const shape=panes(profiles[i])
@@ -44,8 +45,9 @@ export function windows(capacity:number,weather:Climate) {
   const stance=new InstancedBufferAttribute(new Float32Array(capacity*4),4)
   g.setAttribute('widths',widths)
   g.setAttribute('stance',stance)
+  const calm={value:0}
   const mat=new ShaderMaterial({
-    transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true,uniforms:{weather},
+    transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true,uniforms:{weather,calm,district:area.map,districtGain:area.strength},
     vertexShader:suspension+`
       uniform vec3 weather;
       ${sweepAngle}
@@ -56,7 +58,7 @@ export function windows(capacity:number,weather:Climate) {
       varying vec3 world,orientation,frame;
       varying vec3 coord;
       varying vec4 wash;
-      varying float blade;
+      varying vec2 clock;
       void main() {
         vec3 p=position,n=normal;
         if(widths.x==1.) {p=p1;n=n1;}
@@ -68,15 +70,15 @@ export function windows(capacity:number,weather:Climate) {
           widths.w*smoothstep(widths.y-.023,widths.y+.023,panel.x);
         coord=vec3(panel.z<1.5?p.x:p.z,p.y,tint);
         wash=vec4(0.);
-        blade=0.;
+        clock=vec2(stance.w,0.);
         if(weather.x>.02) {
           if(panel.z==0.) {
             vec4 sector=sectors[int(widths.x)];
             wash=vec4(sector.xy-p.xx,(p.y-sector.z)/sector.w,reach[int(widths.x)]);
-            blade=bladeAngle(false,stance.w);
+            clock.y=mod(bladeClock(false,stance.w),6.2831853);
           } else if(panel.z==1.&&widths.x==0.) {
             wash=vec4(p.xx,(p.y-${rear.origin.toFixed(8)})/${rear.cos.toFixed(8)},${rear.reach});
-            blade=bladeAngle(true,stance.w);
+            clock.y=mod(bladeClock(true,stance.w),6.2831853);
           }
         }
         world=(instanceMatrix*vec4(spring(p),1.)).xyz;
@@ -88,15 +90,38 @@ export function windows(capacity:number,weather:Climate) {
       varying vec3 world,orientation,frame;
       varying vec3 coord;
       varying vec4 wash;
-      varying float blade;
+      varying vec2 clock;
+      uniform float calm;
       float swept(vec2 q) {
         float radius=length(q);
-        float angle=q.x/max(radius,.001);
-        float edge=cos(.163+(frame.z<.5?1.322:2.596)*weather.x);
-        float sector=smoothstep(.028,.069,q.y)*smoothstep(edge-.024,edge+.035,angle);
+        float arc=(frame.z<.5?1.322:2.596)*weather.x;
+        float angle=acos(clamp(q.x/max(radius,.001),-1.,1.))-.164;
+        float sector=smoothstep(.028,.069,q.y)*(1.-smoothstep(arc-.018,arc+.04,angle));
         float pressure=1.-smoothstep(wash.w-.01,wash.w+.009,radius);
-        float recent=1.-smoothstep(.026,.33,abs(angle-cos(.164+blade)));
-        return sector*pressure*(.73+.25*recent);
+        // Invert the blade's cosine trajectory. Count the time since the
+        // last crossing on either stroke, including a wrap at rest.
+        float pass=acos(clamp(1.-2.*angle/max(.003,arc),-1.,1.));
+        float a=clock.y;
+        float age=a<pass?a+pass:a<6.2831853-pass?a-pass:a+pass-6.2831853;
+        float returnWet=smoothstep(.05,4.1,age);
+        return sector*pressure*mix(.985-.67*returnWet,.8,calm);
+      }
+      vec3 bead(vec2 uv,float velocity){
+        vec3 cell=fract(floor(uv).xyx*vec3(.178,.193,.229)+clock.x);
+        cell+=dot(cell,cell.yxz+31.26);
+        vec3 rand3=fract((cell.xxy+cell.yzz)*cell.zyx);
+        float life=fract(rand3.x+velocity*(1.-calm)*weather.z*(.31+.29*rand3.z));
+        float size=smoothstep(.03,.27,life)*(1.-smoothstep(.84,1.,life));
+        vec2 d=fract(uv)-.21-.58*rand3.xy;
+        d.y+=.17*(life*life-.4);
+        d.x-=d.y*(frame.z<1.5?.08*sign(coord.x):.28);
+        d.y*=.82-.29*life;
+        float radius=(.047+.101*rand3.y)*size;
+        float body=(1.-smoothstep(.68,1.12,length(d)/max(.001,radius)))*smoothstep(.34,.87,rand3.z);
+        float gleam=smoothstep(-.023,.093,d.y-.56*d.x);
+        float trace=(1.-smoothstep(.005,.028,abs(d.x)))*smoothstep(.008,.076,d.y)*
+          (1.-smoothstep(.09,.28,d.y))*life*size*step(.86,rand3.z);
+        return vec3(3.*body*d,body*(.23+.86*gleam)+trace*.33);
       }
       void main() {
         vec3 eye=normalize(cameraPosition-world);
@@ -116,15 +141,12 @@ export function windows(capacity:number,weather:Climate) {
         vec3 reflected=waterfront(world,r,blur);
         float droplet=0.;
         if(wet>.02) {
-          vec2 uv=coord.xy*79.;
-          uv.x+=.18*sin(floor(uv.y)*34.);
-          uv.y+=sin(floor(uv.x)*17.)+weather.z*.87;
-          float mask=fract(sin(dot(floor(uv),vec2(17.4,61.8)))*3829.);
-          vec2 d=(fract(uv)-.5)*vec2(1.,.651+.21*mask);
-          float rim=length(d);
-          droplet=wet*smoothstep(.71,.96,mask)*(1.-smoothstep(.082,.215,rim));
-          droplet*=.25+.75*smoothstep(-.056,.152,d.y-.49*d.x);
-          if(wash.w>0.)droplet*=1.-max(swept(wash.xz),swept(wash.yz));
+          vec2 uv=coord.xy+clock.x*vec2(.13,.18);
+          vec3 drops=bead(uv*vec2(47.,39.),.59)+.57*bead(uv*vec2(116.,98.),.92);
+          float film=wet;
+          if(wash.w>0.)film*=1.-max(swept(wash.xz),swept(wash.yz));
+          droplet=film*drops.z;
+          reflected+=film*vec3(.38,.54,.68)*(drops.y-.54*drops.x);
         }
         float alpha=.215+.48*fresnel+.115*wet+.19*droplet+.386*tint;
         vec3 color=shade+reflected*(.38+.31*fresnel-.085*tint)+droplet*.273;
@@ -157,7 +179,8 @@ export function windows(capacity:number,weather:Climate) {
       stance.setXYZW(i,heave,roll,pitch,phase)
       mesh.setMatrixAt(i,matrix)
     },
-    publish(){
+    publish(reduced:boolean){
+      calm.value=+reduced
       mesh.visible=!!mesh.count
       if(mesh.visible) mesh.instanceMatrix.needsUpdate=widths.needsUpdate=stance.needsUpdate=true
     },

@@ -100,15 +100,21 @@ const fragmentShader=`
     float under=.67*(1.-smoothstep(.03,.57,d))+.22*(1.-smoothstep(.03,.29,d));
     under=max(under,.94*(1.-smoothstep(.05,.35,wheel)));
     float reach=-local.y-1.;
-    float spread=abs(abs(local.x)-.675-.097*reach);
-    float cone=1.-smoothstep(.012,.61+.44*max(0.,reach),spread);
-    float beam=cone*smoothstep(.0,.46,reach)*(1.-smoothstep(.28,2.71,reach))*lighting;
+    float x=max(0.,reach);
+    vec2 offset=local.x+vec2(-.72,.72);
+    vec2 radial=offset/(.67+.56*x);
+    vec2 cone=exp2(-2.44*radial*radial);
+    float falloff=1./(1.+.36*x+.37*x*x);
+    vec2 focus=offset/(.38+.16*x);
+    vec2 core=exp2(-1.83*focus*focus);
+    float beam=(.71*(cone.x+cone.y)+.64*(core.x+core.y))*falloff*smoothstep(.04,.46,x)*
+      (1.-smoothstep(1.74,2.84,x))*lighting;
     float rear=local.y-.96;
     float tail=(1.-smoothstep(.0,.45,abs(abs(local.x)-.76)))*smoothstep(0.,.16,rear)*
       (1.-smoothstep(.12,.84,rear))*((.16+.4*lighting)*shape.y+.28*lighting);
-    float alpha=under+beam*(.28+.078*shape.z)+tail*.49;
+    float alpha=under+beam*(.298+.086*shape.z)+tail*.49;
     if (alpha<.004) discard;
-    vec3 tint=mix(vec3(.002,.004,.008),vec3(1.,.874,.567),smoothstep(.08,.42,reach));
+    vec3 tint=mix(vec3(.002,.004,.008),vec3(1.,.924,.734),smoothstep(.08,.42,reach));
     tint=mix(tint,vec3(1.,.027,.014),smoothstep(.05,.38,rear)*(.22+.78*lighting));
     return vec4(tint,alpha);
   }

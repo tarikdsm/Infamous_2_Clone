@@ -1,18 +1,6 @@
-import { carbon, glass, gunmetal, ivory, paint, piano, Shell, signal, silver, tail, trim, type Point3 } from './shapes.ts'
+import { parcelWrap, straps, carbon, glass, gunmetal, ivory, paint, piano, Shell, signal, silver, tail, trim, type Point3 } from './shapes.ts'
 import type { Profile } from './profile.ts'
 import { bead, mix, patch, section } from './surface.ts'
-
-/** A pair of painted sea birds on the courier's side. Both faces read
- * correctly from the pavement. */
-function seaBird(s:Shell,path:(u:number,v:number)=>Point3) {
-  const feather=(a:number,reach:number,tilt:number)=>{
-    const top=path(a*reach,.419+tilt), root=path(0,-.22)
-    s.face(ivory,[top,path(a*reach*.49,.296+tilt),root,path(a*reach*.54,.087+tilt)])
-    s.face(ivory,[path(a*reach*.49,.296+tilt),path(0,-.009),root])
-  }
-  feather(1,1,.072)
-  feather(-1,.89,-.119)
-}
 
 export function cargoBody(s:Shell,p:Profile,detail:boolean) {
   const {w,l,m,glass:g}=p
@@ -30,22 +18,7 @@ export function cargoBody(s:Shell,p:Profile,detail:boolean) {
   for(const a of [-1,1]){
     const at=(z:number,height:number,d:number):Point3=>[a*(section(y,widths,height)+d),height,z]
     const front=start+.107,end=rear-.142
-    const mural=(color:number,from:number,to:number,level:number,size:number,rise:number,depth:number)=>{
-      const n=detail?24:9
-      s.surface(color,n,2,(i,j)=>{
-        const t=i/n,curve=Math.sin((t-.3)*Math.PI*1.36)
-        const z=mix(from,to,t)
-        return at(z,level+.5*j*size+rise*curve,depth)
-      },false,a>0)
-    }
-    mural(0x0e4559,front,end,b+.104,.544,.049,.006)
-    mural(0x087a80,front,end,b+.115,.301,.06,.009)
-    mural(0xf6a039,front,end,b+.136,.038,.06,.013)
-    for(const [z,height,r] of [[.711,b+.391,.509],[1.459,b+.477,.224]]) {
-      seaBird(s,(u,v)=>at(z+a*u*r,height+v*r,.018))
-    }
     if(detail){
-      mural(0x59c3b3,front,end,b+.224,.015,.068,.014)
       // Side panel returns meet a sliding track, a rubber stop and two
       // recessed steel pull handles. Leave clearance around the rear tyre.
       for(const z of [front-.028,end+.014]){
@@ -91,7 +64,6 @@ export function cargoBody(s:Shell,p:Profile,detail:boolean) {
         s.box(gunmetal,...door(.591,v,.038),.085,.043,.021)
       }
       for(let j=0;j<5;j++)rearPanel(0x4f5b5c,.041,b+.338+.073*j,.552,.005,.02,.002)
-      if(a>0)seaBird(s,(u,v)=>door(.35+u*.153,b+.584+v*.161,.029))
       // Raised reinforcement ribs reflect as the roof passes under a wire.
       for(let i=1;i<=3;i++){
         const x=a*(i-.5)*.197
@@ -113,7 +85,7 @@ export function cargoBody(s:Shell,p:Profile,detail:boolean) {
 
 function parcel(s:Shell,center:number,front:number,back:number,lo:number,top:number,i:number) {
   const steel=i===1,w=.191
-  const boxColor=steel?0x507580:i===0?0x956343:0xb08352
+  const boxColor=parcelWrap+(steel?0x507580:i===0?0x956343:0xb08352)
   const binding=steel?0x2d4149:0x815035
   const z=(back+front)*.5,depth=back-front
   s.rounded(boxColor,[[lo,w-.011,front+.008,back-.013,.018],[lo+.015,w,front,back,.014],
@@ -171,12 +143,12 @@ export function cargoBed(s:Shell,p:Profile,detail:boolean) {
     // Straps are routed over the cargo and return to visible tie-downs.
     for(const offset of [.314,.646]) {
       const z=k+offset
-      s.box(0xca5d24,0,height+.009,z,1.22,.012,.037)
+      s.box(straps+0xca5d24,0,height+.009,z,1.22,.012,.037)
       for(const a of [-1,1]){
-        s.face(0xe87b35,[[a*.604,height+.015,z-.019],[a*.604,height+.015,z+.019],
+        s.face(straps+0xe87b35,[[a*.604,height+.015,z-.019],[a*.604,height+.015,z+.019],
           [a*.747,h+.029,z+.019],[a*.747,h+.029,z-.019]])
         s.box(gunmetal,a*.747,h+.021,z,.049,.031,.051)
       }
     }
-  } else s.box(0x956340,0,b+.228,k+.484,1.207,.253,.518)
+  } else s.box(parcelWrap+0x956340,0,b+.228,k+.484,1.207,.253,.518)
 }
