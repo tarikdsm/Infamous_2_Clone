@@ -15,7 +15,7 @@ export class MapCursor {
     this.set(x,z)
   }
   get target() {
-    return destination(this.game.city,this.game.world,this.x,this.z)
+    return destination(this.game.city,this.game.world,this.x,this.z,this.game.traffic?.cars)
   }
   set(x:number,z:number) {
     const p=withinBay(x,z)

@@ -417,7 +417,7 @@ export class Menus {
         return
       case 'recall':
         if(!g.returnPoint) return
-        if(!g.world.canStand(g.returnPoint.pos,.32,1.78)) {
+        if(!g.landingAt(g.returnPoint.pos)) {
           get('#description').textContent='O ponto está ocupado. Aguarde o veículo passar e tente novamente.'
           return
         }

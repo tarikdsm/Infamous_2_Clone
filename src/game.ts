@@ -6,7 +6,7 @@ import type { City, Hero, Landmark, MotionEvent, MotionInput } from './contracts
 import { AudioEngine } from './audio/index.ts'
 import { Activities, timeString, splitString, type Route } from './activities.ts'
 import { bayRadius, skimHeight } from './city/port.ts'
-import { canPlaceReturn, type ReturnPoint } from './free.ts'
+import { arrival, canPlaceReturn, type ReturnPoint } from './free.ts'
 import { createCity } from './city/index.ts'
 import { createHero } from './hero/index.ts'
 import { RaceGhost } from './ghost/index.ts'
@@ -160,6 +160,7 @@ export class Game {
     syncProgress(this.save)
     this.ghost.retryPending(this.save)
   }
+  landingAt(pos:Vector3) { return arrival(this.world,pos,this.traffic.cars) }
   get canSetReturn() {
     const p=this.player
     if (this.down || this.traffic.riding || (p.mode!=='ground' && p.mode!=='wire')) return false
@@ -170,7 +171,8 @@ export class Game {
     this.returnPoint={pos:this.player.pos.clone(),yaw:this.camera.yaw,pitch:this.camera.pitch,name:this.location}
     return true
   }
-  private warp(p: Vector3, yaw: number, savePoint = true, pitch?: number) {
+  private warp(requested: Vector3, yaw: number, savePoint = true, pitch?: number) {
+    const p=this.landingAt(requested) ?? this.city.spawn
     this.player.teleport(p)
     worldMove(this.player.facing,0,-1,yaw)
     this.view.reset()
@@ -258,14 +260,13 @@ export class Game {
       return
     }
     const mark=this.returnPoint
-    if (!water && mark && !this.battle.active && this.world.canStand(mark.pos,.32,1.78)) {
-      this.warp(mark.pos,mark.yaw,false,mark.pitch)
-      this.message('Ponto de retorno',mark.name,'blue',1.42)
+    const atMark=!water && mark && !this.battle.active ? this.landingAt(mark.pos) : null
+    if (mark && atMark) {
+      this.warp(atMark,mark.yaw,false,mark.pitch)
+      this.message('Ponto de retorno',mark.name+(atMark===mark.pos?'':'   /   Rua ocupada, chegada ao lado.'),'blue',1.75)
       return
     }
-    let at = this.checkpoint
-    if (!this.world.canStand(at,.32,1.78)) at = this.city.spawn
-    this.warp(at,Math.atan2(this.checkpointLook.x,-this.checkpointLook.z),false)
+    this.warp(this.checkpoint,Math.atan2(this.checkpointLook.x,-this.checkpointLook.z),false)
     this.message(water ? 'Resgate na baía' : 'Posição recuperada','Você voltou ao último apoio seguro.','blue',1.95)
   }
   private motionEvent(event: MotionEvent) {
