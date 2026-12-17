@@ -1,6 +1,6 @@
 import { ok, equal, deepEqual } from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { catalog, serve, range } from './serve.mjs'
 
 const root=fileURLToPath(new URL('../dist/',import.meta.url))
@@ -17,6 +17,12 @@ for(const [key,file] of files) {
   ok(!/OPEN_?ROUTER_API|sk-or-v\d+-|github_pat_\w+|BEGIN [A-Z ]*PRIVATE KEY|\.env\.local|api\.openrouter\.ai|openrouter\.ai\/api|\blocalhost:\d|\b127\.0\.0\.1:\d/i.test(content),'Dado privado ou endereço de desenvolvimento em '+key)
 }
 for (const name of ['art/ceu.webp','art/porto.webp','art/noite.webp','art/tempestade.webp','music/baia.mp3','music/carga.mp3','music/pulso.mp3','index.html','marca.svg']) ok(files.has(name),name)
+// The city bundle can bootstrap on its own. A reverse dependency on
+// the browser entry can expose uninitialized geometry constants even
+// when the single-file (offline) entry loads successfully.
+const cities=[...files].filter(([name])=>/^assets\/porto-ambar-[\w-]+\.js$/.test(name))
+equal(cities.length,1,'Pacote da cidade ausente')
+await import(pathToFileURL(cities[0][1].path).href)
 deepEqual(range('bytes=-9',100),{start:91,end:99})
 deepEqual(range('bytes=63-',100),{start:63,end:99})
 deepEqual(range('bytes=37-200',100),{start:37,end:99})

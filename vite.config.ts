@@ -11,7 +11,7 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
-            { name: 'porto-ambar', includeDependenciesRecursively:false, test: /[\\/]src[\\/](?:city[\\/]|render[\\/](?:mirror|rainField)\.ts$|motion[\\/]visibility\.ts$)/ },
+            { name: 'porto-ambar', includeDependenciesRecursively:false, test: /[\\/]src[\\/](?:city[\\/]|ferry[\\/]plan\.ts$|render[\\/](?:mirror|rainField)\.ts$|motion[\\/]visibility\.ts$)/ },
             { name: 'three-core', test: /[\\/]three[\\/]build[\\/]three\.core\.js$/ },
             { name: 'three-renderer', test: /[\\/]three[\\/]build[\\/]three\.module\.js$/ },
           ],
