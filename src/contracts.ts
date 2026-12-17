@@ -48,6 +48,8 @@ export interface CityLayout {
   inductors?: Vector3[]
 }
 export interface City extends CityLayout {
+  ferryX: number
+  ferrySpeed: number
   root: Group
   sight: import('./motion/visibility.ts').CableVisibility
   setWeather(storm: number, night: number): void
@@ -110,6 +112,8 @@ export interface Queries {
 export type Palette = 'ambar' | 'mare' | 'brasa' | 'nevoa'
 export type HeroAction = 'shoot' | 'punch' | 'kick' | 'pulse' | 'land' | 'hit' | 'drain'
 export interface HeroPose {
+  /** Rain intensity on clothing, independent of time of day. */
+  storm?: number
   mode: MotionMode | 'down'
   velocity: Vector3
   /** Elapsed seconds since Ascensão started, omitted during ordinary jumps. */

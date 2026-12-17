@@ -7,6 +7,8 @@ import { leafAtlas } from './botany.ts'
 import { architecture } from './buildings.ts'
 import { drawBridge } from './bridge.ts'
 import { drawStation } from './estacao.ts'
+import { ferryPlan } from '../ferry/plan.ts'
+import { createFerryView } from './ferry.ts'
 import { dress } from './fixtures.ts'
 import { Batch, Tile, type Layers } from './geometry.ts'
 import { blockGrid, planCity, sectorCenter, streetGrid } from './layout.ts'
@@ -40,6 +42,8 @@ export function createCity(): City {
   root.add(water,...distant,...port)
   for (const mesh of [...distant,...port]) mesh.layers.enable(harborLayer)
   const depth = cityDepth(water.material.uniforms.tick)
+  const ferry = createFerryView(material,depth)
+  root.add(ferry.root)
   const trees = streetTrees(fixtures, leafAtlas(), water.material.uniforms.tick, weather)
   trees.update(layout.spawn, 'high')
   root.add(...trees.meshes)
@@ -104,7 +108,7 @@ export function createCity(): City {
   }
   return {
     ...layout,
-    root,sight,
+    root,sight,ferryX:ferryPlan.east,ferrySpeed:0,
     overload(at,time,reduced) {
       if (!at) { faults.fill(0); return }
       faults.copyWithin(4,0,8)
@@ -121,6 +125,8 @@ export function createCity(): City {
       water.material.uniforms.tick.value = time
       if(faults[3] && time-faults[2]>2.45) faults.fill(0)
       trees.update(eye,quality)
+      ferry.present(this.ferryX,eye,quality)
+      water.material.uniforms.ferry.value.set(this.ferryX,this.ferrySpeed)
       for (const {x,z,rx=20,rz=20,nearby,detail} of sectors) {
         const dx = Math.max(0, Math.abs(eye.x - x) - rx)
         const dz = Math.max(0, Math.abs(eye.z - z) - rz)
@@ -133,6 +139,7 @@ export function createCity(): City {
       }
     },
     dispose() {
+      ferry.dispose()
       trees.dispose()
       for (const mesh of statics) mesh.geometry.dispose()
       water.geometry.dispose()

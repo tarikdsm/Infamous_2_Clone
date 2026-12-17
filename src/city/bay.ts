@@ -1,4 +1,5 @@
-import { Mesh, type MeshStandardMaterial, PlaneGeometry, ShaderMaterial, UniformsLib, UniformsUtils } from 'three'
+import { Mesh, Vector2, type MeshStandardMaterial, PlaneGeometry, ShaderMaterial, UniformsLib, UniformsUtils } from 'three'
+import { ferryPlan } from '../ferry/plan.ts'
 import { Batch, Tile } from './geometry.ts'
 import { roughNoise, type Weather } from './materials.ts'
 import { Cargo, cargoMaterial, prowStrips } from './cargo.ts'
@@ -21,7 +22,7 @@ export function ocean(level: number, weather: Weather) {
   const emptyShelters = rainShelters({ solids: [] })
   const material = new ShaderMaterial({
     uniforms: {
-      shelters: { value: emptyShelters },
+      shelters: { value: emptyShelters }, ferry: { value: new Vector2(ferryPlan.east,0) },
       ...UniformsUtils.clone(UniformsLib.fog), tick: { value: 0 }, noiseMap: { value: noise }, weather,
       harborWeight: { value: 0 }, harborMap: { value: null }, harborMatrix: { value: new Float32Array(16) },
     },
@@ -47,6 +48,7 @@ export function ocean(level: number, weather: Weather) {
       uniform sampler2D harborMap;
       uniform float tick;
       uniform vec2 weather;
+      uniform vec2 ferry;
       uniform sampler2D noiseMap;
       #include <common>
       #include <fog_pars_fragment>
@@ -102,6 +104,9 @@ export function ocean(level: number, weather: Weather) {
         float boats = berth(q-vec2(25.,-237.),vec2(33.,6.))
                     + berth(q-vec2(-74.,206.),vec2(33.,6.))
                     + berth(q-vec2(202.,-113.),vec2(33.,6.));
+        vec2 dHull = uv-vec2(ferry.x,${ferryPlan.z});
+        vec2 halfHull = vec2(${ferryPlan.halfLength.toFixed(1)},${ferryPlan.halfWidth});
+        boats += berth(dHull+(q-uv)*.38,halfHull);
         float reflection = clamp(docks + boats,.0,1.);
         float dusk = weather.y + weather.x*.58;
         vec3 glint = mix(vec3(1.,.62,.24),vec3(.09,.15,.27),weather.y+weather.x);
@@ -171,6 +176,29 @@ export function ocean(level: number, weather: Weather) {
           harbor += glint * sunlit*(1.-dusk)*(.44*pow(sparkle,37.)+8.*pow(sparkle,385.));
           harbor += vec3(.35,.54,.52)*foam*(.3+.5*a.g)*(1.-dusk*.9);
           color = mix(color,harbor,useMirror);
+        }
+        // Wave trains follow both bow shoulders. Foam breaks up in the
+        // same world-space wind field as the water, including the reflection.
+        if (abs(dHull.x)<40. && abs(dHull.y)<18.) {
+          float speed = min(1.,abs(ferry.y)*.146);
+          float aft = halfHull.x-dHull.x*sign(ferry.y);
+          float flank = abs(dHull.y)-halfHull.y;
+          float trail = aft-2.*halfHull.x;
+          float eddy = .42*capillary.g+.41*a.b+.17*b.r;
+          float chop = eddy-.5;
+          float edge = max(abs(dHull.x)-halfHull.x,flank);
+          float line = 1.-smoothstep(.02,.54+.26*speed,edge-.44*chop);
+          float bow = smoothstep(-.86,.6,aft)*(1.-smoothstep(4.,31.,aft));
+          float breakAt = flank-.284*aft-chop*(1.2+.06*aft);
+          float curl = 1.-smoothstep(.04,1.12+.015*aft,abs(breakAt));
+          float wave = bow*(.38+.62*curl)*(1.-smoothstep(.25,3.7,abs(breakAt)));
+          float churn = smoothstep(-.26,.33,trail)*(1.-smoothstep(1.,21.,trail))
+                     *(1.-smoothstep(-.7,1.3,flank-.17*trail+chop*1.5));
+          float wash = line*(.18+.71*speed)+speed*(wave+.76*churn);
+          float lace = smoothstep(.24,.8,eddy+chop*.73+.19*wash);
+          vec3 spume = mix(vec3(.085,.38,.38),vec3(.82,1.04,.97),lace);
+          spume *= mix(vec3(1.),vec3(.14,.29,.4),dusk);
+          color = mix(color,spume,min(.88,wash*(.26+.74*lace)));
         }
         gl_FragColor = vec4(color, 1.);
         #include <tonemapping_fragment>
