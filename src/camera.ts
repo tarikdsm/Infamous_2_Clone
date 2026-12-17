@@ -185,20 +185,22 @@ export class FollowCamera {
 
   /** While the feet pivot on the roof, swing the camera to the open
    * side of the wall. A manual pan takes over for the rest of this move. */
-  private lower(body: Body, dt:number, busy:boolean) {
+  private lower(body: Body, dt:number, aiming:boolean, locked:boolean) {
     const edge=!!body.lowering
     if(!this.priorEdge && edge && body.support){
       this.followingEdge=true
       const gap=angleDelta(this.yaw,Math.atan2(-body.support.x,body.support.z))
       this.edgeSide=Math.abs(gap)>Math.PI-.0001 ? this.shoulder : Math.sign(gap)
-      if(!busy && !this.manualYaw && Math.abs(gap)>2.89) {
+      if(!locked && !this.manualYaw && Math.abs(gap)>2.89) {
         const room=this.sideClearance(body.pos,this.edgeSide)
         if(room<2.5 && this.sideClearance(body.pos,-this.edgeSide)>room+.36)this.edgeSide*=-1
       }
     }
     this.priorEdge=edge
-    if(!edge || busy || this.manualYaw)this.followingEdge=false
-    if(!this.followingEdge || !body.support)return
+    // A momentary aim (L2 between grip presses) can pause this turn.
+    // A manual pan or a target lock owns the camera for the rest of it.
+    if(!edge || locked || this.manualYaw)this.followingEdge=false
+    if(aiming || !this.followingEdge || !body.support)return
     const n=body.support
     let turn=angleDelta(this.yaw,Math.atan2(-n.x,n.z))
     if(Math.abs(turn)>2.89 && this.edgeSide*turn<0)turn+=this.edgeSide*2*Math.PI
@@ -209,7 +211,7 @@ export class FollowCamera {
   }
 
   frame(body: Body, dt: number, aiming: boolean, lock: Vector3 | null, shake: number) {
-    this.lower(body,dt,aiming || !!lock)
+    this.lower(body,dt,aiming,!!lock)
     const { vel, mode } = body
     const camera = this.camera
     const view = this.projectView(body, dt, aiming,!!lock)

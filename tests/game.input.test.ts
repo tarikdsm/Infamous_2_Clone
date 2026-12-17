@@ -59,7 +59,10 @@ function wire() {
 }
 
 function buttons(g:Game,hz:number,...down:number[]) {
-  const pad={id:'DualSense',index:0,connected:true,axes:[0,0,0,0],
+  padFrame(g,hz,0,...down)
+}
+function padFrame(g:Game,hz:number,forward:number,...down:number[]){
+  const pad={id:'DualSense',index:0,connected:true,axes:[0,-forward,0,0],
     buttons:Array.from({length:18},(_,i)=>({pressed:down.includes(i),touched:down.includes(i),value:+down.includes(i)}))}
   g.input.poll([pad as unknown as Gamepad])
   g.frame(1/hz)
@@ -166,12 +169,65 @@ test('ao pedir ascensão, o triângulo tem prioridade sobre a combinação de de
   assert.ok(!g.careful && g.player.vel.y>26)
 })
 
-test('retomar com L1 ainda apertado não troca o passo lento por uma queda do fio',()=>{
-  const g=wire()
+function allowPause(g:Game) {
   Object.assign(g,{
     effects:{...g.effects,lines:{},motes:{}},audio:{...g.audio,setPaused(){}},
     graphics:{...g.graphics,configure(){}},retrySave(){},visits:1,
   })
+}
+
+for(const hz of [30,60,120,165]){
+  test('L2 + L1 protege o apoio mesmo enquanto Íris termina de atirar ou absorver a '+hz+' Hz',()=>{
+    for (const previous of [[6,7],[3]]){
+      const g=wire()
+      for(let i=0;i<Math.ceil(hz/120);i++) buttons(g,hz,...previous)
+      assert.equal(g.battle.action,previous.length===1?'drain':'shoot')
+      for(let i=0;i<hz/2;i++) {
+        buttons(g,hz,6,4)
+        assert.equal(g.player.mode,'wire')
+        assert.equal(g.aiming,false)
+      }
+      assert.ok(g.careful)
+      buttons(g,hz,4)
+      assert.equal(g.player.mode,'wire')
+      buttons(g,hz)
+      for(let i=0;i<2;i++)buttons(g,hz,4)
+      assert.equal(g.player.mode,'air')
+    }
+  })
+
+  test('soltar L1 por um instante ou pausar no giro mantém a câmera fora da laje a '+hz+' Hz',()=>{
+    for(const pause of [false,true]){
+      const g=fixture(),p=g.player
+      allowPause(g)
+      p.teleport(v(-18,10,48.85))
+      g.view.reset()
+      g.camera.snap(p.pos)
+      buttons(g,hz,6)
+      for(let i=0;!p.lowering&&i<hz;i++) padFrame(g,hz,1,6,4)
+      assert.ok(p.lowering)
+      if(pause) {
+        g.pause()
+        g.resume()
+        buttons(g,hz,6,4)
+        buttons(g,hz)
+      }
+      buttons(g,hz,6)
+      let min=g.camera.distance
+      for(let i=0;i<hz*1.5;i++){
+        buttons(g,hz,6,4)
+        min=Math.min(min,g.camera.distance)
+      }
+      assert.equal(p.mode,'climb')
+      assert.ok(min>.7,'câmera a '+min+' m')
+      assert.ok(g.camera.front.z>.62)
+    }
+  })
+}
+
+test('retomar com L1 ainda apertado não troca o passo lento por uma queda do fio',()=>{
+  const g=wire()
+  allowPause(g)
   buttons(g,60,6,4)
   assert.equal(g.careful,true)
   g.pause()

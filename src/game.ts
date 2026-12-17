@@ -588,12 +588,14 @@ export class Game {
     if (c.press('reset') && !this.down) this.recover()
     // When the trigger is held, a fresh L1/LB belongs to the ledge grip.
     // Releasing the trigger first must not turn the same press into a drop.
-    const free=!this.down && !a.running && b.training && !b.locked && !b.action && !this.skimming
+    // Reserve L1 even when the last shot or drain is still finishing.
+    // Only change gait once the player can actually use the grip.
+    const canGrip=!this.down && !a.running && b.training && !b.locked && !this.skimming
     if(c.device==='keys' || !c.held('drop'))this.dropConsumed=this.edgeChord=false
-    else if(free && c.held('aim') && !c.held('drain') && !this.dropConsumed && c.press('drop')){
+    else if(canGrip && c.held('aim') && !c.held('drain') && !this.dropConsumed && c.press('drop')){
       this.dropConsumed=this.edgeChord=true
     }
-    this.careful=free && (this.edgeChord ? c.held('aim') : c.held('careful') && !c.held('aim') && !c.held('drop'))
+    this.careful=canGrip && !b.action && (this.edgeChord ? c.held('aim') : c.held('careful') && !c.held('aim') && !c.held('drop'))
     this.aiming = !this.down && !b.disabled && !this.edgeChord && c.held('aim')
     camera.input(c,dt,this.save.settings,this.aiming,!!b.locked)
     if (this.down>0) {
