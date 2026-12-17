@@ -31,6 +31,7 @@ export interface Collider extends Bounds {
   kind?: SolidKind
   climbable: boolean
   local?: LocalBox
+  relief?: readonly import('../contracts.ts').Relief[]
   cap?: number
   /** The next, narrower tier of a static vehicle hides the floor below it. */
   coveredBy?: Collider

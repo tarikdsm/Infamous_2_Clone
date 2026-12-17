@@ -1,6 +1,7 @@
-import { Tile, type Layers, type Point, type Batch } from './geometry.ts'
+import { Tile, type Layers } from './geometry.ts'
 import { canopy } from './facade.ts'
 import type { Site, Style } from './layout.ts'
+import type { facade } from './relief.ts'
 
 const iron=0x253c42, white=0xffffff, ivory=0xf4dbab, ochre=0xf39831
 const sea=[Tile.FishSign,Tile.MarinaSign,Tile.Cafe,Tile.Bakery,Tile.Pharmacy,Tile.FishSign]
@@ -70,16 +71,9 @@ export function shopWindow(sign: Tile,i: number): Tile {
   }
 }
 
-interface Wall {
-  p(s: number, y: number, offset: number): Point
-  wall(batch: Batch,u: number,bottom: number,offset: number,width: number,height: number,
-    color: number,tile?: Tile,repeat?: number,rows?: number,ao?: number): void
-  bar(batch: Batch,u: number,bottom: number,offset: number,width: number,height: number,
-    thickness: number,color: number): void
-}
-
 export function details({detail,nearby}: Layers,b: Site<Style>, span: number, nx: number,nz: number,
-    unit:number, bays:number, podium:number, levels:number, storey:number, {p,wall,bar}: Wall, sign=trade(b)) {
+    unit:number, bays:number, podium:number, levels:number, storey:number,
+    {p,wall,bar,pipe,lamp,fixture,visual}: ReturnType<typeof facade>, sign=trade(b)) {
   const {type,h,solid:{id,min}}=b
   const street=min.y===0
   const market=type==='market', mill=type==='mill', office=type==='office', hotel=type==='hotel'
@@ -91,25 +85,31 @@ export function details({detail,nearby}: Layers,b: Site<Style>, span: number, nx
     // climber can now move laterally past the shops at the height of the sign.
     if(!mill && (span>=11 || historic)) {
       const u=edge-.29
-      bar(detail,u,3.038,.102,.925,.91,.149,iron)
-      bar(detail,u,3.881,.157,.973,.046,.09,ochre)
       const panel=market?Tile.Rosette:hotel?Tile.Wreath:office?Tile.TowerSign:
         sign===Tile.MarinaSign || sign===Tile.FishSign ? Tile.Mural :
         sign===Tile.Print?Tile.Studio:sign===Tile.FloristSign?Tile.Bougainvillea:shopWindow(sign,0)
-      wall(detail,u,3.09,.191,.793,.76,white,panel)
+      fixture(()=>{
+        bar(detail,u,3.038,.102,.925,.91,.149,iron)
+        bar(detail,u,3.881,.157,.973,.046,.09,ochre)
+        wall(detail,u,3.09,.191,.793,.76,white,panel)
+      })
     }
     if(span>12) {
       const axis=-edge+.58
-      bar(detail,axis,.59,.146,.64,.98,.078,0x5f412d)
-      wall(detail,axis,.635,.191,.56,.89,white,id%2?Tile.Poster:Tile.Notices)
+      fixture(()=>{
+        bar(detail,axis,.59,.146,.64,.98,.078,0x5f412d)
+        wall(detail,axis,.635,.191,.56,.89,white,id%2?Tile.Poster:Tile.Notices)
+      })
     }
     if(!mill){
       for(const s of [-1,1]){
         // A brass wall sconce, with a warm diffuser visible from the square.
-        bar(nearby,edge*s,2.06,.11,.23,.69,.19,iron)
-        bar(detail,edge*s,2.645,.26,.37,.079,.29,0x936239)
-        bar(detail,edge*s,2.09,.26,.31,.064,.23,0x936239)
-        nearby.box(...p(edge*s,2.41,.254),.203,.49,.209,0xffc577,Tile.Luminaire)
+        fixture(()=>{
+          bar(nearby,edge*s,2.06,.11,.23,.69,.19,iron)
+          bar(detail,edge*s,2.645,.26,.37,.079,.29,0x936239)
+          bar(detail,edge*s,2.09,.26,.31,.064,.23,0x936239)
+          lamp(nearby,p(edge*s,2.41,.254),.203,.49,.209,0xffc577)
+        })
       }
     }
   }
@@ -120,17 +120,19 @@ export function details({detail,nearby}: Layers,b: Site<Style>, span: number, nx
       wall(nearby,-edge+signW*.53,h-2.89,.183,signW,1.91,white,Tile.MarinaSign)
     for(const s of [-1,1]){
       const u=s*(edge-.46)
-      detail.tube(p(u,.07,.27),p(u,h-.82,.27),.12,0xa44529,6)
-      detail.tube(p(u,h-.81,.27),p(u,h-.81,.03),.118,0xcf7b45,6)
-      for(const t of [.09,.47,.69,.93]) bar(detail,u,h*t,.221,.32,.144,.39,iron)
+      fixture(()=>{
+        pipe(detail,p(u,.07,.27),p(u,h-.82,.27),.12,0xa44529,6)
+        pipe(detail,p(u,h-.81,.27),p(u,h-.81,.03),.118,0xcf7b45,6)
+        for(const t of [.09,.47,.69,.93]) bar(detail,u,h*t,.221,.32,.144,.39,iron)
+      })
       wall(detail,u,h-.97,.121,1.06,.93,white,Tile.Rust)
-      nearby.box(...p(u,podium-.01,.257),.47,.15,.47,0xffb538,Tile.Luminaire)
+      lamp(nearby,p(u,podium-.01,.257),.47,.15,.47,0xffb538)
     }
     if(main){
       wall(detail,0,.53,.076,2.16,2,white,Tile.Mural)
       wall(detail,span*.33,.31,.079,1.16,1.74,white,Tile.Notices)
       for(const v of [0,.29,.52])
-        detail.tube(p(-edge,podium+v,.236),p(edge,podium+v,.236),.077,v===.29?iron:0x9d4c24,5)
+        pipe(detail,p(-edge,podium+v,.236),p(edge,podium+v,.236),.077,v===.29?iron:0x9d4c24,5)
     }
     return
   }
@@ -142,16 +144,18 @@ export function details({detail,nearby}: Layers,b: Site<Style>, span: number, nx
       const u=(j-bays*.5)*unit
       const height=h-podium-.37
       if(height<.35)continue
-      bar(nearby,u,podium,.13,.174,height,.32,office?0xb0ccc4:0xcd9656)
-      bar(detail,u,podium,.304,.088,height,.05,office?0x358888:0xa44434)
-      if(main && j%4===1){
-        wall(nearby,u,h-2.26,.338,.064,1.66,office?0x73cbbf:0xeba244,Tile.Luminaire)
-      }
+      fixture(()=>{
+        bar(nearby,u,podium,.13,.174,height,.32,office?0xb0ccc4:0xcd9656)
+        bar(detail,u,podium,.304,.088,height,.05,office?0x358888:0xa44434)
+        if(main && j%4===1){
+          wall(nearby,u,h-2.26,.338,.064,1.66,office?0x73cbbf:0xeba244,Tile.Luminaire)
+        }
+      })
     }
     if(street){
       const {center:u,low,depth,width,high}=canopy(b,span,nx,nz)!
-      bar(nearby,u,low,depth/2,width,high-low,depth,iron)
-      wall(nearby,u,low+.038,depth+.006,width-.048,.071,hotel?0xffc15b:0x81c7e4,Tile.Luminaire)
+      visual.bar(nearby,u,low,depth/2,width,high-low,depth,iron)
+      visual.wall(nearby,u,low+.038,depth+.006,width-.048,.071,hotel?0xffc15b:0x81c7e4,Tile.Luminaire)
     }
     return
   }
@@ -194,17 +198,19 @@ export function details({detail,nearby}: Layers,b: Site<Style>, span: number, nx
       if(seed%13>= (historic?5:3) && seed%9!==1)continue
       const w=unit*(.38+.042*(seed%3))
       const depth=seed%3===1?.221:.197
-      bar(detail,u,y-.052,depth,w+.046,.22,.255,0x94533c)
-      bar(detail,u,y+.087,depth,w+.11,.117,.346,0xdb8961)
+      fixture(()=>{
+        bar(detail,u,y-.052,depth,w+.046,.22,.255,0x94533c)
+        bar(detail,u,y+.087,depth,w+.11,.117,.346,0xdb8961)
+      })
       const flowers=seed%4!==0
       for(const s of [-1,1]){
         const off=u+s*w*.231
-        wall(nearby,off,y-.09,.319,w*.81,.79,white,
+        visual.wall(nearby,off,y-.09,.319,w*.81,.79,white,
           flowers?Tile.Bougainvillea:Tile.Bromeliad)
       }
       if(flowers) {
         const side=seed%2?1:-1
-        wall(detail,u+side*w*.42,y-.36,.371,w*.37,.68,white,Tile.Bougainvillea)
+        visual.wall(detail,u+side*w*.42,y-.36,.371,w*.37,.68,white,Tile.Bougainvillea)
       }
     }
   }

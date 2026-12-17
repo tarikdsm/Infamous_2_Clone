@@ -3,6 +3,17 @@ import type { Group, Object3D, Vector3 } from 'three'
 /** Shared between drawing and simulation. Distances in metres, time in seconds, feet at origin. */
 export type Quality = 'low' | 'medium' | 'high' | 'ultra'
 export type SolidKind = 'ground' | 'building' | 'roof' | 'vehicle' | 'prop' | 'tree' | 'bridge' | 'water' | 'facade'
+/** Shallow, visual climbing contacts. The horizontal coordinate is
+ * x*nz - z*nx in world space. Depth starts at the facade itself. */
+export interface Relief {
+  nx:number
+  nz:number
+  u0:number
+  u1:number
+  y0:number
+  y1:number
+  depth:number
+}
 export interface Solid {
   id: number
   min: Vector3
@@ -11,6 +22,7 @@ export interface Solid {
   climbable: boolean
   /** Outdoor relay or transformer with the yellow voltage sign. */
   energized?: boolean
+  relief?: Relief[]
 }
 export interface Pole {
   /** A longer insulated saddle leaves foot clearance on steep lines. */
@@ -157,7 +169,7 @@ export interface HeroPose {
   /** Along a vertical face, progressing sideways instead of up. */
   wallRunning?: boolean
   /** Climbing support in world space. Borrowed, read-only for this frame. */
-  grip?: Pick<import('./motion/collision.ts').Collider,'min'|'max'|'radius'|'kind'|'local'> | null
+  grip?: Pick<import('./motion/collision.ts').Collider,'min'|'max'|'radius'|'kind'|'local'|'relief'> | null
   /** Preview before wall contact. Posing only, no effect on motion. */
   approach?: { min: Vector3; max: Vector3; radius: number; kind?: SolidKind } | null
   /** Unit direction from the body towards the selected wire during a magnetic dash. */

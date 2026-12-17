@@ -1,7 +1,9 @@
-import { Batch, Tile, type Layers, type Point } from './geometry.ts'
+import type { Relief } from '../contracts.ts'
+import { Tile, type Layers } from './geometry.ts'
 import { randomStream, type Site, type Style } from './layout.ts'
 import { details, shopWindow, trade } from './shops.ts'
 import { awnings, sides } from './facade.ts'
+import { facade } from './relief.ts'
 import { terraceDetails } from './terraces.ts'
 
 const limestone = 0xf5ddb0, iron = 0x375058, verdigris = 0x288b80, white = 0xffffff
@@ -28,22 +30,12 @@ export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>
   const levels = Math.max(1, Math.round((h - podium - 0.4) / 3.18))
   const storey = (h - podium - 0.4) / levels
 
+  const contacts: Relief[] = []
+  lot.solid.relief = contacts
   for (const [nx, nz] of sides) {
-    const span = nx ? d : w, depth = nx ? w : d
-    function p(s: number, dy: number, offset: number): Point {
-      return [x + nx * (depth / 2 + offset) + nz * s, y + dy, z + nz * (depth / 2 + offset) - nx * s]
-    }
-    function wall(batch: Batch, u: number, bottom: number, offset: number,
-      width: number, height: number, color: number, tile = Tile.Plain, repeat = 1, rows = 1, ao = 0.8) {
-      batch.quad(p(u - width / 2, bottom, offset), p(u + width / 2, bottom, offset),
-        p(u + width / 2, bottom + height, offset), p(u - width / 2, bottom + height, offset),
-        color, tile, repeat, rows, ao)
-    }
-    function bar(batch: Batch, center: number, bottom: number, offset: number,
-      width: number, height: number, thick: number, color: number) {
-      const q = p(center, bottom + height / 2, offset)
-      batch.box(...q, nx ? thick : width, height, nx ? width : thick, color)
-    }
+    const span = nx ? d : w
+    const face = facade(lot, nx, nz, contacts)
+    const { p, wall, bar, pipe, lamp, project, fixture, visual } = face
 
     const bays = Math.max(2, Math.round(span / (mill ? 5.1 : 3.38)))
     const unit = span / bays
@@ -58,9 +50,11 @@ export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>
           const a=dial(i,2.35,.172),b=dial(i+1,2.35,.172)
           nearby.quad(a,b,dial(i+1,2.574,.217),dial(i,2.574,.217),i%4===0?0xf8c768:0xb77434)
           nearby.quad(dial(i,2.34,.04),dial(i+1,2.34,.04),b,a,iron)
+          // Only the raised ring projects, leaving the clock face recessed.
+          project(dial(i,2.457,.217),dial(i+1,2.457,.217),.117,.117)
           if(i%4===0){
             const aperture=dial(i,2.48,.211)
-            nearby.box(...aperture,.085,.085,.085,0xffbe59,Tile.Luminaire)
+            lamp(nearby,aperture,.085,.085,.085,0xffbe59)
           }
         }
         for(const sign of [-1,1]) {
@@ -72,7 +66,9 @@ export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>
           wall(nearby,u,12.31,.12,.08,2.48,0xffae5b,Tile.Luminaire)
           bar(nearby,u,12.14,.048,.19,2.83,.124,iron)
         }
-        for (const dy of [0.5, 7, 10.1, 16.8]) bar(solid, 0, dy, 0.1, span + 0.38, 0.36, 0.28, trim)
+        // The two perpendicular cornices extend 24 cm around each corner.
+        for (const dy of [0.5, 7, 10.1, 16.8])
+          bar(solid, 0, dy, 0.1, span + 0.38, 0.36, 0.28, trim, span + 0.48)
         for (const u of [-1.3, 1.3]) {
           wall(solid, u, 1.6, 0.05, 2.1, 5.2, 0xeba34f, Tile.Arch)
           wall(solid, u, 7.9, 0.05, 1.5, 1.45, iron, Tile.Louvre)
@@ -112,8 +108,10 @@ export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>
         if (mill || market || original || nz > 0 || nx < 0) {
           const signW = Math.min(span * 0.8, market || original ? 10 : 7.6)
           const center = nz===1 && x===-20 && z===-20 ? -5.78 : 0
-          bar(nearby, center, podium - 1.08, 0.12, signW + 0.2, 1.14, 0.2, iron)
-          wall(nearby, center, podium - 1.02, 0.24, signW, 1.03, white, shopSign)
+          fixture(() => {
+            bar(nearby, center, podium - 1.08, 0.12, signW + 0.2, 1.14, 0.2, iron)
+            wall(nearby, center, podium - 1.02, 0.24, signW, 1.03, white, shopSign)
+          })
         }
         for (let i = 1; i < count; i++) {
           const s = (i - count / 2) * spacing
@@ -160,8 +158,8 @@ export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>
           // The front lip folds down. A rigid horizontal ridge takes the landing.
           nearby.quad(p(a,high-.06,depth),p(b,high-.06,depth),
             p(b,high+.044,.059),p(a,high+.044,.059),tint,tile,6)
-          wall(nearby,u,low,depth,width,high-low-.058,tint,tile,6)
-          bar(nearby,u,high-.083,depth-.018,width,.06,.05,trim)
+          visual.wall(nearby,u,low,depth,width,high-low-.058,tint,tile,6)
+          visual.bar(nearby,u,high-.083,depth-.018,width,.06,.05,trim)
           nearby.quad(p(a,high-.105,.059),p(b,high-.105,.059),
             p(b,high-.105,depth),p(a,high-.105,depth),0x9d866e)
           for(const v of [a,b])
@@ -175,7 +173,7 @@ export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>
         }
       }
       const facadeH = h - podium - 0.4
-      details({solid,nearby,detail},lot,span,nx,nz,unit,bays,podium,levels,storey,{p,wall,bar},shopSign)
+      details({solid,nearby,detail},lot,span,nx,nz,unit,bays,podium,levels,storey,face,shopSign)
       wall(solid, 0, podium, 0, span, facadeH, body, upper, bays, levels, street ? 0.7 : 0.84)
       if (modern || market || original) {
         for (let i = 1; i < levels; i++)
@@ -199,11 +197,15 @@ export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>
               p(s + 0.31 * unit, base + 0.035, 0), p(s - 0.31 * unit, base + 0.035, 0), trim)
             const r = rand()
             if (r < 0.08 && i > 0) {
-              bar(detail, s - 0.46 * unit, base + 0.3, 0.14, 0.76, 0.47, 0.25, 0xbcbcac)
-              wall(detail, s - 0.46 * unit, base + 0.37, 0.28, 0.62, 0.32, iron, Tile.Grate)
+              fixture(() => {
+                bar(detail, s - 0.46 * unit, base + 0.3, 0.14, 0.76, 0.47, 0.25, 0xbcbcac)
+                wall(detail, s - 0.46 * unit, base + 0.37, 0.28, 0.62, 0.32, iron, Tile.Grate)
+              })
             } else if (r < 0.28) {
-              wall(detail, s, base, 0.23, 2.2, 0.74, 0x484948, Tile.Fence)
-              bar(detail, s, base + 0.72, 0.21, 2.25, 0.07, 0.07, iron)
+              fixture(() => {
+                wall(detail, s, base, 0.23, 2.2, 0.74, 0x484948, Tile.Fence)
+                bar(detail, s, base + 0.72, 0.21, 2.25, 0.07, 0.07, iron)
+              })
             }
           }
         }
@@ -216,13 +218,17 @@ export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>
     }
     if (!modern) {
       const u = span / 2 - 0.61
-      nearby.tube(p(u, 0.12, 0.1), p(u, h - 0.2, 0.1), 0.079, 0x435765, 6)
+      // The clock tower drain is entirely behind the corner column.
+      const drain = tower ? visual.pipe : pipe
+      drain(nearby, p(u, 0.12, 0.1), p(u, h - 0.2, 0.1), 0.079, 0x435765, 6)
       for (let k = 1; k < h; k += 4) bar(detail, u, k, 0.09, 0.19, 0.055, 0.2, iron)
       if(street && span>11){
         const edge = span/2-.27
         for(const end of [-edge,edge]) {
-          bar(detail,end,h-.92,.131,.092,.44,.33,iron)
-          bar(detail,end,h-.89,.299,.093,.29,.066,silverRoof)
+          fixture(() => {
+            bar(detail,end,h-.92,.131,.092,.44,.33,iron)
+            bar(detail,end,h-.89,.299,.093,.29,.066,silverRoof)
+          })
         }
         for(const offset of [0,.115]){
           const start = p(-edge,h-.81+offset,.29)
@@ -238,8 +244,10 @@ export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>
     wall(solid, 0, h - 0.41, 0, span, 0.41, topTrim)
     wall(nearby, 0, h - 0.55, 0.08, span, 0.12, iron)
     if (!modern && !mill && !tower && !beacon) {
-      solid.quad(p(-span / 2 - 0.14, h - 0.37, 0.17), p(span / 2 + 0.14, h - 0.37, 0.17),
+      const left = p(-span / 2 - 0.14, h - 0.37, 0.17), right = p(span / 2 + 0.14, h - 0.37, 0.17)
+      solid.quad(left, right,
         p(span / 2, h, 0), p(-span / 2, h, 0), white, Tile.Tiles, span / 2)
+      project(left, p(span / 2 + 0.14, h - 0.37 * .13 / .17, .13))
     } else {
       wall(solid, 0, h - 0.32, 0.091, span + 0.18, 0.32, topTrim)
     }
