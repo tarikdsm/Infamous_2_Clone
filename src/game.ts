@@ -11,6 +11,7 @@ import { createCity } from './city/index.ts'
 import { createHero } from './hero/index.ts'
 import { approach } from './hero/approach.ts'
 import { RaceGhost } from './ghost/index.ts'
+import { landingWeight } from './motion/landing.ts'
 import { linkCost } from './motion/link.ts'
 import { CollisionWorld, MotionController } from './motion/index.ts'
 import { createLife } from './life/index.ts'
@@ -85,7 +86,7 @@ export class Game {
   private spin = 0
   private grounded = .5
   private lastMode = this.player.mode
-  private lastLand = 0
+  private landingSpeed = 0
   private launchedAt = -Infinity
   private launchChord = false
   private readonly stopWatching: () => void
@@ -217,7 +218,7 @@ export class Game {
     this.down = this.freeze = this.accumulator = 0
     this.hitNumbers.length = 0
     this.aiming = false
-    this.lastLand = this.turn = 0
+    this.landingSpeed = this.turn = 0
     this.launchedAt = -Infinity
     this.launchChord = false
     this.lastMode = this.player.mode
@@ -308,8 +309,9 @@ export class Game {
   }
   private motionEvent(event: MotionEvent) {
     this.effects.motion(event,this.player)
-    this.audio.motion(event,this.skimming)
     const p=this.player
+    const floor=event==='land' ? this.world.supportAt(p.pos.x,p.pos.z,p.pos.y+.04,.32)?.kind : undefined
+    this.audio.motion(event,this.skimming,p.landingSpeed,floor)
     if(event==='wire' || event==='dash' && p.wireId!==null) {
       this.current.emit(this.time,p.pos,p.wireId,.55)
     }
@@ -317,18 +319,25 @@ export class Game {
     if(event==='link'){
       this.battle.launched(linkCost)
       this.camera.followLink()
-      this.lastLand=0
+      this.landingSpeed=0
       this.rumble(157,.52,.67)
       this.camera.impact(.23)
     }
     if(event==='launch') {
       this.battle.launched()
       this.launchedAt=this.time
-      this.lastLand=0
+      this.landingSpeed=0
       this.rumble(194,.67,.73)
       this.camera.impact(.36)
     }
-    if (event === 'land') this.lastLand = .224
+    if(event==='land') {
+      this.landingSpeed=p.landingSpeed
+      if(!this.skimming && p.landingSpeed>7 && p.mode==='ground') {
+        const weight=landingWeight(p.landingSpeed)
+        this.rumble(47+weight*67,.08+.32*weight,.06+.135*weight)
+        if(weight>.71)this.camera.impact((weight-.71)*.59)
+      }
+    }
     if (event === 'wire' || event === 'dash') this.rumble(77,.19,.37)
     if (event === 'dash') this.camera.impact(.25)
   }
@@ -604,8 +613,6 @@ export class Game {
     dir.copy(melee ? b.attackDir : locked ? b.aimDirection : p.facing)
     const yaw = Math.atan2(-dir.x,-dir.z)
     this.spin += angleDelta(this.spin,yaw) * (1-Math.exp(-dt*(melee ? 44 : constrained || this.turn > 0 ? 28 : 19)))
-    this.lastLand = Math.max(0,this.lastLand-dt)
-    const landing = this.lastLand>0 && !b.action && p.mode==='ground' && p.vel.length()<6
     const airTime=this.time-this.launchedAt
     const launch=airTime<1.1 && !this.down ? airTime : undefined
     hero.root.position.copy(shown.pos)
@@ -620,12 +627,13 @@ export class Game {
       launch, wallRunning:p.wallRunning, skimming:this.skimming, grip:p.grip, link:p.link.active?p.link.direction:undefined,
       rideVelocity:this.ferry.rideVelocity ?? this.traffic.rideVelocity,
       aim: locked || b.action==='shoot' ? b.aimDirection : undefined,
-      action: this.down ? undefined : landing ? 'land' : b.action,
+      action:this.down ? undefined : b.action, landingSpeed:this.landingSpeed || undefined,
       side:b.side, support:p.support, charge:b.energy/100,
       dusk:g.atmosphere.night+.34*g.atmosphere.storm,storm:g.atmosphere.storm,
-      progress:this.down ? Math.min(1,(2.25-this.down)/.85) : b.action ? b.progress : landing ? 1-this.lastLand/.224 : p.progress,
+      progress:this.down ? Math.min(1,(2.25-this.down)/.85) : b.action ? b.progress : p.progress,
     })
     this.cut=false
+    this.landingSpeed=0
     this.storm.step(dt,g.atmosphere.storm,cam.position,camera.yaw)
     if(this.storm.thunder) this.audio.thunder()
     const reduced=this.save.settings.reduced

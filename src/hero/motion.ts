@@ -151,6 +151,12 @@ export function animate(rig: Rig, energy: Color) {
     cycle = (cycle+dt*rate) % 1
     const strideTime = Math.max(.144, Math.min(.61, stride*freq/Math.max(.01,speed)))
     const stepLength=speed*strideTime/Math.max(.001,freq)
+    const firstContact=ground && !skimming && !pose.cut && (previous==='air' || previous==='glide') && !action
+    if(firstContact && speed>.4) {
+      // Continue with the leading boot of the descending pose. An arbitrary
+      // time-based gait phase could otherwise put both boots in the air.
+      cycle=(current[0].foot.z<=current[1].foot.z?0:.5)+.194*strideTime
+    }
     feet.update(dt,pose,root,velocity,cycle,speed,run,walk,freq,stride)
     idle.sample(dt,pose,ground && !riding && !skimming && !pose.aim && !action && speed<.08)
     flight.prepare(dt,pose,root.position,current[0].foot.z,current[1].foot.z)
@@ -170,7 +176,8 @@ export function animate(rig: Rig, energy: Color) {
     const drive = launch ? smooth(.028,.206,age) : 0
     const unfold = launch ? smooth(.232,.69,age) : 0
     const sweep = launch ? Math.sin(Math.PI*drive) : 0
-    const land = action==='land' ? (1-smooth(.16,1,phase)) : 0
+    const land = action==='land' ? (1-smooth(.16,1,phase)) : feet.impact
+    const absorb=action==='land'?land:feet.followThrough
     const hit = action==='hit' ? 1-smooth(.08,1,phase) : 0
     const active = action==='punch' || action==='kick'
     strike.prepare(dt,pose)
@@ -205,7 +212,7 @@ export function animate(rig: Rig, energy: Color) {
     } else if (ground) {
       h += walk*lerp(-.032-.024*bounce,-.094+.039*bounce,run) - land*.275 - hit*.15 - pulse*.113 - drain*.08 - anticipation*.034 - punch*.022
       h-=.044*strike.guard+.03*strike.brace+.025*strike.recoil
-      lean -= walk*(.036+run*.21+.061*smooth(6.5,10.8,speed)) + land*.79 - hit*.34 + punch*.16 - kick*.28 + pulse*.23
+      lean -= walk*(.036+run*.21+.061*smooth(6.5,10.8,speed)) + absorb*(.746-.21*run) - hit*.34 + punch*.16 - kick*.28 + pulse*.23
       x = lerp(x,weight*(.036-.017*run),walk) - strike.brace*.119
       z = .012*walk + .11*land-.066*punch+.015*anticipation
       turn = lerp(turn,swing*(.129+.117*run),walk) - anticipation*side*.329 + side*punch*.746 + kick*.478 + hit*.47
@@ -537,7 +544,11 @@ export function animate(rig: Rig, energy: Color) {
         palm.set(.16*s,-.375,-.11)
       }
 
-      if (ground && (land || hit)) palm.lerp(temp.set(s*.23,-.36,-.29),land+hit)
+      if (ground && (absorb || hit)) {
+        const follow=absorb*(1-.38*run)
+        palm.lerp(temp.set(s*(.23+.06*run),-.36-.089*follow,-.29+.124*s*swing*run),follow+hit)
+        goal.grip*=1-.58*follow
+      }
       if(ground && action==='kick')strike.boot(s,goal,skimming || feet.onParked,velocity,feet.legs[i].level)
       if(ground && action==='kick' && s===1 && feet.onParked)feet.stopKick(goal)
       strike.hand(s,goal,action==='punch')
@@ -557,7 +568,7 @@ export function animate(rig: Rig, energy: Color) {
         }
       }
       const now = current[i]
-      const plant=wire || caught || feet.onParked ? 1 : Math.max(blend,kick,climb ? .64 : 0)
+      const plant=wire || caught || feet.onParked || firstContact && feet.legs[i].planted ? 1 : Math.max(blend,kick,climb ? .64 : 0)
       const armBlend=caught || (shoot || link) && s===1 ? 1 : Math.max(blend,punch,climb ? .94 : 0)
       now.foot.lerp(foot,plant)
       // Catch the wall in depth first. Let the palms slide up into their

@@ -89,6 +89,8 @@ export interface MotionState {
   progress: number
   wireId: number | null
   readonly wallRunning?: boolean
+  /** Downward speed in m/s on the unique tick of a fall or slam contact. */
+  readonly landingSpeed?: number
   /** Metres descended from the airborne peak, only on the slam contact tick. */
   slamDrop: number
   /** Cleared at the start of each fixed step. */
@@ -125,6 +127,8 @@ export interface HeroTerrain {
 }
 
 export interface HeroPose {
+  /** Speed of first contact, supplied only on the rendered landing frame. */
+  landingSpeed?: number
   terrain?: HeroTerrain
   /** A quiet moment in the city or a loop in the fitting room. */
   rest?: 'free' | 'inspect'

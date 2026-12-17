@@ -148,6 +148,14 @@ Na carona, o movimento relativo determina a passada. A velocidade do apoio deter
 
 Ao subir pela lateral de um veículo, a normal da porta acompanha a curva. A pressão das mãos usa o plano da cabine e continua através da junção das duas seções do teto. Em carros baixos, Íris flexiona mais o quadril e o tronco até apoiar o pé direito. Os testes em `tests/hero.boarding.test.ts` medem o contato a 30, 60, 120 e 165 Hz.
 
+## Pouso
+
+O controlador registra o módulo da velocidade vertical antes de zerar a queda no contato. A pose recebe esse valor uma vez, mesmo quando um único quadro da tela engloba vários passos de física. O som e a vibração usam a mesma medida. O provador e o fantasma usam a última amostra da descida.
+
+Ao aterrissar durante a corrida, Íris volta à passada com o pé que estava à frente no ar. Durante o planeio ela estende as pernas ao se aproximar de uma superfície firme. O quadril baixa depois do contato e o movimento dos ombros acompanha com um pequeno atraso. Na água, a postura de surfe trata a entrada. O mergulho de combate mantém sua própria animação de impacto.
+
+Em `tests/hero.landing.test.ts`, a 30, 60, 120 e 165 Hz, a queda vertical sem avanço de 2,65 m/s produziu cerca de 5 cm de flexão do quadril em relação ao repouso. Um salto de 10,7 m/s produziu de 14 a 15 cm e a queda de 22 m/s, de 24 a 26 cm. A resposta satura nas grandes quedas sem alterar a aceleração da personagem nem a fila dos comandos.
+
 ## Cabeça, rosto e acessórios
 
 Na tela **Personagem**, abra **Cabeça**. O provador aproxima a câmera do rosto e lembra a distância usada para a roupa ao voltar de aba. Use o mouse, A e D ou o analógico direito para girar. **F**, **□** ou **X** no controle Xbox alterna o zoom. Em **Rosto** dá para usar máscara, deixar o rosto descoberto ou vestir um respirador. Confirmar aplica a cor, a estampa disponível, o cabelo e o rosto de uma vez. Voltar descarta as mudanças. Todos os acessórios ficam disponíveis desde o início.

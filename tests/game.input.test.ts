@@ -27,7 +27,7 @@ function fixture():Game {
     traffic:{step(){},colliders:[],cars:[],update(){}},hurtDirection:v(),graphics:{atmosphere:{storm:0}},
     checkpoint:player.pos.clone(),checkpointLook:north.clone(),current:{emit(){},clear(){}},
     effects:{motion(){},combat(){},clear(){}},audio:{motion(){},combat(){},warning(){}},
-    down:0,time:0,realTime:0,grounded:0,ghost:{step(){},cancel(){}},lastLand:0,launchedAt:-Infinity,
+    down:0,time:0,realTime:0,grounded:0,ghost:{step(){},cancel(){}},landingSpeed:0,launchedAt:-Infinity,
     draw(){},freeze:0,accumulator:0,notice:{expires:0},hitNumbers:[],
   })
 }

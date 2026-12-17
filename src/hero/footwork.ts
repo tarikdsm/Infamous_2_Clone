@@ -1,3 +1,4 @@
+import { landingWeight } from '../motion/landing.ts'
 import { Vector3, type Group } from 'three'
 import type { HeroPose } from '../contracts.ts'
 import { parkedHeight, type ParkedProfile } from '../city/vehicle-profile.ts'
@@ -80,6 +81,7 @@ export class Footwork {
   private speed=0
   private onRoof=false
   private impactTimer=0
+  private strength=0
   private stepDown=0
   private switchTime=0
   private pivotSide=0
@@ -93,6 +95,7 @@ export class Footwork {
   bodyTurn=0
   crouch=0
   impact=0
+  followThrough=0
   still=0
   pivot=0
   bodyRoll=0
@@ -157,7 +160,7 @@ export class Footwork {
     if(!grounded || reset) {
       this.stepDown=this.switchTime=this.angleDebt=this.freeYaw=0
       this.bank=this.drive=this.brake=this.lead=this.pivot=this.impact=0
-      this.impactTimer=0
+      this.impactTimer=this.followThrough=this.strength=0
       for(const f of this.legs) {
         f.planted=false
         f.turn=f.reachX=f.reachZ=f.releaseAngle=f.level=0
@@ -217,16 +220,28 @@ export class Footwork {
     this.lean=effort*(movingBack*.31+side*side*.09)-this.drive*.174*Math.max(0,forward)+this.brake*.24
     this.bodyRoll=-this.bank*.272+this.lead*.039
     this.bodyTurn=this.lead*.178-clamp(right*.15)*effort*.124
-    if(reset && !p.cut && this.previousVelocity.y< -3) {
-      this.impactTimer=.248
-      this.impact=clamp(-this.previousVelocity.y/18,.31,1)
+    // Retain the fixed-step impact through the following display frames.
+    // A recorded ghost and the studio can estimate it from the last fall.
+    if(reset && !p.cut && !p.action) {
+      const fall=p.landingSpeed??-this.previousVelocity.y
+      if(fall>1) {
+        this.strength=landingWeight(fall)
+        this.impactTimer=0
+      }
     }
-    this.impactTimer=Math.max(0,this.impactTimer-dt)
-    if(!this.impactTimer)this.impact=0
-    const impact=this.impact*Math.sin(Math.PI*Math.pow(1-this.impactTimer/.248,.63))
+    if(p.action)this.strength=0
+    if(this.strength) {
+      const t=this.impactTimer+=dt
+      const peak=.057+.041*this.strength
+      const end=.187+.21*this.strength
+      // Knees take the first load. Shoulders and palms settle later.
+      const scale=this.strength*(1-.273*run)
+      this.impact=scale*(.173+.827*smooth(0,peak,t))*(1-smooth(peak,end,t))
+      this.followThrough=scale*smooth(0,peak+.029,t)*(1-smooth(peak+.029,end+.03,t))
+      if(t>end+.03)this.strength=0
+    }else this.impact=this.followThrough=0
     this.crouch=.066*this.brake+.042*this.drive+.029*Math.abs(this.bank)
-      +.037*movingBack+.048*side*effort+.026*rotate+(p.action==='land'?0:impact*.171)
-    this.lean-=p.action==='land'?0:impact*.24
+      +.037*movingBack+.048*side*effort+.026*rotate
 
     let displaceX=position.x-this.position.x-(ride?.x??0)*dt
     let displaceZ=position.z-this.position.z-(ride?.z??0)*dt

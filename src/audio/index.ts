@@ -1,4 +1,5 @@
 import type { Vector3 } from 'three'
+import { landingWeight } from '../motion/landing.ts'
 import { wallStep } from '../hero/wallStride.ts'
 import type { MotionEvent, MotionState, SolidKind } from '../contracts.ts'
 import type { BattleEvent } from '../combat/index.ts'
@@ -273,7 +274,7 @@ export class AudioEngine {
     // A softer fabric stroke trails each loaded step on a sprint.
     if(speed>3)this.sound('noise',1220*air,2570,.043*weight,.202,.052,.064)
   }
-  motion(event: MotionEvent, skimming=false) {
+  motion(event: MotionEvent, skimming=false, landingSpeed=10.7, floor?:SolidKind) {
     if (skimming && (event==='land' || event==='slam')) {
       this.sound('noise',233,83,.67,.53,0,.019)
       this.sound('noise',2700,660,.42,.87,.028,.046)
@@ -297,7 +298,21 @@ export class AudioEngine {
         this.sound('triangle',295,1460,.058,.44,.076,.083)
         this.sound('noise',2880,395,.27,.8,.26,.06)
         break
-      case 'land': this.thud(.66); break
+      case 'land': {
+        const weight=landingWeight(landingSpeed)
+        this.lastStrike=this.time
+        this.thud(.212+.705*weight)
+        // Sole first, then fabric and the sympathetic ring of sheet metal.
+        if(floor==='vehicle'||floor==='bridge') {
+          const resonance=floor==='vehicle'?193:146
+          this.sound('triangle',resonance*1.23,resonance*.82,.118*weight,.32,.008)
+          this.sound('noise',resonance*5,resonance*2,.25*weight,.278,.012,.004,undefined,3.6)
+        }
+        this.sound('noise',1610,482,.112*weight,.216,.021,.032)
+        const rain=this.atmosphere?.storm??0
+        if(rain>.04)this.sound('noise',3930,708,.24*weight*rain,.302,.01,.019)
+        break
+      }
       case 'glide': this.sound('noise',1470,310,.24,.7,0,.08); break
       case 'pole': case 'climb': case 'mantle': this.thud(.29); break
       case 'dash':

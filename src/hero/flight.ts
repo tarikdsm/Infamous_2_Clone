@@ -81,7 +81,9 @@ export class Flight {
     this.turn=-turn*(.356-.305*fall)*(1-load)-this.bank*.17
     this.tilt=.077*turn*(1-load)+this.bank*.213
     if(glide){
-      this.hipY=.86+.021*Math.sin(this.age*3.4)-.095*load
+      // Straighten the legs before a gentle glide contact. Compressing the
+      // pelvis in the air made the first grounded pose spring upwards.
+      this.hipY=.904+(-.044+.021*Math.sin(this.age*3.4))*(1-load)
       this.lean=-.877+.451*load+.044*Math.sin(this.age*3.15)
       this.turn=.057-.287*this.bank
       this.tilt=this.bank*.457+.058*Math.sin(this.age*3.13)

@@ -52,6 +52,7 @@ export class MotionController implements MotionState {
   mode: MotionMode = 'air'
   progress = 0
   slamDrop = 0
+  landingSpeed = 0
   private peakY = 0
 
   private readonly move = new Vector3()
@@ -149,7 +150,7 @@ export class MotionController implements MotionState {
       this.applyRide()
     } else if (this.snapDown(0.04)) this.ground()
     this.peakY = this.pos.y
-    this.slamDrop = 0
+    this.slamDrop = this.landingSpeed = 0
   }
 
   knockback(impulse: Vector3) {
@@ -208,7 +209,7 @@ export class MotionController implements MotionState {
 
   step(input: MotionInput, dt: number) {
     this.events.length = 0
-    this.slamDrop = 0
+    this.slamDrop = this.landingSpeed = 0
     if (dt <= 0) return
     // Continuous flight retains its peak through a glide or air dash. Any new
     // support starts a fresh descent, even if we jump straight off that support.
@@ -451,7 +452,10 @@ export class MotionController implements MotionState {
 
     if (this.vel.y <= 0 && (floor || this.snapDown(grounded ? STEP : 0.008))) {
       if (slam) this.slamDrop = Math.max(0, this.peakY - this.pos.y)
-      if (!grounded) this.events.push(slam ? 'slam' : 'land')
+      if (!grounded) {
+        this.landingSpeed = Math.max(0, -this.vel.y)
+        this.events.push(slam ? 'slam' : 'land')
+      }
       this.ground()
       if (this.buffered) this.jump()
     } else if (grounded) this.mode = 'air'
