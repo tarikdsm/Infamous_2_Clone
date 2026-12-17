@@ -186,6 +186,18 @@ Na borda dos terraços e guarda-corpos escalonados, o ombro pode encostar num de
 
 Execute `node --import tsx --test tests/motion.heights.test.ts` para conferir rampas nos dois sentidos da malha, emendas, saídas laterais, guarda-corpos, tetos baixos e transições de degraus.
 
+## Passo lento e descida
+
+Na exploração livre, segure **Z** para caminhar. No controle, pressione primeiro **L2** e depois **L1** no PlayStation ou **LT** e depois **LB** no Xbox. Mantenha os dois pressionados. Ao se aproximar de uma beirada aberta, Íris gira, apoia as palmas e passa os pés para o lado de fora. Solte a direção durante a virada. Continue segurando o comando para descer ou solte para ficar na fachada. O mesmo comando também desce de um poste durante a escalada. Para soltar o apoio, pressione **C**, **L1** ou **LB** separadamente.
+
+- O passo limita a velocidade no piso a 1,64 m/s e reduz a velocidade no fio. Com o analógico ainda dá para andar mais devagar. A manobra fica disponível a 28 cm da beirada e exige espaço no mesmo plano para as duas mãos. A verificação exclui carros, árvores, volumes móveis, vãos bloqueados e degraus baixos.
+- O giro leva cerca de 0,23 s. A transferência da laje para a parede percorre a trajetória de subida em sentido inverso durante 0,38 s. Duas varreduras consecutivas mantêm o corpo fora da quina. Se for preciso passar de um trecho ao outro dentro do mesmo passo de simulação, as varreduras continuam separadas. A descida a 3,3 m/s termina no primeiro piso, inclusive varandas e marquises.
+- A câmera procura espaço dos dois lados quando precisa dar meia-volta. Um comando de giro manual interrompe a órbita. A direção mantida desde o início é medida em relação à câmera e só volta a comandar a escalada depois de voltar ao centro ou mudar de rumo. Isso evita que a rotação mande Íris subir de volta. O botão de descida também precisa ser solto depois de uma pausa antes de servir para largar o fio ou a parede.
+
+`node --import tsx tools/motion/descent.ts --all` examina 372 faces em cinco posições com os dois ombros de câmera. Das 3.720 tentativas, seis não tinham espaço de partida ou passagem. As 3.714 restantes chegaram a um piso. A cápsula ficou livre a cada passo de 1/120 s. Em 315.210 quadros de câmera a 60 Hz durante as transições, a menor distância foi 0,911 m. A personagem fica oculta abaixo de 0,70 m. A verificação mede a distância do braço da câmera e a colisão do corpo. Uma fachada decorativa ainda pode encobrir parte do enquadramento.
+
+`npm run test:descent` executa no navegador uma descida, parada e salto na Gráfica com teclado e dois controles simulados. As imagens ficam em `output/qa-descent`. `tests/game.input.test.ts` verifica também a ordem de soltura dos botões e a retomada depois de pausar.
+
 ## Riscos e testes de aceitação
 
 - **Entrada perdida ou repetida.** Reproduzir a mesma sequência cronometrada a 30, 60 e 144 quadros por segundo. Conferir posição, número de saltos e número de impactos. Incluir um toque inteiro entre dois passos.

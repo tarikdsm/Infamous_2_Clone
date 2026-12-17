@@ -4,6 +4,7 @@ import { CollisionWorld, Contacts, POLE_GAP, type Collider } from './collision.t
 import { WireLink } from './link.ts'
 import { Ride, type Track } from './wires.ts'
 import { WallRun } from './wallrun.ts'
+import { Descent } from './descent.ts'
 import { Boarding } from './boarding.ts'
 
 export const HERO_RADIUS = 0.32
@@ -64,6 +65,7 @@ export class MotionController implements MotionState {
   readonly link: WireLink
   private readonly run = new WallRun()
   private readonly ride: Ride
+  private readonly descent: Descent
   private readonly mantleFrom = new Vector3()
   private readonly mantleOver = new Vector3()
   private readonly mantleTo = new Vector3()
@@ -96,6 +98,7 @@ export class MotionController implements MotionState {
   constructor(private readonly world: CollisionWorld) {
     this.link = new WireLink(world,HERO_RADIUS,HERO_HEIGHT)
     this.ride = new Ride(world.wires)
+    this.descent = new Descent(world,HERO_RADIUS,HERO_HEIGHT,LEDGE_REACH)
     this.teleport(world.layout.spawn)
   }
 
@@ -103,6 +106,8 @@ export class MotionController implements MotionState {
   get wireTurn() { return this.ride.lookAhead(this.mode==='dash' ? this.dashHeading : this.move) }
   get wallRunning() { return this.run.active }
   get grip() { return this.wall }
+  get lowering(){ return this.descent.active }
+  get settingFeet(){ return this.descent.turning }
   get canDash() {
     return this.airDash && !this.dashCooldown && this.mode !== 'mantle' && this.mode !== 'slam'
   }
@@ -162,6 +167,7 @@ export class MotionController implements MotionState {
   }
 
   private detach(lock = 0, keepLink=false) {
+    this.descent.reset()
     if(!keepLink)this.link.reset()
     this.run.stop()
     this.mode = 'air'
@@ -218,6 +224,7 @@ export class MotionController implements MotionState {
     this.peakY = flying ? Math.max(this.peakY, this.pos.y) : this.pos.y
     this.move.set(input.move.x, 0, input.move.z)
     if (this.move.lengthSq() > 1) this.move.normalize()
+    if (this.descent.held(this.move,input.look))this.move.setScalar(0)
     this.boarding.begin(input, this.mode, this.move, this.vel, dt)
     if (this.mode === 'mantle' && this.wall?.local && (!input.boardingEnabled || input.drop)) {
       this.detach(.2)
@@ -313,7 +320,14 @@ export class MotionController implements MotionState {
       case 'wire': this.onWire(input, dt); break
       case 'climb':
       case 'pole': this.climb(input, dt); break
-      case 'mantle': this.mantle(dt); break
+      case 'mantle':
+        if(!this.lowering)this.mantle(dt)
+        else if(!this.descent.advance(this,dt)) {
+          this.detach(.12)
+          this.vel.setScalar(0)
+          if(this.snapDown(.04))this.ground()
+        }
+        break
       case 'dash': this.dash(input, dt); break
       default: this.free(input, dt)
     }
@@ -391,6 +405,18 @@ export class MotionController implements MotionState {
       if (grounded && surface >= .05 && surface <= .15) {
         speed = input.sprint ? 22 : 10.5
         acceleration = moving ? 38 : 43
+      } else if(grounded && input.careful) {
+        speed=1.64
+        const hold=moving && !this.avoid && this.descent.begin(this.pos,this.move,input.look,this.facing)
+        if(hold) {
+          this.wall=hold
+          this.support.copy(this.descent.outward)
+          this.mode='mantle'
+          this.progress=1
+          this.vel.setScalar(0)
+          this.buffered=this.coyote=this.vaultSpeed=0
+          return
+        }
       }
       // Keep a fast takeoff stable as the camera finishes following a turn.
       // Apply drag along the velocity, then steer gently for small deviations.
@@ -433,7 +459,7 @@ export class MotionController implements MotionState {
 
     if (!slam && !this.avoid && !this.ascending) {
       if ((this.vel.y <= 0 || this.ramp) && this.catchWire(grounded)) return
-      if (wall?.climbable && this.intendsClimb(wall, normal, input, dt) && wall.max.y - this.pos.y > 0.04) {
+      if (!(grounded && input.careful) && wall?.climbable && this.intendsClimb(wall, normal, input, dt) && wall.max.y - this.pos.y > 0.04) {
         this.wall = wall
         if (column(wall)) {
           this.poleFrame.copy(this.move).normalize().negate()
@@ -587,6 +613,7 @@ export class MotionController implements MotionState {
 
   private onWire(input: MotionInput, dt: number, boosting = false) {
     const previous = this.ride.id
+    if(!boosting && input.careful)this.move.multiplyScalar(.25)
     this.ride.advance(boosting ? this.dashHeading : this.move, input.sprint, dt, boosting ? DASH_SPEED : 0)
     if (!this.clear(this.pos, this.ride.target)) {
       this.detach(0.2)
@@ -696,7 +723,7 @@ export class MotionController implements MotionState {
     const frame = narrow ? this.poleFrame : this.cornerFrame.lengthSq() ? this.cornerFrame : this.support
     const inward = -x * frame.x - z * frame.z
     if (inward <= 0.05) this.vaultSpeed = 0
-    if (inward < -0.32) {
+    if (!input.careful && inward < -0.32) {
       // The stick often crosses the release threshold one frame before
       // the jump button arrives. Keep the last wall normal for that push.
       this.leaveWall()
@@ -706,18 +733,26 @@ export class MotionController implements MotionState {
     const remaining = wall.max.y - this.pos.y
     const reach = wall.radius ? 0.95 : LEDGE_REACH
     const speed = input.sprint ? 8 : 5.5
-    if (inward > 0.05 && remaining <= reach && this.beginMantle(wall)) {
+    if (!input.careful && inward > 0.05 && remaining <= reach && this.beginMantle(wall)) {
       if (this.joint) this.jointSpeed = wall.kind === 'facade' ? Math.max(6, 2 * speed * inward) : 6
       return
     }
     const side = x * frame.z - z * frame.x
-    const lateral = side * (narrow ? 2.4 : speed * 0.78)
-    const up = Math.min(speed * Math.max(0, inward), Math.max(0, remaining - 0.08) / dt)
+    const lateral = side * (input.careful ? 1.58 : narrow ? 2.4 : speed * 0.78)
+    const up = input.careful ? -3.3 : Math.min(speed * Math.max(0, inward), Math.max(0, remaining - 0.08) / dt)
     this.start.copy(this.pos)
     this.delta.set(this.support.z * lateral, up, -this.support.x * lateral)
     this.sweep(this.delta.multiplyScalar(dt))
 
-    if (up && this.contacts.ceiling && this.beginLip(this.contacts.ceiling)) {
+    if (up<0 && this.contacts.floor) {
+      this.landingSpeed=-up
+      this.detach(.11)
+      this.vel.setScalar(0)
+      this.ground()
+      this.events.push('land')
+      return
+    }
+    if (up>0 && this.contacts.ceiling && this.beginLip(this.contacts.ceiling)) {
       // Crossing the front and back of an awning nearly doubles the path
       // length over this short stretch. Keep the vertical cadence intact.
       this.jointSpeed = this.contacts.ceiling.kind === 'facade' ? Math.max(6, 2 * up) : 6

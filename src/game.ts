@@ -89,7 +89,9 @@ export class Game {
   private lastMode = this.player.mode
   private landingSpeed = 0
   private launchedAt = -Infinity
-  private launchChord = false
+  private dropConsumed = false
+  private edgeChord = false
+  careful = false
   private readonly stopWatching: () => void
   private unlocked=new Set<Pattern>()
   private earned=''
@@ -169,10 +171,13 @@ export class Game {
     this.visits++
     this.audio.setPaused(false)
     this.input.setPlaying(true)
+    // L1 can still be held from a grip or from changing tabs in a menu.
+    this.dropConsumed=this.input.held('drop')
     this.graphics.configure()
   }
   pause() {
     this.active = false
+    this.careful = this.edgeChord = false
     this.battle.clearQueuedAttacks()
     this.input.setPlaying(false)
     this.audio.setPaused(true)
@@ -221,7 +226,8 @@ export class Game {
     this.aiming = false
     this.landingSpeed = this.turn = 0
     this.launchedAt = -Infinity
-    this.launchChord = false
+    this.careful = this.edgeChord = false
+    this.dropConsumed = this.input.held('drop')
     this.lastMode = this.player.mode
     this.grounded = 0
     this.input.clear()
@@ -339,6 +345,7 @@ export class Game {
         if(weight>.71)this.camera.impact((weight-.71)*.59)
       }
     }
+    if (event === 'mantle' && p.lowering)this.rumble(54,.12,.23)
     if (event === 'wire' || event === 'dash') this.rumble(77,.19,.37)
     if (event === 'dash') this.camera.impact(.25)
   }
@@ -414,13 +421,12 @@ export class Game {
     m.jumpPressed=c.press('jump')
     m.jumpHeld=c.held('jump')
     // L1/LB avoids having to reach the two opposite face buttons with one thumb.
-    if(c.device==='keys' || !c.held('drop')) this.launchChord=false
     const shortcut=c.device!=='keys' && c.press('drop') && c.held('drain')
     m.launchPressed=(shortcut || m.jumpPressed && c.held('drain')) && b.requestLaunch(p)
     // Once L1 belongs to this chord, releasing Triangle first must never detach
     // the player, including after a refused or obstructed launch.
     if(shortcut){
-      this.launchChord=true
+      this.dropConsumed=true
       if(!m.launchPressed) {
         const reason=b.disabled || !b.training ? 'Volte à exploração livre para usar a Ascensão.' :
           !b.canDrain ? 'Aproxime-se de um fio, poste ou transformador.' :
@@ -448,8 +454,9 @@ export class Game {
     m.wallRunEnabled=b.training && !this.aiming && !b.locked && !this.down && !c.held('drop')
     m.boardingEnabled=!a.running && b.training && !b.encounter && !this.down &&
       (p.mode==='mantle' || !this.aiming && !b.locked && !melee)
-    m.sprint=c.held('sprint')
-    m.drop=c.held('drop') && !this.launchChord && !m.launchPressed
+    m.careful=this.careful && !m.launchPressed && !m.dashPressed && !melee
+    m.sprint=!m.careful && c.held('sprint')
+    m.drop=c.held('drop') && !this.dropConsumed && !m.launchPressed
     if (this.aiming && ground) m.move.multiplyScalar(.7)
     if ((b.action==='punch' || b.action==='kick') && ground) m.move.multiplyScalar(.38)
     this.view.beforeTick()
@@ -570,7 +577,15 @@ export class Game {
     if (!this.down && a.running && c.press('trial')) this.stopChallenge()
     if (c.press('spar')) this.toggleTraining()
     if (c.press('reset') && !this.down) this.recover()
-    this.aiming = !this.down && !b.disabled && c.held('aim')
+    // When the trigger is held, a fresh L1/LB belongs to the ledge grip.
+    // Releasing the trigger first must not turn the same press into a drop.
+    const free=!this.down && !a.running && b.training && !b.locked && !b.action && !this.skimming
+    if(c.device==='keys' || !c.held('drop'))this.dropConsumed=this.edgeChord=false
+    else if(free && c.held('aim') && !c.held('drain') && !this.dropConsumed && c.press('drop')){
+      this.dropConsumed=this.edgeChord=true
+    }
+    this.careful=free && (this.edgeChord ? c.held('aim') : c.held('careful') && !c.held('aim') && !c.held('drop'))
+    this.aiming = !this.down && !b.disabled && !this.edgeChord && c.held('aim')
     camera.input(c,dt,this.save.settings,this.aiming,!!b.locked)
     if (this.down>0) {
       this.down-=dt
@@ -621,7 +636,7 @@ export class Game {
     hero.root.visible = camera.distance > .7
     g.atmosphere.weather(this.save.settings.weather,dt,this.time)
     hero.update(dt,{
-      mode:this.down>0 ? 'down' : poseMode(p), wireTurn:p.wireTurn, velocity:p.vel,terrain:this.terrain,cut:this.cut,
+      mode:this.down>0 ? 'down' : p.settingFeet ? 'ground' : poseMode(p), wireTurn:p.wireTurn, velocity:p.vel,terrain:this.terrain,cut:this.cut,
       rest:!a.running && !b.encounter && !this.save.settings.reduced ? 'free' : undefined,
       approach:p.mode==='ground' && !b.action && !locked && !this.traffic.riding && !this.ferry.riding && !this.skimming && !this.down
         ? approach(this.world,shown.pos,p.vel,this.spin) : null,

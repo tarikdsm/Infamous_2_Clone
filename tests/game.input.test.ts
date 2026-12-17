@@ -107,3 +107,79 @@ test('a câmera inicial de cada destino encontra pelo menos um alvo de cada grup
     }
   }
 })
+
+for(const hz of [30,60,120,165]) test('Z e L2 + L1 descem a Gráfica sem soltar o apoio a '+hz+' Hz',()=>{
+  const spots=[]
+  for(const kind of ['keys','DualSense','Xbox Wireless Controller']){
+    const g=fixture(),p=g.player
+    const pad={id:kind,index:1,connected:true,mapping:'standard',axes:[0,-1,0,0],
+      buttons:Array.from({length:18},()=>({pressed:false,touched:false,value:0}))}
+    function act(aim:boolean,drop:boolean,move:boolean) {
+      if(kind==='keys'){
+        g.input.key('KeyZ',aim&&drop)
+        g.input.key('KeyW',move)
+      }else {
+        pad.axes[1]=move?-1:0
+        for(const i of [4,6,10]){
+          const on=i===4?drop:i===6?aim:true
+          pad.buttons[i]={pressed:on,touched:on,value:+on}
+        }
+        g.input.poll([pad as unknown as Gamepad])
+      }
+      g.frame(1/hz)
+    }
+    p.teleport(v(-18,10,48.85))
+    g.view.reset()
+    g.camera.snap(p.pos)
+    act(true,false,false)
+    let stepped=false
+    for(let i=0;i<Math.round(1.31*hz);i++){
+      act(true,true,true)
+      assert.ok(g.careful)
+      stepped ||= p.lowering
+      assert.ok(!g.aiming)
+    }
+    assert.ok(stepped)
+    assert.equal(p.mode,'climb')
+    assert.ok(p.pos.y<8 && p.pos.y>7)
+    const y=p.pos.y
+    const first=kind==='DualSense'
+    for(let i=0;i<hz*.15;i++)act(!first,first,false)
+    assert.equal(p.mode,'climb')
+    assert.equal(g.careful,false)
+    assert.equal(p.pos.y,y)
+    act(false,false,false)
+    spots.push(y)
+    if(kind==='keys')g.input.key('KeyC',true)
+    for(let i=0;i<4;i++)act(false,true,false)
+    assert.equal(p.mode,'air')
+  }
+  assert.ok(Math.max(...spots)-Math.min(...spots)<.03)
+})
+
+test('ao pedir ascensão, o triângulo tem prioridade sobre a combinação de descida',()=>{
+  const g=wire()
+  buttons(g,120,3,4,6)
+  assert.ok(g.player.events.includes('launch'))
+  assert.ok(!g.careful)
+  buttons(g,120,4,6)
+  assert.ok(!g.careful && g.player.vel.y>26)
+})
+
+test('retomar com L1 ainda apertado não troca o passo lento por uma queda do fio',()=>{
+  const g=wire()
+  Object.assign(g,{
+    effects:{...g.effects,lines:{},motes:{}},audio:{...g.audio,setPaused(){}},
+    graphics:{...g.graphics,configure(){}},retrySave(){},visits:1,
+  })
+  buttons(g,60,6,4)
+  assert.equal(g.careful,true)
+  g.pause()
+  g.resume()
+  buttons(g,60,4)
+  assert.equal(g.player.mode,'wire')
+  assert.equal(g.careful,false)
+  buttons(g,60)
+  buttons(g,60,4)
+  assert.equal(g.player.mode,'air')
+})

@@ -171,7 +171,10 @@ body[data-screen=explore] #menu,body[data-screen=options] #menu,body[data-screen
 .binding>*:not(:first-child) { justify-self:center }
 .binding.headers { font:600 .89em/1 var(--display); text-transform:uppercase; letter-spacing:.1em; color:#9cbac2; min-height:2.12em }
 .binding kbd { font-size:.82em }
-.manual .binding { min-height:2.18em }
+.manual .binding { min-height:2.02em }
+@media(min-height:571px) and (min-aspect-ratio:1/1) {
+  .panel.manual { font-size:min(1em,1.95vh) }
+}
 .manual .tip { font-size:.95em }
 .manual .tabs { margin-top:.92em }
 body[data-screen=gear] #menu { background:linear-gradient(90deg,#061721f7 0%,#041821cd 24%,transparent 57%) }
@@ -313,7 +316,7 @@ body[data-screen=map] #menu { background:radial-gradient(ellipse at 77% 48%,#164
 }
 @media(max-height:630px) and (min-aspect-ratio:1/1) {
   .manual .tabs { margin:.57em 0 .48em }
-  .manual .binding { min-height:2.1em }
+  .manual .binding { min-height:1.97em }
 }
 @media(max-height:570px) and (min-aspect-ratio:1/1) {
   :root { --u:clamp(9px,2.05vh,12px); --edge-x:6vw }
@@ -321,7 +324,7 @@ body[data-screen=map] #menu { background:radial-gradient(ellipse at 77% 48%,#164
   .city-caption { margin-bottom:1.6em }
   .main-row { font-size:1.31em }
   .panel { font-size:.91em }
-  .manual .binding { min-height:2.12em }
+  .manual .binding { min-height:1.95em }
   .manual .tip,.settings .tip { margin-top:.72em; font-size:.96em }
   .manual .tabs,.settings .tabs { margin:.5em 0 .4em }
   .manual h2,.settings h2 { font-size:3.1em }
@@ -337,6 +340,13 @@ body[data-screen=map] #menu { background:radial-gradient(ellipse at 77% 48%,#164
   .manual,.settings { max-height:78vh }
   body[data-screen=pause] h2 { margin-bottom:.26em; font-size:3.82em }
   body[data-screen=pause] .main-row { font-size:1.16em; height:1.96em }
+}
+@media(max-height:362px) and (min-aspect-ratio:3/2) {
+  .manual { display:grid; grid-template-columns:auto 1fr; align-items:center; column-gap:1.4em }
+  .manual h2 { font-size:2.35em }
+  .manual .tabs { justify-content:space-between }
+  .manual .binding { min-height:1.86em }
+  .manual #command-table { grid-column:1 / -1 }
 }
 @media(max-aspect-ratio:1/1) {
   body[data-screen=play] #unlock { top:auto; bottom:13vh }

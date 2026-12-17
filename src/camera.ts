@@ -8,7 +8,7 @@ export function angleDelta(a: number, b: number) {
   return Math.atan2(Math.sin(b - a), Math.cos(b - a))
 }
 const initialPitch = -.156
-type Body = Pick<MotionState, 'mode' | 'pos' | 'vel'> & Partial<Pick<MotionState, 'support'>>
+type Body = Pick<MotionState, 'mode' | 'pos' | 'vel'> & Partial<Pick<MotionState, 'support'|'lowering'>>
 
 /** Clockwise yaw starting at north (-Z). Independent of the player's turn animation. */
 export class FollowCamera {
@@ -34,6 +34,9 @@ export class FollowCamera {
   private wallNormal = new Vector3()
   private followingBend = false
   private manualYaw = false
+  private followingEdge = false
+  private priorEdge = false
+  private edgeSide = 1
   private landingView = 0
 
   constructor(private world: Queries) {}
@@ -101,7 +104,7 @@ export class FollowCamera {
     // Looking along the facade, a shoulder on its inside would place most
     // of the boom inside concrete. Slide towards the centre before the arm
     // sweep. Leave yaw, player input and the preferred shoulder untouched.
-    const n=body.mode==='climb' && !aiming && !locked ? body.support : undefined
+    const n=(body.mode==='climb' || body.lowering) && !aiming && !locked ? body.support : undefined
     const pressure=n ? -this.shoulder*(Math.cos(this.yaw)*n.x+Math.sin(this.yaw)*n.z) : 0
     const side=this.shoulder * (.49 + view.zoom * .24) * (1-MathUtils.smoothstep(pressure,.52,.94))
     view.offset = damp(this.offset, side, 15, dt)
@@ -165,7 +168,48 @@ export class FollowCamera {
     if (Math.abs(turn) < .003) this.followingBend = false
   }
 
+  // On a narrow roof an upper storey can fill one side of the turn. Probe
+  // only on entry, before either the pivot or the camera has moved.
+  private sideClearance(pos:Vector3,sign:number) {
+    const origin=this.temp.copy(pos)
+    origin.y+=1.18
+    let room=3.82
+    for(let i=1;i<=2;i++) {
+      const heading=this.yaw+.71*i*sign
+      this.arm.set(-Math.sin(heading),.19,Math.cos(heading)).normalize()
+      const hit=this.world.raycast(origin,this.arm,room,.205)
+      if(hit)room=hit.distance
+    }
+    return room
+  }
+
+  /** While the feet pivot on the roof, swing the camera to the open
+   * side of the wall. A manual pan takes over for the rest of this move. */
+  private lower(body: Body, dt:number, busy:boolean) {
+    const edge=!!body.lowering
+    if(!this.priorEdge && edge && body.support){
+      this.followingEdge=true
+      const gap=angleDelta(this.yaw,Math.atan2(-body.support.x,body.support.z))
+      this.edgeSide=Math.abs(gap)>Math.PI-.0001 ? this.shoulder : Math.sign(gap)
+      if(!busy && !this.manualYaw && Math.abs(gap)>2.89) {
+        const room=this.sideClearance(body.pos,this.edgeSide)
+        if(room<2.5 && this.sideClearance(body.pos,-this.edgeSide)>room+.36)this.edgeSide*=-1
+      }
+    }
+    this.priorEdge=edge
+    if(!edge || busy || this.manualYaw)this.followingEdge=false
+    if(!this.followingEdge || !body.support)return
+    const n=body.support
+    let turn=angleDelta(this.yaw,Math.atan2(-n.x,n.z))
+    if(Math.abs(turn)>2.89 && this.edgeSide*turn<0)turn+=this.edgeSide*2*Math.PI
+    // Leave a three-quarter view of the leading foot and the landing.
+    const arc=Math.sign(turn)*Math.max(0,Math.abs(turn)-.57)
+    this.yaw+=clamp(arc*(1-Math.exp(-9*dt)),-4.93*dt,4.93*dt)
+    if(this.idle>.13)this.pitch=damp(this.pitch,-.39,4.9,dt)
+  }
+
   frame(body: Body, dt: number, aiming: boolean, lock: Vector3 | null, shake: number) {
+    this.lower(body,dt,aiming || !!lock)
     const { vel, mode } = body
     const camera = this.camera
     const view = this.projectView(body, dt, aiming,!!lock)
@@ -189,7 +233,8 @@ export class FollowCamera {
     } else if (this.landingView && this.idle > .09 && !aiming) {
       this.pitch += clamp((initialPitch - this.pitch) * (1 - Math.exp(-6.5 * dt)), -3.4*dt, 3.4*dt)
     } else if (this.idle > .65 && !aiming) {
-      if (climb && vel.y > 1) this.pitch = damp(this.pitch, .19, 2.7, dt)
+      if (climb && vel.y < -1) this.pitch=damp(this.pitch,-.39,2.7,dt)
+      else if (climb && vel.y > 1) this.pitch = damp(this.pitch, .19, 2.7, dt)
       else if (mode === 'slam') this.pitch = damp(this.pitch, -.89, 4, dt)
       else if ((mode === 'wire' || mode === 'ground') && speed > 2) {
         if (mode === 'wire') {

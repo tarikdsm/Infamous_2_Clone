@@ -3,7 +3,7 @@ import type { Vector3 } from 'three'
 export type Device = 'keys' | 'ps' | 'pad'
 export type Action =
   | 'jump' | 'dash' | 'melee' | 'drain' | 'drop' | 'pulse' | 'aim' | 'shoot'
-  | 'sprint' | 'lock' | 'map' | 'pause' | 'trial' | 'shoulder' | 'help' | 'hud'
+  | 'sprint' | 'careful' | 'lock' | 'map' | 'pause' | 'trial' | 'shoulder' | 'help' | 'hud'
   | 'forward' | 'backward' | 'left' | 'right' | 'up' | 'down' | 'west' | 'east'
   | 'accept' | 'back' | 'stats' | 'reset' | 'photo' | 'spar'
 
@@ -11,7 +11,7 @@ const keys: Record<string, Action> = {
   KeyW: 'forward', KeyS: 'backward', KeyA: 'left', KeyD: 'right',
   ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'west', ArrowRight: 'east',
   Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', ControlLeft: 'drop', ControlRight: 'drop',
-  KeyF: 'melee', KeyQ: 'dash', KeyE: 'pulse', KeyR: 'drain', KeyX: 'lock',
+  KeyZ: 'careful', KeyF: 'melee', KeyQ: 'dash', KeyE: 'pulse', KeyR: 'drain', KeyX: 'lock',
   Mouse0: 'shoot', Mouse2: 'aim', Mouse1: 'melee',
   KeyB: 'spar', KeyM: 'map', Tab: 'map', KeyT: 'trial', KeyG: 'shoulder', KeyC: 'drop',
   KeyH: 'hud', KeyK: 'help', F2:'photo', F3: 'stats', Escape: 'pause', KeyP: 'pause',

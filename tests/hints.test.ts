@@ -371,3 +371,21 @@ test('carona mantém as instruções de saída e disparo, sem golpe, antes de de
     world.dynamic = []
   }
 })
+
+test('a instrução da beirada acompanha o dispositivo e muda para descida após o giro',()=>{
+  const {g,read}=scene(),p=g.player
+  g.battle.selectArena(null)
+  p.teleport(v(-18,10,48.15))
+  p.step({...idle,careful:true,move:north},dt)
+  assert.ok(p.lowering)
+  assert.match(read(), /Z.*descendo/)
+  g.input.device='ps'
+  assert.match(read(), /L2 \+ L1.*descendo/)
+  g.input.device='pad'
+  assert.match(read(), /LT \+ LB.*descendo/)
+  for(let i=0;i<110;i++)p.step({...idle,careful:true},dt)
+  assert.equal(p.mode,'climb')
+  assert.match(read(), /LT \+ LB.*Descer/)
+  g.save.settings.hints=false
+  assert.equal(read(),'')
+})

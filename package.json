@@ -18,6 +18,7 @@
     "test:preview": "node tools/qa-preview.mjs",
     "test:ferry": "node tools/qa-ferry.mjs",
     "test:boarding": "node tools/qa-boarding.mjs",
+    "test:descent": "node tools/qa-descent.mjs",
     "test:wall": "node tools/qa-wall.mjs",
     "test:style": "node tools/qa-style.mjs",
     "test:station": "node tools/qa-station.mjs",

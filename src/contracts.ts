@@ -69,6 +69,8 @@ export interface MotionInput {
   linkPressed?: boolean
   /** Available only during free traversal, with a clear lateral input. */
   wallRunEnabled?: boolean
+  /** Walk slowly or lower from a ledge during free exploration. */
+  careful?: boolean
   /** Allow an intentional pull-up on the side of a traffic cabin. */
   boardingEnabled?: boolean
   slamPressed: boolean
@@ -89,6 +91,8 @@ export interface MotionState {
   progress: number
   wireId: number | null
   readonly wallRunning?: boolean
+  /** Turn at the lip and step down to a hanging position. */
+  readonly lowering?: boolean
   /** Downward speed in m/s on the unique tick of a fall or slam contact. */
   readonly landingSpeed?: number
   /** Metres descended from the airborne peak, only on the slam contact tick. */

@@ -26,6 +26,8 @@ function commands(d: Device) {
     sprint, jump,
     turn: key(d,'move') + ' No cruzamento, aponte para a saída',
     climb: key(d,'move') + ' Subir &nbsp; ' + jump,
+    lower: key(d,'careful') + ' Descer segurando &nbsp; ' + key(d,'drop') + ' Soltar',
+    ledge: 'Solte a direção e segure ' + key(d,'careful') + ' para continuar descendo',
     wall: 'Avance contra uma parede ou poste para subir',
     wallRun: 'Aponte para o lado e use ' + key(d,'dash') + ' para correr pela parede',
     wallKick: key(d,'jump') + ' Saltar da parede &nbsp; ' + key(d,'drop') + ' Soltar',
@@ -81,7 +83,7 @@ function carAhead({ player, traffic, camera }: Context) {
 /** One line at a time. Only the line that wins this frame spends its reading time. */
 export class Hints {
   private left = {
-    path: 6, race: 3, sprint: 2.5, jump: 2.5, turn: 3.5, climb: 6, wall: 5, wallRun: 5, wallKick: 3, ascent: 3.5,
+    path: 6, race: 3, sprint: 2.5, jump: 2.5, turn: 3.5, climb: 6, lower: 4, ledge: 3, wall: 5, wallRun: 5, wallKick: 3, ascent: 3.5,
     water: 5, glide: 3, ride: 4, riding: 4, map: 5, drain: 6, dive: 2.5, aim: 6, locked: 5,
   }
   private idle = 0
@@ -132,6 +134,7 @@ export class Hints {
   private explore(g: Context, dt: number, falling: boolean) {
     const { activities: a, battle: b, player: p, input: c } = g
     const d = c.device, mode = p.mode, left = this.left
+    if(p.lowering)return this.show('ledge',dt,d)
     if (mode === 'slam' || mode === 'mantle' || mode === 'dash') return ''
     if (b.onInductor && !b.locked && !c.held('aim')) {
       if (b.canLaunch(mode)) return copy[d].ascent
@@ -150,6 +153,8 @@ export class Hints {
         left.wallRun=0
         return this.show('wallKick',dt,d)
       }
+      if (b.training && !b.locked && left.lower && (p.vel.y<-.3 || p.vel.lengthSq()<.016 && left.climb<4))
+        return this.show('lower',dt,d)
       if (left.climb) return this.show('climb', dt, d)
       if (mode==='climb' && left.wallRun && b.training && p.canDash && !c.held('aim') && !b.locked &&
           p.grip && runway(p.grip,p.support,p.pos)) {

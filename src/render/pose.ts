@@ -2,7 +2,7 @@ import { Vector3 } from 'three'
 import { WireTrail } from './wireTrail.ts'
 import type { MotionState } from '../contracts.ts'
 
-export type DisplayMotion = Pick<MotionState,'pos'|'vel'|'mode'|'facing'|'support'|'wallRunning'> & {
+export type DisplayMotion = Pick<MotionState,'pos'|'vel'|'mode'|'facing'|'support'|'wallRunning'|'lowering'> & {
   wireId?:number|null
   wireTrail?:WireTrail
 }
@@ -20,6 +20,7 @@ export class Presentation implements DisplayMotion {
   get support(){ return this.body.support }
   get wallRunning(){ return this.body.wallRunning }
   get wireId(){ return this.body.wireId }
+  get lowering(){ return this.body.lowering }
 
   reset() {
     this.wireTrail.clear()

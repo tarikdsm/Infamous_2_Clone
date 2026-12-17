@@ -34,7 +34,7 @@ function play(city:CityLayout,frames:number,check:(h:Hero,p:MotionController,i:n
       spin+=angleDelta(spin,Math.atan2(-p.facing.x,-p.facing.z))*(1-Math.exp(-28/60))
       h.root.rotation.y=spin
       h.root.position.copy(view.sample(0).pos)
-      h.update(1/60,{mode:p.mode,support:p.support,grip:p.grip,velocity:p.vel,progress:p.progress,
+      h.update(1/60,{mode:p.settingFeet?'ground':p.mode,support:p.support,grip:p.grip,velocity:p.vel,progress:p.progress,
         approach:p.mode==='ground' ? approach(collision,h.root.position,p.vel,spin) : null,
         link:p.link.active ? p.link.direction : undefined,charge:1})
       h.root.updateMatrixWorld()
@@ -46,7 +46,7 @@ function play(city:CityLayout,frames:number,check:(h:Hero,p:MotionController,i:n
 test('climbing keeps alternating holds still on a rotated wall at 30, 60 and 120 Hz',()=>{
   const grip={min:v(-6,0,-12),max:v(0,30,12),radius:0}
   const support=v(1)
-  for(const hz of [30,60,120]) for(const speed of [5.5,8]) {
+  for(const hz of [30,60,120]) for(const speed of [-3.3,5.5,8]) {
     const h=createHero()
     try {
       const velocity=v(0,speed)
@@ -54,7 +54,7 @@ test('climbing keeps alternating holds still on a rotated wall at 30, 60 and 120
       const points=[...hands,...feet]
       const held=points.map(()=>0),last=points.map(()=>v())
       for(let frame=0;frame<2*hz;frame++) {
-        h.root.position.set(.32,1+speed*frame/hz,-2)
+        h.root.position.set(.32,(speed<0?14:1)+speed*frame/hz,-2)
         h.update(1/hz,{mode:'climb',velocity,support,grip,progress:0,charge:1})
         for(const [index,key] of points.entries()) {
           const at=world(h,key)
@@ -278,4 +278,32 @@ test('a rotated reach uses the world direction and a missing or zero anchor pres
     assert.ok(hand.sub(h.root.getObjectByName('braço.D')!.getWorldPosition(v())).dot(link)>.51)
     assert.deepEqual(link,before)
   } finally { h.dispose() }
+})
+
+test('ao descer da laje, as mãos apoiam na quina e as pernas passam pela borda',()=>{
+  let presses=0,feetLoaded=0,held=0
+  play(layout([floor,wall],v(0,11,-.78)),118,(h,p)=>{
+    if(p.lowering && !p.settingFeet) {
+      if(p.progress>.1 && p.progress<.42){
+        for(const key of hands){
+          const at=world(h,key)
+          near(at.y,wall.max.y+.051,.005)
+          near(at.z,wall.max.z-.032,.006)
+        }
+        presses++
+      }
+      if(p.progress>.56 && p.progress<.71){
+        const at=world(h,'rightFoot')
+        near(at.y,wall.max.y,.007)
+        assert.ok(at.z<-.094)
+        feetLoaded++
+      }
+      inspect(h,[wall])
+    }
+    if(p.mode==='climb' && p.pos.y<8.7) {
+      assert.ok(world(h,'head').z>.2)
+      held++
+    }
+  },()=>({move:v(0,0,1),look:v(0,0,1),careful:true}),Math.PI)
+  assert.ok(held>13 && presses>=6 && feetLoaded>=2)
 })

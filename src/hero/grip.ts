@@ -51,6 +51,7 @@ export class Grip {
   private top=0
   private press=0
   private vault=0
+  private descending=0
   private backToWall=0
   private handYaw=0
   private atCorner=0
@@ -78,7 +79,7 @@ export class Grip {
   release() {
     this.box=null
     this.previousFace.set(0,0,0)
-    this.side=this.active=this.phase=0
+    this.side=this.active=this.phase=this.descending=0
     this.up=1
   }
 
@@ -181,7 +182,9 @@ export class Grip {
     this.shoulders=.089*extend-.125*this.side+.119*load
     this.twist=-.151*extend+.094*this.side+.203*load
     this.tilt=.059*extend+.073*this.side-.106*load
-    this.glance=(.29+.079*this.up)*(1-load)
+    const lowering=!mantle && velocity.y<-.6
+    this.descending=mix(this.descending,lowering?1:0,1-Math.exp(-dt*11))
+    this.glance=(.29+.079*this.up-.564*this.descending)*(1-load)
   }
 
   // Offset the hand or boot along the true face of the support. Around
