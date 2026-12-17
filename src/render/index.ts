@@ -135,7 +135,7 @@ export class Graphics {
     this.state.storm = this.atmosphere.storm
     this.state.night = this.atmosphere.night
     this.state.glare = MathUtils.damp(this.state.glare, world.raycast(camera.position, sunDir, 190) ? 0 : 1-this.atmosphere.storm-this.atmosphere.night, 7, dt)
-    this.film.draw(this.scene, camera, this.state)
+    this.film.draw(this.scene, camera, this.state, this.atmosphere.sun.shadow)
   }
   dispose() {
     this.atmosphere.dispose()

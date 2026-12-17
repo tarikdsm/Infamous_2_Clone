@@ -1,11 +1,12 @@
 import {
   DepthTexture, HalfFloatType, LinearFilter, ShaderMaterial, UnsignedIntType, Vector2,
-  Vector3, WebGLRenderTarget, type PerspectiveCamera, type Scene, type WebGLRenderer,
+  Vector3, WebGLRenderTarget, type DirectionalLightShadow, type PerspectiveCamera, type Scene, type WebGLRenderer,
 } from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import type { Quality } from '../contracts.ts'
 import { sunDir } from './sky.ts'
 import { reflectionShader } from './reflections.ts'
+import { sunlightShader } from './sunlight.ts'
 
 const screen = `
 varying vec2 tex;
@@ -18,6 +19,9 @@ varying vec2 tex;
 uniform sampler2D image;
 uniform vec2 stride;
 uniform float first;
+#ifdef SUNLIGHT
+${sunlightShader}
+#endif
 void main() {
   vec3 s = texture2D(image, tex + stride).rgb + texture2D(image, tex - stride).rgb
     + texture2D(image, tex + vec2(stride.x,-stride.y)).rgb + texture2D(image,tex + vec2(-stride.x,stride.y)).rgb;
@@ -27,7 +31,11 @@ void main() {
     s *= smoothstep(.65,2.1,value);
     s = min(s,vec3(6.));
   }
-  gl_FragColor = vec4(s,1.);
+  float scatter=0.;
+  #ifdef SUNLIGHT
+    scatter=sunlitAir(tex);
+  #endif
+  gl_FragColor = vec4(s,scatter);
 }
 `
 
@@ -69,9 +77,9 @@ float contact(vec2 p, float z) {
   }
   return 1. - min(.33,sum * .072) * (1.-smoothstep(27.,53.,z));
 }
-vec3 blur4(sampler2D source, vec2 p, vec2 d){
-  return .25 * (texture2D(source,p+vec2(d.x,0.)).rgb + texture2D(source,p-vec2(d.x,0.)).rgb
-    + texture2D(source,p+vec2(0.,d.y)).rgb + texture2D(source,p-vec2(0.,d.y)).rgb);
+vec4 blur4(sampler2D source, vec2 p, vec2 d){
+  return .25 * (texture2D(source,p+vec2(d.x,0.)) + texture2D(source,p-vec2(d.x,0.))
+    + texture2D(source,p+vec2(0.,d.y)) + texture2D(source,p-vec2(0.,d.y)));
 }
 vec3 edgeAA(vec2 p, vec3 center) {
   vec3 ne = texture2D(image,p + pixel * vec2(1.,1.)).rgb;
@@ -120,8 +128,9 @@ void main() {
   c = roadReflection(c,p,dist,1.-source.a);
   c *= contact(p,dist);
   c = photoFocus(p,dist,c);
-  vec3 halo = blur4(nearBlur,p,pixel*2.7)*.17 + blur4(midBlur,p,pixel*6.1)*.12 + blur4(farBlur,p,pixel*13.)*.12;
-  c += halo;
+  vec4 closeLight = blur4(nearBlur,p,pixel*2.7);
+  vec3 halo = closeLight.rgb*.17 + blur4(midBlur,p,pixel*6.1).rgb*.12 + blur4(farBlur,p,pixel*13.).rgb*.12;
+  c += halo + vec3(1.,.655,.312)*closeLight.a;
   if (sunSpot.z > 0.) {
     vec2 ds = (p - sunSpot.xy) * vec2(aspect,1.);
     float d = length(ds);
@@ -162,6 +171,16 @@ export class Film {
   private filter = new ShaderMaterial({
     uniforms: { image: { value: this.hdr.texture }, stride: { value: new Vector2() }, first: { value: 0 } },
     vertexShader: screen, fragmentShader: down, depthWrite: false, depthTest: false, toneMapped: false,
+  })
+  private scattering=new ShaderMaterial({
+    defines:{SUNLIGHT:1},
+    uniforms:{
+      ...this.filter.uniforms,
+      occluders:{value:null}, surfaceDepth:{value:this.hdr.depthTexture},
+      worldToShadow:{value:null}, fromView:{value:null}, fromClip:{value:null},
+      sunDirection:{value:sunDir}, daylight:{value:1},
+    },
+    vertexShader:screen, fragmentShader:down, depthTest:false, depthWrite:false, toneMapped:false,
   })
   private output = new ShaderMaterial({
     uniforms: {
@@ -217,7 +236,7 @@ export class Film {
     fx.pixel.value.set(1/w, 1/h)
   }
 
-  draw(scene: Scene, camera: PerspectiveCamera, state: FilmState) {
+  draw(scene: Scene, camera: PerspectiveCamera, state: FilmState, shadow?: DirectionalLightShadow) {
     const gl = this.renderer
     if (this.direct) {
       gl.setRenderTarget(null)
@@ -226,9 +245,21 @@ export class Film {
     }
     gl.setRenderTarget(this.hdr)
     gl.render(scene, camera)
-    this.quad.material = this.filter
+    // Borrow the alpha of the first bloom level. No additional framebuffer
+    // or scene pass is needed, and the studio can use its own lighting.
+    const daylight=1-(state.storm??0)-(state.night??0)
+    const scatter=daylight>.005 && this.output.uniforms.effects.value>2.5 && shadow?.map?.depthTexture
+    if (scatter) {
+      const s=this.scattering.uniforms
+      s.occluders.value=scatter
+      s.worldToShadow.value=shadow!.matrix
+      s.fromClip.value=camera.projectionMatrixInverse
+      s.fromView.value=camera.matrixWorld
+      s.daylight.value=daylight
+    }
     let prev = this.hdr
     for (const target of this.pyramid) {
+      this.quad.material=prev===this.hdr && scatter ? this.scattering : this.filter
       const f = this.filter.uniforms
       f.image.value = prev.texture
       f.first.value = +(prev === this.hdr)
@@ -258,6 +289,7 @@ export class Film {
     for (const level of this.pyramid) level.dispose()
     this.quad.dispose()
     this.filter.dispose()
+    this.scattering.dispose()
     this.output.dispose()
   }
 }
