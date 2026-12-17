@@ -137,7 +137,7 @@ body[data-screen=explore] #menu,body[data-screen=options] #menu,body[data-screen
 .settings .progress-note { margin:.83em .55em; max-width:34em; color:#c5d5da; font-size:.92em; line-height:1.42 }
 .settings .unsaved { color:var(--gold) }
 .practice h2 { margin-bottom:.31em }
-.practice .option { min-height:2.25em }
+.practice .option { height:2.65em; min-height:2.25em }
 .practice .adjust .ico { margin:0 }
 .practice .adjust .value { min-width:6.2em }
 @media(max-width:760px),(max-height:640px) {

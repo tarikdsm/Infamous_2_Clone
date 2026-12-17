@@ -14,12 +14,13 @@ Este primeiro distrito é uma área livre para testar a movimentação, a câmer
 - Corra em direção a um prédio ou poste para subir. Mantenha o salto pressionado durante a descida para planar. Para descer sem se prender a novos apoios, segure **C** ou **L1**.
 - No jogo livre, mire em um cabo a até 32 metros. Quando aparecer o losango azul, use **Q** com o botão direito pressionado para saltar até o ponto indicado. A Tração custa 15 de carga. Use **C** para interromper o voo se precisar descer.
 - No fio, no poste ou ao lado de uma das 32 caixas elétricas, segure **R** e toque **Espaço**. A Ascensão elétrica gasta 25 de carga. Continue segurando o salto para planar depois da subida.
-- Use **M** para visitar os 15 destinos. Todos mantêm o jogo livre. Com o mapa aberto, clique em outro ponto ou use **G** e mova o cursor. **Enter** viaja para a superfície indicada e **F** cria uma marca para chegar por conta própria.
+- Use **M** para visitar os 16 destinos. Todos mantêm o jogo livre. Com o mapa aberto, clique em outro ponto ou use **G** e mova o cursor. Com **R**, alterne entre os andares, a água e os fios. A prévia mostra a chegada. **Enter** viaja para a superfície indicada e **F** cria uma marca para chegar por conta própria.
 - Em **Pausa → Exploração livre**, guarde sua posição e câmera para repetir uma manobra com **V**, até em cima de um fio. Se quiser experimentar os poderes sem limites de energia ou vida, ative as opções da sessão nesse menu.
-- Pressione **B** ou escolha **Pausa → Chamar máquinas**. Os adversários aparecem onde você estiver. Repita para dispensá-los. A onda elétrica afasta as máquinas. Um ataque do alto ganha força e alcance.
+- Pressione **B** ou escolha **Pausa → Chamar máquinas**. Os adversários aparecem onde você estiver. Repita para dispensá-los. Em **Pausa → Exploração livre**, escolha um dos cinco grupos e decida se as máquinas atacam. A onda elétrica afasta as máquinas. Um ataque do alto ganha força e alcance.
 - Para testar a Sobrecarga, mire em um poste ou numa caixa com o símbolo de alta tensão. Quando a mira ficar amarela, dispare. As máquinas expostas num raio de 11 metros recebem a descarga. À noite dá para ver as janelas do quarteirão se apagando e voltando a acender.
 - Na Ponte das Velas, suba até os cabos que ligam os pórticos às coberturas do oeste. Dá para ir da ponte ao Mirante Aurora e depois voltar aos postes das ruas sem sair da rede.
-- Se quiser um desafio, abra **Mapa → Arenas** para enfrentar ondas ou **Mapa → Provas** para correr. Nessas atividades a carga e a vida seguem as regras normais.
+- Na Estação das Marés, surfe pelo canal sob as passarelas. Use a Ascensão no círculo azul da água com corrida para o norte para chegar ao mezanino. Há mais dois pontos de indução na margem da claraboia. Também dá para escalar a torre do relógio e seguir pela rede de cima.
+- Se quiser um desafio, abra **Mapa → Arenas** para enfrentar ondas ou **Mapa → Provas** para correr. **T** ou **↑** abre a lista. A largada só aparece ao confirmar uma prova. Nessas atividades a carga e a vida seguem as regras normais.
 - Personalize a jaqueta de Íris em **Personagem**. Há quatro cores e cinco estampas, com desenhos extras por completar a coleção de 20 células, ganhar ouro nas três provas e vencer as três arenas. Para levar seus recordes, conquistas e fantasmas entre o jogo online e o portátil, use **Opções → Progresso**.
 - Volte à prova para correr com o fantasma de sua melhor volta. Cada arco mostra a diferença de tempo. Em **Opções → Controles** você pode ocultá-lo. Só ficam gravadas as trajetórias de até três minutos.
 
@@ -66,8 +67,9 @@ Conecte um controle compatível com o mapeamento padrão de Gamepad e pressione 
 | Chamar ou dispensar máquinas | B | Pausa | Pausa |
 | Mapa da cidade | M ou Tab | Create ou clique no painel tátil | View |
 | Ponto livre no mapa | G | R3 | RS |
+| Mudar nível no mapa | R | △ | Y |
 | Marcar no mapa | F | □ | X |
-| Iniciar ou encerrar prova | T | Direcional ↑ | Direcional ↑ |
+| Ver provas ou sair da atual | T | Direcional ↑ | Direcional ↑ |
 | Voltar à marca ou ao último apoio | V | Direcional ↓ | Direcional ↓ |
 | Modo foto | F2 | Pausa | Pausa |
 | Ver controles | K | Direcional ← | Direcional ← |
@@ -82,22 +84,26 @@ npm run dev
 npm run check
 npm test
 node tools/qa-free.mjs
+node tools/qa-practice.mjs
+node tools/qa-levels.mjs
+node tools/qa-station.mjs
 node tools/qa-link.mjs
 node tools/qa-current.mjs
 node tools/qa-controls.mjs
 ```
 
-Os quatro últimos comandos abrem o Chrome em segundo plano e simulam entradas de controle pela Gamepad API. Também aceitam uma URL como argumento para verificar uma versão publicada.
+Os scripts `qa-*.mjs` listados acima abrem o Chrome em segundo plano e simulam entradas de controle pela Gamepad API. Também aceitam uma URL como argumento para verificar uma versão publicada.
 
 O jogo usa TypeScript, Three.js, WebGL 2 e Web Audio. A simulação avança com passos de 1/120 s. O modo automático escolhe a qualidade de partida e a resolução dinâmica reage ao custo dos quadros. Em **Opções** é possível ajustar o clima, a qualidade, as sensibilidades, a quantidade de tremor e o som.
 
 - [Projeto](docs/projeto.md) e [plano de entrega](docs/superpowers/plans/2026-12-17-linha-viva.md)
 - [Cidade](docs/cidade.md), [pedestres e aves](docs/vida.md) e [trânsito](docs/transito.md)
-- [Ponte das Velas](docs/ponte.md), [rede elétrica](docs/rede.md) e [tempestade](docs/chuva.md)
+- [Estação das Marés](docs/estacao.md), [Ponte das Velas](docs/ponte.md), [rede elétrica](docs/rede.md) e [tempestade](docs/chuva.md)
 - [Íris](docs/heroina.md), [movimentação](docs/movimento.md) e [máquinas](docs/maquinas.md)
 - [Repetição da melhor volta e tempos parciais](docs/fantasma.md)
 - [Revisão de combate e câmera](docs/revisao-jogavel.md)
 - [Validação dos controles no navegador](docs/qa-controles.md)
+- [Som e acústica dos abrigos](docs/som.md)
 - [Origem das imagens e músicas, créditos e licenças](docs/arte.md)
 
 O nome do repositório identifica uma referência de projeto. Linha Viva é uma criação independente, sem afiliação a franquias comerciais.
