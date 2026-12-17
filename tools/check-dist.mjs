@@ -17,12 +17,14 @@ for(const [key,file] of files) {
   ok(!/OPEN_?ROUTER_API|sk-or-v\d+-|github_pat_\w+|BEGIN [A-Z ]*PRIVATE KEY|\.env\.local|api\.openrouter\.ai|openrouter\.ai\/api|\blocalhost:\d|\b127\.0\.0\.1:\d/i.test(content),'Dado privado ou endereço de desenvolvimento em '+key)
 }
 for (const name of ['art/ceu.webp','art/porto.webp','art/noite.webp','art/tempestade.webp','music/baia.mp3','music/carga.mp3','music/pulso.mp3','index.html','marca.svg']) ok(files.has(name),name)
-// The city bundle can bootstrap on its own. A reverse dependency on
-// the browser entry can expose uninitialized geometry constants even
-// when the single-file (offline) entry loads successfully.
-const cities=[...files].filter(([name])=>/^assets\/porto-ambar-[\w-]+\.js$/.test(name))
-equal(cities.length,1,'Pacote da cidade ausente')
-await import(pathToFileURL(cities[0][1].path).href)
+// These bundles have no dependencies on the DOM. Loading them here
+// catches reverse imports and access to uninitialized module bindings
+// that would be masked by the single-file (offline) bundle.
+for(const module of ['porto-ambar','iris']){
+  const filesForModule=[...files].filter(([name])=>name.startsWith('assets/'+module+'-') && name.endsWith('.js'))
+  equal(filesForModule.length,1,'Pacote ausente ou repetido • '+module)
+  await import(pathToFileURL(filesForModule[0][1].path).href)
+}
 deepEqual(range('bytes=-9',100),{start:91,end:99})
 deepEqual(range('bytes=63-',100),{start:63,end:99})
 deepEqual(range('bytes=37-200',100),{start:37,end:99})
