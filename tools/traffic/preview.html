@@ -19,26 +19,30 @@ const life=createLife(city,world)
 const traffic=createTraffic(city,world)
 const player=new MotionController(world)
 const hero=createHero()
+const input={move:new Vector3(),look:new Vector3(0,0,-1),jumpPressed:false,jumpHeld:false,
+  dashPressed:false,slamPressed:false,sprint:false,drop:false}
 const camera=new PerspectiveCamera(46,innerWidth/innerHeight,.07,850)
 world.dynamic=traffic.colliders
 gfx.scene.add(city.root,life.root,traffic.root,hero.root)
 await gfx.atmosphere.ready
 let time=0
-window.draw=({eye,look,at=[-8,10,54],weather='sunset',frames=1,fov=46,show=false})=>{
+window.draw=({eye,look,at=[-8,10,54],weather='sunset',frames=1,fov=46,show=false,land=false})=>{
   camera.position.set(...eye)
   camera.fov=fov
   camera.updateProjectionMatrix()
   camera.lookAt(...look)
-  player.pos.set(...at)
+  player.teleport(new Vector3(...at))
   gfx.atmosphere.weather(weather,6,time)
   const {storm,night}=gfx.atmosphere
   for(let i=0;i<frames;i++) {
     time+=1/60
+    if(land) player.step(input,1/60)
     traffic.update(1/60,time,camera.position,player,'ultra',storm,night)
     life.update(1/60,time,camera.position,player.pos,false,'ultra')
   }
   hero.root.visible=show
   hero.root.position.copy(player.pos)
+  if(land && (player.mode!=='ground' || player.pos.y<2)) throw Error('Falha no pouso')
   hero.update(1/60,{mode:'ground',velocity:player.vel,progress:0,charge:1})
   let calls=0,triangles=0
   for(const m of traffic.root.children) if(m.visible) {

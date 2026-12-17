@@ -31,8 +31,11 @@ function finish(lighting:{value:number}) {
       .replace('#include <beginnormal_vertex>',`
         #include <beginnormal_vertex>
         vec3 point=position;
-        lamps=vec3(0.);
-        if (feature.x==1.) vColor.rgb*=enamel;
+        lamps=vColor.rgb*.024;
+        if (feature.x==1.) {
+          vColor.rgb*=enamel;
+          lamps=enamel*.05;
+        }
         if (feature.x==2.) {
           vColor.rgb=vec3(.95,.87,.65);
           lamps=vec3(1.,.911,.682)*(.12+lighting*3.1);
@@ -45,7 +48,10 @@ function finish(lighting:{value:number}) {
           vColor.rgb=vec3(.87,.23,.024);
           if (position.x>0.) lamps=vec3(2.6,.86,.043)*motion.w;
         }
-        if (feature.x==5.) vColor.rgb=vec3(.034,.072,.097)+enamel*.41;
+        if (feature.x==5.) {
+          vColor.rgb=vec3(.034,.072,.097)+enamel*.41;
+          lamps=.051*vColor.rgb;
+        }
         if (abs(feature.w)>.5) {
           point-=feature.yzw;
           point.yz=spin(-motion.x)*point.yz;
@@ -96,7 +102,7 @@ function batch(kind:number,close:boolean,capacity:number,material:MeshStandardMa
 function pool(capacity:number,lighting:{value:number}) {
   // A single projected quad covers the soft contact shadow and the two lamp footprints.
   const mat=new ShaderMaterial({
-    transparent:true,depthWrite:false,side:DoubleSide,uniforms:{lighting},
+    transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true,uniforms:{lighting},
     vertexShader:`
       varying vec2 local;
       void main() {
@@ -112,7 +118,7 @@ function pool(capacity:number,lighting:{value:number}) {
         float under=.81*(1.-smoothstep(.04,.57,d));
         float reach=-local.y-1.;
         float spread=abs(abs(local.x)-.72)-.18;
-        float beam=(1.-smoothstep(0.,.46+.62*reach,max(0.,spread)))*
+        float beam=(1.-smoothstep(0.,.46+.62*max(0.,reach),max(0.,spread)))*
           smoothstep(.0,.32,reach)*(1.-smoothstep(.13,2.68,reach))*lighting;
         float alpha=under+beam*.39;
         if (alpha<.004) discard;
@@ -139,7 +145,7 @@ export function vehicleScene(cars:Vehicle[]) {
   const body=Array.from({length:8},(_,i)=>batch(i%4,i<4,cars.filter(c=>c.kind===i%4).length,coat))
   const road=pool(cars.length,illumination)
   const glass=new InstancedMesh(new PlaneGeometry(),new MeshBasicMaterial({
-    color:0x56849c,opacity:.42,transparent:true,side:DoubleSide,depthWrite:false,
+    color:0x56849c,opacity:.285,transparent:true,side:DoubleSide,depthWrite:false,forceSinglePass:true,
   }),cars.length)
   glass.name='Para-brisas'
   glass.count=road.count=0

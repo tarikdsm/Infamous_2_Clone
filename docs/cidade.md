@@ -52,8 +52,11 @@ O primeiro ramal começa em X −8, Y 10,08 e Z 48, pouco acima da borda da laje
 | `fixtures.ts` | 82 veículos, 140 árvores, bancos, lixeiras, luminárias, semáforos, reservatórios e instalações de cobertura |
 | `network.ts` | Postes, conectores, fios, cruzamentos, asfalto, calçadas e largos |
 | `atlas.ts` | Folha de 2.048 × 2.048 pixels em 64 células com margem para filtragem, criada com Canvas 2D |
-| `materials.ts` | Pigmentos, sujeira, vidro, poças, vento, sombras recortadas, oclusão de contato e luz de rua |
-| `bay.ts` e `terrain.ts` | Ondulação, brilho direcional, cargueiros, guindastes, serra em duas camadas e cidade na margem distante |
+| `materials.ts` | Pigmentos, sujeira, interiores simulados, vidro, poças, vento, sombras recortadas, oclusão de contato e luz de rua |
+| `bay.ts` | Mar, terminais portuários, cargueiros, guindastes e reflexos |
+| `ranges.ts` | Costa e duas cadeias de montanhas, com a mata distribuída pela inclinação de cada encosta |
+| `shore.ts` | Habitações de encosta, hotéis, cais, palmeiras e rochedos da margem oposta |
+| `terrain.ts` | Luz, neblina, variação entre mata e pedra, recorte das copas e janelas da orla |
 | `index.ts` | Montagem, seleção de detalhe por câmera, clima e descarte |
 
 Cada quadra compõe três grupos de superfícies. As formas principais permanecem visíveis a todas as distâncias. A mobília adicional e o acabamento miúdo entram em faixas sucessivas. A margem de saída de 6 m evita alternância rápida de detalhe. A física continua idêntica nas quatro opções de qualidade.
@@ -67,6 +70,14 @@ Cada quadra compõe três grupos de superfícies. As formas principais permanece
 
 A distância se mede até a borda do setor. Os níveis alto e ultra também projetam sombras dos adornos mais próximos. O mapa de iluminação das calçadas e o mapa de contato usam 1.024 × 1.024 pixels cada. Luz de postes e reflexos de veículos usam manchas calculadas na geração sobre as posições reais. As ruas e o mar usam reflexos aproximados. O relevo, os prédios do outro lado da baía e os navios constituem a paisagem externa, fora da área jogável.
 
+### Serra, baía e fachadas
+
+A paisagem externa tem doze setores. Cada um reúne uma faixa de terra à beira da água, uma serra intermediária e os picos mais altos ao fundo. A vegetação usa 9.799 copas recortadas. Cada raiz é interpolada no triângulo da encosta onde foi plantada. A altitude, a direção da luz e a inclinação controlam a aparência de rocha e mata. A névoa varia com a distância e o clima.
+
+Os cinco guindastes ocupam três terminais, ao norte, a leste e a oeste. Cada base desce abaixo do nível da água e se liga ao cais de apoio. A água usa as mesmas dimensões das fundações para escurecer as ondas ao lado dos pilares. A ondulação distorce os reflexos da outra margem e das luzes noturnas. Essa aproximação dispensa uma câmera de reflexos.
+
+Nas janelas próximas, o ângulo de visão determina a parte visível do teto, das paredes, dos móveis e das cortinas. Essa profundidade simulada é visual. O efeito perde intensidade a partir de 30 m e cessa aos 58 m. A geometria dos edifícios e os volumes de escalada permanecem fixos.
+
 ## Verificação
 
 Em 17 de dezembro de 2026, `npm run check` e `npm test` passaram na revisão da cidade. Para repetir apenas os testes locais, use o comando abaixo após instalar as dependências do projeto.
@@ -75,20 +86,22 @@ Em 17 de dezembro de 2026, `npm run check` e `npm test` passaram na revisão da 
 npx tsx --test tests/city*.test.ts
 ```
 
-Os oito testes da cidade cobrem a estabilidade da geração, a integridade dos volumes e identificadores, o acesso aos marcos, os centros das arenas, a conectividade da rede, a altura livre em cada curva, a geometria correspondente aos sólidos, o cais e a descida do Mirante Aurora. Testes de movimento e atividades também percorrem a rede em ambos os sentidos e verificam as provas com a planta real.
+Os onze testes da cidade cobrem a estabilidade da geração, a integridade dos volumes e identificadores, o acesso aos marcos, os centros das arenas, a conectividade da rede, a altura livre em cada curva, a geometria correspondente aos sólidos, o cais e a descida do Mirante Aurora. Também conferem o fechamento dos três planos da paisagem, o limite de triângulos da margem externa e a ligação entre guindastes, fundações e cais. Testes de movimento e atividades percorrem a rede em ambos os sentidos e verificam as provas com a planta real.
 
 ### Medições locais
 
-A prévia isolada usou Chrome sem janela com WebGL 2 via ANGLE e Direct3D 11 em uma NVIDIA GeForce RTX 3070 Laptop. Incluiu o céu, a neblina e o pós-processamento do jogo, resolução de 1.920 × 1.080, qualidade alta, sombras PCF de 2.048 pixels e câmera fixa da gráfica. Não incluiu protagonista, pedestres, inimigos, interface nem simulação de combate. Cada cenário descartou 45 quadros iniciais e registrou 180 intervalos de `requestAnimationFrame`. A medição é uma referência local de custo do ambiente. O desempenho do jogo completo depende dos demais sistemas e do equipamento.
+A prévia isolada usou Chrome sem janela com WebGL 2 via ANGLE e Direct3D 11 em uma NVIDIA GeForce RTX 3070 Laptop. Incluiu o céu, a neblina e o pós-processamento do jogo, resolução de 1.920 × 1.080, qualidade alta, sombras PCF de 2.048 pixels e câmera fixa da gráfica com campo vertical de 56°. Não incluiu protagonista, pedestres, tráfego dinâmico, inimigos, interface nem simulação de combate. Cada cenário descartou 45 quadros iniciais e registrou 180 intervalos de `requestAnimationFrame`. A tabela reúne os resultados de três execuções. O desempenho do jogo completo depende dos demais sistemas e do equipamento.
 
 | Condição | Quadro mediano | Percentil 95 | Envio de desenho mediano | Chamadas por quadro |
 | --- | --- | --- | --- | --- |
-| Entardecer | 6,1 ms | 11,3 ms | 1,2 ms | 137 |
-| Tempestade | 6,1 ms | 9,1 ms | 1,1 ms | 138 |
-| Noite | 6,1 ms | 8,0 ms | 1,0 ms | 137 |
+| Entardecer | 6,1 ms | 18,7–25,9 ms | 2,1–2,4 ms | 145 |
+| Tempestade | 6,1–6,2 ms | 24,9–27,1 ms | 2,2–2,4 ms | 146 |
+| Noite | 6,1 ms | 24,2–25,3 ms | 1,9–2,4 ms | 145 |
 
-As vistas da gráfica, do largo, do mirante e da orla ficaram entre 72 e 139 chamadas e 175.626 a 325.406 triângulos por quadro, incluindo sombras e passes de tela. A margem entre entrada e saída das faixas de detalhe explica pequenas variações ao retornar à mesma câmera. Os dados de geometria do ambiente ocuparam 22.091.056 bytes em vetores tipados. As seis texturas próprias somam cerca de 33 MiB em RGBA de 8 bits com níveis de detalhe. Após o descarte da cidade, a contagem do renderizador nessa sessão caiu de 148 para 4 geometrias e de 19 para 13 texturas, com céu, sombras e pós-processamento ainda ativos.
+Em uma comparação adicional na gráfica, a cena completa da prévia usou 145 chamadas e 341.966 triângulos. Ocultar o mar, os terminais, a serra e os bairros da margem reduziu o total para 133 chamadas e 279.758 triângulos. A mediana ficou em 6,1 ms nos dois casos. O percentil 95 variou entre execuções, inclusive com a paisagem oculta.
+
+Em 21 capturas de 1.600 × 900 pixels, da orla ao mirante, os totais variaram entre 41 e 145 chamadas e entre 112.152 e 338.952 triângulos por quadro, incluindo sombras e passes de tela. A margem entre entrada e saída das faixas de detalhe explica pequenas variações ao retornar à mesma câmera. Os dados de geometria do ambiente ocuparam 26.922.780 bytes em vetores tipados. As seis texturas próprias somam cerca de 33 MiB em RGBA de 8 bits com níveis de detalhe. Após o descarte da cidade, a contagem do renderizador nessa sessão caiu de 198 para 4 geometrias e de 19 para 13 texturas, com céu, sombras e pós-processamento ainda ativos.
 
 ### Autoria
 
-Toda a geometria, a arte dos letreiros, os padrões de materiais, a vegetação, o mar e os efeitos de iluminação de `src/city` foram programados para LINHA VIVA. A sinalização usa a fonte sem serifa disponível no sistema por meio de Canvas 2D. O módulo não inclui arquivos de fonte, modelos, fotos nem texturas de terceiros. A ilustração da abertura serviu como referência de direção de arte. O céu e o pós-processamento são fornecidos pelo módulo de renderização do jogo.
+Toda a geometria, a arte dos letreiros, os padrões de materiais, a vegetação, o mar e os efeitos de iluminação de `src/city` foram programados para LINHA VIVA. O relevo e a distribuição das casas derivam de funções e sementes próprias. A sinalização usa a fonte sem serifa disponível no sistema por meio de Canvas 2D. O módulo não inclui arquivos de fonte, modelos, mapas, fotos nem texturas de terceiros. A ilustração da abertura serviu como referência de direção de arte. O céu e o pós-processamento são fornecidos pelo módulo de renderização do jogo.

@@ -123,6 +123,24 @@ test('sideways dash at a long frame interval hits the flank and the driver waits
   assert.equal(van.mileage,0)
 })
 
+test('the taxi sign and pickup cargo support landings above the chassis',()=>{
+  for(const kind of [1,3]) {
+    const {state,player,input}=setup()
+    const car=state.cars.find(c=>c.kind===kind && c.turn===0 && c.z>70)!
+    const along=kind===1 ? .24 : car.model.cabinRear-.484
+    const top=kind===1 ? car.model.roof+.186 : car.model.bonnet+.381
+    player.teleport(new Vector3(car.x+car.dx*along,top+.65,car.z+car.dz*along))
+    state.advance(0,player,0)
+    for(let i=0;i<120;i++) {
+      player.step(input,1/120)
+      state.advance(1/120,player,0)
+    }
+    assert.equal(player.mode,'ground')
+    assert.equal(player.pos.y,top)
+    assert.equal(car.mileage,0)
+  }
+})
+
 test('a fast crossing between predictions is detected before the body reaches the lane',()=>{
   const {state,van,player}=setup()
   player.teleport(new Vector3(van.x-3.1,0,van.z))

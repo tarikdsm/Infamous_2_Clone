@@ -19,7 +19,7 @@ export interface Model {
 export const models:Model[]=[
   {width:1.62,length:3.72,roof:1.48,bonnet:.79,cabinFront:.68,cabinRear:-1.31,wheel:.291,axle:1.16},
   {width:1.72,length:4.36,roof:1.43,bonnet:.78,cabinFront:.69,cabinRear:-1.19,wheel:.315,axle:1.37},
-  {width:1.79,length:4.71,roof:2.14,bonnet:.97,cabinFront:1.27,cabinRear:-2.28,wheel:.342,axle:1.52},
+  {width:1.79,length:4.71,roof:2.14,bonnet:1.11,cabinFront:1.27,cabinRear:-2.28,wheel:.342,axle:1.52},
   {width:1.74,length:4.41,roof:1.67,bonnet:.92,cabinFront:.83,cabinRear:-.53,wheel:.34,axle:1.43},
 ]
 
@@ -52,8 +52,8 @@ export function fleet(city:CityLayout,world:Queries) {
       const kind = (i + first + Math.floor(rng()*2))%models.length
       const limit=7.2+rng()*2.56
       const d=track.length*(i+.31+rng()*.27)/count
-      const sections=Array.from({length:4},(_,j)=>({
-        id:-10000-4*cars.length-j,min:new Vector3(),max:new Vector3(),radius:0,climbable:false,
+      const sections=Array.from({length:kind===1 || kind===3 ? 5 : 4},(_,j)=>({
+        id:-10000-5*cars.length-j,min:new Vector3(),max:new Vector3(),radius:0,climbable:false,
       }))
       const car: Vehicle = {
         kind, model:models[kind], paint:Math.floor(rng()*10), track,
@@ -72,7 +72,7 @@ export function fleet(city:CityLayout,world:Queries) {
 export const gapTo=(d:number,target:number,track:Track)=>target>=d ? target-d : target+track.length-d
 
 // Local axis-aligned slices follow the heading, preserving safe support on the cabin roof.
-// Each car owns its four colliders for its entire lifetime, even when absent from the local list.
+// A roof sign or loaded bed has an extra step. Identities persist outside the local list too.
 function slice(car: Vehicle, id:number, from:number, to:number, top:number, width:number) {
   const half=(to-from)*.5, center=(to+from)*.5
   const x=car.x+center*car.dx, z=car.z+center*car.dz
@@ -86,10 +86,12 @@ function slice(car: Vehicle, id:number, from:number, to:number, top:number, widt
 export function updateSections(car:Vehicle) {
   const {length,width,roof,bonnet,cabinFront,cabinRear}=car.model
   const middle=(cabinFront+cabinRear)*.5
-  slice(car,0,-length*.5,cabinRear,car.kind===3 ? .96 : bonnet+.13,width*.483)
+  slice(car,0,-length*.5,cabinRear,car.kind===3 ? bonnet+.143 : bonnet+.06,width*.483)
   slice(car,1,cabinRear,middle,roof,width*.442)
   slice(car,2,middle,cabinFront,roof,width*.442)
   slice(car,3,cabinFront,length*.5,bonnet,width*.483)
+  if(car.kind===1) slice(car,4,.142,.338,roof+.186,.268)
+  if(car.kind===3) slice(car,4,cabinRear-.751,cabinRear-.218,bonnet+.381,.605)
 }
 
 // Clip the player's swept path against each section of the lane. This includes the entire
