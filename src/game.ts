@@ -15,6 +15,7 @@ import { linkCost } from './motion/link.ts'
 import { CollisionWorld, MotionController } from './motion/index.ts'
 import { createLife } from './life/index.ts'
 import { createTraffic } from './traffic/index.ts'
+import { lockFocus, lockMovement } from './combat/lockMovement.ts'
 import { Combat, launchCost, type BattleEvent, type BattleInput } from './combat/index.ts'
 import { Effects } from './render/effects.ts'
 import { Current } from './render/current.ts'
@@ -375,6 +376,7 @@ export class Game {
     const ground = p.mode === 'ground'
     worldMove(m.move,c.moveX,c.moveZ,camera.yaw)
     worldMove(m.look,0,-1,camera.yaw)
+    lockMovement(m.move,p,b.locked,c.moveX,c.moveZ)
     m.jumpPressed=c.press('jump')
     m.jumpHeld=c.held('jump')
     // L1/LB avoids having to reach the two opposite face buttons with one thumb.
@@ -544,7 +546,8 @@ export class Game {
       }
     }
     for (let i=this.hitNumbers.length-1; i>=0; i--) if (this.time-this.hitNumbers[i].start>.6) this.hitNumbers.splice(i,1)
-    camera.frame(this.view.sample(this.accumulator/step), dt, this.aiming && !p.link.active, b.locked?.center() ?? null, this.save.settings.shake)
+    const pose = this.view.sample(this.accumulator/step)
+    camera.frame(pose, dt, this.aiming && !p.link.active, lockFocus(pose,b.locked,camera), this.save.settings.shake)
     if(this.canLink) p.link.find(p.pos,camera.camera.position,camera.front,c.device!=='keys')
     else p.link.hide()
     this.draw(dt)
