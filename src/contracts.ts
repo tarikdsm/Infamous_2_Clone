@@ -65,6 +65,8 @@ export interface MotionInput {
   jumpHeld: boolean
   dashPressed: boolean
   linkPressed?: boolean
+  /** Available only during free traversal, with a clear lateral input. */
+  wallRunEnabled?: boolean
   slamPressed: boolean
   sprint: boolean
   /** Hold to drop from or avoid grabbing vertical surfaces and wires. */
@@ -82,6 +84,7 @@ export interface MotionState {
   /** Action phase (0..1), including mantle and dash. */
   progress: number
   wireId: number | null
+  readonly wallRunning?: boolean
   /** Metres descended from the airborne peak, only on the slam contact tick. */
   slamDrop: number
   /** Cleared at the start of each fixed step. */
@@ -115,6 +118,8 @@ export interface HeroPose {
   rideVelocity?: Vector3
   /** Boots skim the surface on contact with the bay. */
   skimming?: boolean
+  /** Along a vertical face, progressing sideways instead of up. */
+  wallRunning?: boolean
   /** Climbing support in world space. Borrowed, read-only for this frame. */
   grip?: { min: Vector3; max: Vector3; radius: number; kind?: SolidKind } | null
   /** Preview before wall contact. Posing only, no effect on motion. */

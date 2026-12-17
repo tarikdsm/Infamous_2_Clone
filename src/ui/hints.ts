@@ -1,4 +1,5 @@
 import type { Game } from '../game.ts'
+import { runway } from '../motion/wallrun.ts'
 import { launchCost } from '../combat/index.ts'
 import type { Arena } from '../combat/arena.ts'
 import type { Device } from '../input.ts'
@@ -24,6 +25,8 @@ function commands(d: Device) {
     turn: key(d,'move') + ' No cruzamento, aponte para a saída',
     climb: key(d,'move') + ' Subir &nbsp; ' + jump,
     wall: 'Avance contra uma parede ou poste para subir',
+    wallRun: 'Aponte para o lado e use ' + key(d,'dash') + ' para correr pela parede',
+    wallKick: key(d,'jump') + ' Saltar da parede &nbsp; ' + key(d,'drop') + ' Soltar',
     glide: key(d,'jump') + ' Segure para planar',
     ride: key(d,'jump') + ' Pule no teto para pegar carona',
     riding: 'De carona &nbsp; ' + key(d,'jump') + ' Saltar &nbsp; ' + key(d,'dash') + ' Impulso',
@@ -76,7 +79,7 @@ function carAhead({ player, traffic, camera }: Context) {
 /** One line at a time. Only the line that wins this frame spends its reading time. */
 export class Hints {
   private left = {
-    path: 6, race: 3, sprint: 2.5, jump: 2.5, turn: 3.5, climb: 6, wall: 5, ascent: 3.5,
+    path: 6, race: 3, sprint: 2.5, jump: 2.5, turn: 3.5, climb: 6, wall: 5, wallRun: 5, wallKick: 3, ascent: 3.5,
     water: 5, glide: 3, ride: 4, riding: 4, map: 5, drain: 6, dive: 2.5, aim: 6, locked: 5,
   }
   private idle = 0
@@ -141,7 +144,15 @@ export class Hints {
     if (mode === 'glide') left.glide = 0
     if (mode === 'climb' || mode === 'pole') {
       left.wall = 0
+      if (p.wallRunning) {
+        left.wallRun=0
+        return this.show('wallKick',dt,d)
+      }
       if (left.climb) return this.show('climb', dt, d)
+      if (mode==='climb' && left.wallRun && b.training && p.canDash && !c.held('aim') && !b.locked &&
+          p.grip && runway(p.grip,p.support,p.pos)) {
+        return this.show('wallRun',dt,d)
+      }
     }
     if (falling && left.glide && !c.held('drop')) return this.show('glide', dt, d)
     if (mode === 'wire') {

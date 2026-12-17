@@ -351,6 +351,20 @@ export class Effects {
       }
       if(clock>=this.nextMist) this.nextMist=clock+.029
     }
+    if(mode==='climb' && body.wallRunning && hero.root.visible) {
+      // The loaded palm slides on the wall while the outside arm swings.
+      // Leave the wake at the actual contact, clear of the player's torso.
+      const hand=vel.x*body.support.z-vel.z*body.support.x>0 ? leftHand : rightHand
+      this.motes.light(hand,.41,ICE,1)
+      C.copy(hand).addScaledVector(vel,-.084)
+      this.lines.segment(hand,C,.055,CYAN,.98,.04)
+      if(this.lines.brightness>.5)this.lines.bolt(hand,C,.035,.54,CYAN,Math.floor(clock*29),false)
+      if(this.wireWait<=0) {
+        this.wireWait=1/36
+        V.copy(vel).multiplyScalar(-.153).addScaledVector(body.support,.97).setY(.63)
+        this.motes.burst(hand,3,1.67,CYAN,.195,.059,9,V)
+      }
+    }
     if (mode === 'wire' || mode === 'dash') {
       const wire = mode === 'wire'
       const speed = vel.length()

@@ -3,6 +3,7 @@ import type { MotionEvent, MotionInput, MotionMode, MotionState } from '../contr
 import { CollisionWorld, Contacts, POLE_GAP, type Collider } from './collision.ts'
 import { WireLink } from './link.ts'
 import { Ride, type Track } from './wires.ts'
+import { WallRun } from './wallrun.ts'
 
 export const HERO_RADIUS = 0.32
 export const HERO_HEIGHT = 1.78
@@ -53,6 +54,7 @@ export class MotionController implements MotionState {
   private readonly offset = new Vector3()
   private readonly contacts = new Contacts()
   readonly link: WireLink
+  private readonly run = new WallRun()
   private readonly ride: Ride
   private readonly mantleFrom = new Vector3()
   private readonly mantleOver = new Vector3()
@@ -60,7 +62,7 @@ export class MotionController implements MotionState {
   private readonly poleFrame = new Vector3()
   private readonly cornerFrame = new Vector3()
   private readonly cornerInput = new Vector3()
-  private readonly jumpNormal = new Vector3()
+  private readonly wallKick = new Vector3()
   private inputYaw = 0
   private frameYaw = 0
   private readonly dashHeading = new Vector3()
@@ -88,6 +90,7 @@ export class MotionController implements MotionState {
   }
 
   get wireId() { return this.ride.id }
+  get wallRunning() { return this.run.active }
   get grip() { return this.wall }
   get canDash() {
     return this.airDash && !this.dashCooldown && this.mode !== 'mantle' && this.mode !== 'slam'
@@ -118,6 +121,7 @@ export class MotionController implements MotionState {
 
   private detach(lock = 0, keepLink=false) {
     if(!keepLink)this.link.reset()
+    this.run.stop()
     this.mode = 'air'
     this.ascending = false
     this.ramp = null
@@ -230,6 +234,11 @@ export class MotionController implements MotionState {
       this.mode = 'slam'
       this.vel.set(this.move.x * 2.5, -30, this.move.z * 2.5)
       this.buffered = this.coyote = 0
+    } else if (input.wallRunEnabled && input.dashPressed && !input.linkPressed && this.canDash &&
+        this.mode === 'climb' && !this.joint && this.run.begin(this.wall!, this.support, this.move, this.pos)) {
+      this.cornerFrame.set(0, 0, 0)
+      this.buffered = this.coyote = this.vaultSpeed = 0
+      this.dashCooldown = .42
     } else if (input.dashPressed && !input.linkPressed && this.canDash) {
       this.dashOnFloor = this.mode === 'ground'
       const alongWire = this.mode === 'wire' && this.move.lengthSq() > 0.04 &&
@@ -288,9 +297,10 @@ export class MotionController implements MotionState {
     const ramp = this.mode === 'wire' ? this.ride.uphillDeparture(this.move) : null
     let up = JUMP
     if (this.wall || this.wallGrace > 0) {
-      const normal = this.wall ? this.support : this.jumpNormal
-      this.vel.copy(normal).multiplyScalar(7.6)
-      this.facing.copy(normal)
+      if (this.wall) this.run.kick(this.wallKick, this.support, this.move)
+      if (this.run.active) this.dashCooldown = 0
+      this.vel.copy(this.wallKick)
+      this.facing.copy(this.vel).normalize()
     } else if (ramp && this.vel.y > RAMP_CARRY) {
       // Keep the existing rise, never add it to the jump. Shorten the
       // uphill stride so the rising wire clears the soles at takeoff.
@@ -525,8 +535,48 @@ export class MotionController implements MotionState {
     }
   }
 
+  private leaveWall() {
+    this.run.kick(this.wallKick, this.support, this.move)
+    if (this.run.active) this.dashCooldown = 0
+    this.detach(.2)
+    this.wallGrace = COYOTE
+  }
+
+  private alongWall(input: MotionInput, dt: number) {
+    if (this.move.dot(this.support) > .32) {
+      this.leaveWall()
+      this.vel.copy(this.wallKick)
+      return true
+    }
+    if (!input.wallRunEnabled || !this.run.stride(this.move, this.support, dt, this.delta)) {
+      this.run.stop()
+      this.progress = 0
+      return false
+    }
+    this.start.copy(this.pos)
+    this.sweep(this.delta)
+    this.vel.subVectors(this.pos, this.start).multiplyScalar(1 / dt)
+    this.progress = this.run.progress
+    this.facing.copy(this.run.tangent)
+    const { floor, wall, normal } = this.contacts
+    if (floor) {
+      this.detach()
+      this.ground()
+    } else if (wall) {
+      this.run.stop()
+      this.progress = 0
+      if (wall.climbable && wall.kind !== 'tree' && -this.move.dot(normal) > .45) this.transferGrip(wall)
+    } else {
+      const next = this.world.grip(this.probe.copy(this.pos), this.offset.copy(this.support).multiplyScalar(-.07),
+        HERO_RADIUS, HERO_HEIGHT, normal)
+      if (next !== this.wall || normal.dot(this.support) < .99999) this.leaveWall()
+    }
+    return true
+  }
+
   private climb(input: MotionInput, dt: number) {
     this.inputYaw = Math.atan2(input.look.x, -input.look.z)
+    if (this.run.active && this.alongWall(input, dt)) return
     if (this.joint) {
       this.crossJoint(dt)
       return
@@ -556,9 +606,7 @@ export class MotionController implements MotionState {
     if (inward < -0.32) {
       // The stick often crosses the release threshold one frame before
       // the jump button arrives. Keep the last wall normal for that push.
-      this.jumpNormal.copy(this.support)
-      this.detach(0.2)
-      this.wallGrace = COYOTE
+      this.leaveWall()
       this.vel.copy(this.move).multiplyScalar(4)
       return
     }

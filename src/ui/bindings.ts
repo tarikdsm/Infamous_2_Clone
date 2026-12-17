@@ -4,6 +4,7 @@ const names = {
   move: ['WASD','L','L'], forward: ['W','L ↑','L ↑'], look: ['Mouse','R','R'],
   sprint: ['Shift','L3','LS'], jump: ['Espaço','✕','A'], dash: ['Q','○','B'],
   link:['Mouse dir. + Q','L2 + ○','LT + B'],
+  wallRun:['Lado + Q','L + ○','L + B'],
   ascent: ['R + Espaço','△ + L1','Y + LB'],
   drop: ['C','L1','LB'], melee: ['F','□','X'], pulse: ['E','R1','RB'], drain: ['R','△','Y'],
   aim: ['Mouse dir.','L2','LT'], shoot: ['Mouse esq.','R2','RT'], lock: ['X','R3','RS'],
@@ -26,10 +27,10 @@ export function key(d: Device, which: Command) {
 export const topics = [
   {
     name: 'Movimento',
-    tip: 'Avance contra a parede para escalar. Na exploração livre, mire num fio e use o impulso para alcançá-lo por 15 de carga. A Ascensão usa 25 perto de uma fonte.',
+    tip: 'Avance contra a parede para escalar. Para correr nela, aponte para o lado e use o impulso. A Tração gasta 15 de carga e a Ascensão usa 25 junto à rede.',
     rows: [
       ['move','Andar ou subir'],['look','Girar câmera'],['sprint','Correr e acelerar nos fios'],
-      ['jump','Saltar e planar segurando'],['dash','Impulso ou esquiva'],['link','Tração até o fio'],
+      ['jump','Saltar e planar segurando'],['dash','Impulso ou esquiva'],['wallRun','Correr pela parede'],['link','Tração até o fio'],
       ['ascent','Ascensão elétrica'],['drop','Soltar ou evitar um apoio'],['reset','Voltar à marca ou apoio'],
     ],
   },

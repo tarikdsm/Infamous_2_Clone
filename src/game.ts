@@ -408,12 +408,18 @@ export class Game {
       }
     }
     m.slamPressed=melee && !ground
+    m.wallRunEnabled=b.training && !this.aiming && !b.locked && !this.down && !c.held('drop')
     m.sprint=c.held('sprint')
     m.drop=c.held('drop') && !this.launchChord && !m.launchPressed
     if (this.aiming && ground) m.move.multiplyScalar(.7)
     if ((b.action==='punch' || b.action==='kick') && ground) m.move.multiplyScalar(.38)
     this.view.beforeTick()
+    const onWall=p.wallRunning
     p.step(m,dt)
+    if(!onWall && p.wallRunning) {
+      this.audio.motion('dash')
+      this.rumble(86,.21,.34)
+    }
     this.traffic.step(dt,p,this.graphics.atmosphere.storm,!a.running)
     for (const event of p.events) this.motionEvent(event)
     if(p.mode!=='air') this.launchedAt=-Infinity
@@ -573,7 +579,7 @@ export class Game {
       mode:this.down>0 ? 'down' : p.mode, velocity:p.vel,
       approach:p.mode==='ground' && !b.action && !locked && !this.traffic.riding && !this.skimming && !this.down
         ? approach(this.world,shown.pos,p.vel,this.spin) : null,
-      launch, skimming:this.skimming, grip:p.grip, link:p.link.active?p.link.direction:undefined,
+      launch, wallRunning:p.wallRunning, skimming:this.skimming, grip:p.grip, link:p.link.active?p.link.direction:undefined,
       rideVelocity:this.traffic.rideVelocity,
       aim: locked || b.action==='shoot' ? b.aimDirection : undefined,
       action: this.down ? undefined : landing ? 'land' : b.action,

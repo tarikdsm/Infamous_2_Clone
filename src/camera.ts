@@ -86,7 +86,7 @@ export class FollowCamera {
 
   // Simulation may request several aim rays before one draw. Predict from the last
   // rendered state each time, so only frame() advances smoothing, tracking and shake.
-  private projectView(body: Body, dt: number, aiming: boolean) {
+  private projectView(body: Body, dt: number, aiming: boolean, locked=false) {
     const { pos, vel, mode } = body
     const view = this.view
     view.climb = mode === 'climb' || mode === 'pole'
@@ -98,7 +98,13 @@ export class FollowCamera {
     const lift = 1.34 + view.zoom * .16 + (view.climb ? .12 : 0)
     // Never let vertical smoothing lift the ray origin through a low ceiling.
     view.focus.set(pos.x, Math.min(view.y + lift, pos.y + 1.56), pos.z)
-    view.offset = damp(this.offset, this.shoulder * (.49 + view.zoom * .24), 15, dt)
+    // Looking along the facade, a shoulder on its inside would place most
+    // of the boom inside concrete. Slide towards the centre before the arm
+    // sweep. Leave yaw, player input and the preferred shoulder untouched.
+    const n=body.mode==='climb' && !aiming && !locked ? body.support : undefined
+    const pressure=n ? -this.shoulder*(Math.cos(this.yaw)*n.x+Math.sin(this.yaw)*n.z) : 0
+    const side=this.shoulder * (.49 + view.zoom * .24) * (1-MathUtils.smoothstep(pressure,.52,.94))
+    view.offset = damp(this.offset, side, 15, dt)
     view.length = 3.82 + .55 * view.boost - view.zoom * 1.72
     return view
   }
@@ -162,7 +168,7 @@ export class FollowCamera {
   frame(body: Body, dt: number, aiming: boolean, lock: Vector3 | null, shake: number) {
     const { vel, mode } = body
     const camera = this.camera
-    const view = this.projectView(body, dt, aiming)
+    const view = this.projectView(body, dt, aiming,!!lock)
     const { climb, speed } = view
     this.clock += dt
     this.zoom = view.zoom

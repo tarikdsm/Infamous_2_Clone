@@ -3,6 +3,7 @@ import type { Color } from 'three'
 import type { HeroPose } from '../contracts.ts'
 import { LimbSolver } from './ik.ts'
 import { Grip } from './grip.ts'
+import { WallStride } from './wallStride.ts'
 import { Approach } from './approach.ts'
 import { Surf } from './surf.ts'
 import type { Rig } from './rig.ts'
@@ -18,7 +19,7 @@ const smooth = (a: number, b: number, x: number) => {
 function targets() {
   return {
     hand: new Vector3(), foot: new Vector3(), pole: new Vector3(), knee: new Vector3(),
-    pitch: 0, yaw: 0, toe:0, wrist: 0, twist: 0, grip: 0, contact:0, wristQ:new Quaternion(),
+    pitch: 0, yaw: 0, roll: 0, toe:0, wrist: 0, twist: 0, grip: 0, contact:0, wristQ:new Quaternion(),
   }
 }
 
@@ -27,6 +28,7 @@ export function animate(rig: Rig, energy: Color) {
   const solver = new LimbSolver()
   const surf = new Surf()
   const grip = new Grip()
+  const wall = new WallStride()
   const preview = new Approach()
   const shoulder = new Vector3()
   const velocity = new Vector3(), support = new Vector3(), aim = new Vector3()
@@ -50,6 +52,9 @@ export function animate(rig: Rig, energy: Color) {
     const phase = sat(pose.progress), side = pose.side === 'left' ? -1 : 1
     const ground = mode === 'ground', wire = mode === 'wire', down = mode === 'down'
     const climb = mode === 'climb' || mode === 'pole', mantle = mode === 'mantle'
+    const runningWall=mode==='climb' && !!pose.wallRunning && !!pose.support
+    const changingWall=runningWall!==wall.active
+    if(!runningWall) wall.active=false
     const dash = mode === 'dash', glide = mode === 'glide', air = mode === 'air', slam = mode === 'slam'
     if (!climb && !mantle && (previous==='climb' || previous==='pole' || previous==='mantle')) grip.release()
     const link=dash && !!pose.link && pose.link.lengthSq()>.0001
@@ -198,6 +203,16 @@ export function animate(rig: Rig, energy: Color) {
       tilt = -.13*Math.sin(time*2.79)
       hipTwist = .37+.22*skate
       h-=.076*Math.sin(Math.PI*settle/.145)
+    } else if (runningWall) {
+      grip.prepare(pose,root.position,inverse,dt)
+      wall.prepare(pose,root.position,support,velocity)
+      h=wall.hip.y
+      x=wall.hip.x
+      z=wall.hip.z
+      lean=wall.lean
+      turn=wall.yaw+wall.turn
+      hipTwist=wall.twist
+      tilt=wall.bank
     } else if (climb || mantle) {
       grip.prepare(pose,root.position,inverse,dt)
       h = grip.y
@@ -261,7 +276,7 @@ export function animate(rig: Rig, energy: Color) {
     }
     lean += focus*(.066+pitchAim*.36)
     const reset = !previous
-    if (previous && (waterChange || mode !== previous || action !== previousAction || moving!==(speed>.38) || (launch && !lastLaunch))) transition = .115
+    if (previous && (changingWall || waterChange || mode !== previous || action !== previousAction || moving!==(speed>.38) || (launch && !lastLaunch))) transition = .115
     // A cut to glide, a hit or a knockdown may happen far from the apex.
     // Ease out from the current joints instead of restarting a jump pose.
     if (lastLaunch>.03 && !launch) {
@@ -274,7 +289,7 @@ export function animate(rig: Rig, energy: Color) {
     previousAction = action
     transition = Math.max(0,transition-dt)
     let blend = reset || transition <= 0 || active || shoot || pulse || drain || down ? 1 : 1-Math.exp(-dt*29)
-    if ((mantle || climb && grip.guarded) && pose.grip) blend=1
+    if (runningWall || (mantle || climb && grip.guarded) && pose.grip) blend=1
     const releasing=recovery<recoveryTime
     let arcOut=0
     if (surfTransfer<1 && !active && !shoot && !pulse && !drain && !down && !wire && !launch && !releasing) {
@@ -306,8 +321,8 @@ export function animate(rig: Rig, energy: Color) {
     if (reachingWall) preview.brace(rig,chest)
     const gaze = Math.sin(time*.92)+.29*Math.sin(time*2.11)
     const rest = ground ? (1-(skimming ? surf.stance : walk))*(1-focus) : 0
-    const gazeYaw=climb || mantle ? grip.shoulders+.24*grip.side : yaw
-    head.quaternion.slerp(bootQ.setFromEuler(angles.set(-lean*.78 + (climb ? grip.glance : 0)
+    const gazeYaw=runningWall ? wall.turn : climb || mantle ? grip.shoulders+.24*grip.side : yaw
+    head.quaternion.slerp(bootQ.setFromEuler(angles.set(-lean*.78 + (climb && !runningWall ? grip.glance : 0)
       + pitchAim*.56*focus + .017*breath + (down ? -.61 : 0) - (slam ? .67 : 0)
       + launch*(.18+.294*drive-.207*unfold)+(skimming ? .072*surf.tuck : 0)
       +(link ? .615*reachPitch*(1-.67*catchLine) : 0),
@@ -329,6 +344,7 @@ export function animate(rig: Rig, energy: Color) {
       const gait = (cycle+i*.5)%1
       const { foot, hand: palm, pole, knee } = goal
       goal.pitch = 0
+      goal.roll = 0
       goal.toe = 0
       goal.yaw = -.14*s
       goal.wrist = 0
@@ -407,7 +423,8 @@ export function animate(rig: Rig, energy: Color) {
       } else if (climb || mantle) {
         shoulder.copy(sleeve.position).applyQuaternion(chest).add(hip.position)
           .add(temp.copy(back.position).applyQuaternion(hip.quaternion))
-        grip.limb(s,shoulder,goal)
+        if(runningWall) wall.limb(s,shoulder,goal)
+        else grip.limb(s,shoulder,goal)
       } else if (glide) {
         foot.set(.19*s, .44+s*.105,.525-.081*s)
         goal.pitch = -1.13
@@ -528,6 +545,7 @@ export function animate(rig: Rig, energy: Color) {
       now.knee.lerp(knee,plant)
       now.pitch = lerp(now.pitch,goal.pitch,plant)
       now.yaw = lerp(now.yaw,goal.yaw,plant)
+      now.roll = lerp(now.roll,goal.roll,plant)
       now.toe = lerp(now.toe,goal.toe,plant)
       now.wrist = lerp(now.wrist,goal.wrist,armBlend)
       now.twist = lerp(now.twist,goal.twist,armBlend)
@@ -562,7 +580,7 @@ export function animate(rig: Rig, energy: Color) {
       }
       const visible=reachingWall ? preview : now
       temp.copy(visible.foot).sub(origin)
-      bootQ.setFromEuler(angles.set(now.pitch,now.yaw,0,'YXZ'))
+      bootQ.setFromEuler(angles.set(now.pitch,now.yaw,now.roll,'YXZ'))
       if(now.toe) bootQ.multiply(localYaw.setFromEuler(angles.set(0,now.toe,0)))
       solver.solve(hip.quaternion,thigh,shin,boot,temp,visible.knee,false,bootQ)
       solver.solve(chest,sleeve,cuff,hand,visible.hand,visible.pole,true)

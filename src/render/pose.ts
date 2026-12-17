@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import type { MotionState } from '../contracts.ts'
 
-export type DisplayMotion = Pick<MotionState,'pos'|'vel'|'mode'|'facing'|'support'>
+export type DisplayMotion = Pick<MotionState,'pos'|'vel'|'mode'|'facing'|'support'|'wallRunning'>
 
 /** Sample the last two completed physics states. On a 165 Hz panel the camera
  * may be presented twice between ticks. Never extrapolate through a wall. */
@@ -13,6 +13,7 @@ export class Presentation implements DisplayMotion {
   get vel(){ return this.body.vel }
   get facing(){ return this.body.facing }
   get support(){ return this.body.support }
+  get wallRunning(){ return this.body.wallRunning }
 
   reset() {
     this.previous.copy(this.body.pos)

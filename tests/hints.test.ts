@@ -141,6 +141,26 @@ test('Farol de Âmbar mostra planar na queda e Soltar enquanto Íris sobe a pare
   assert.equal(read(), '')
 })
 
+test('a manobra lateral aparece em uma fachada larga e some ao saltar',()=>{
+  const {g,read}=scene(),p=g.player
+  g.battle.selectArena(null)
+  p.teleport(v(-30,0,46.7))
+  for(let i=0;i<190&&p.pos.y<5;i++)p.step({...idle,move:v(0,0,1),sprint:true},dt)
+  assert.equal(p.mode,'climb')
+  assert.match(read(7),/Subir/)
+  g.input.key('Mouse2',true)
+  assert.doesNotMatch(read(),/correr pela parede/)
+  g.input.key('Mouse2',false)
+  assert.match(read(),/Q.*correr pela parede/)
+  g.input.device='ps'
+  assert.match(read(),/○.*correr pela parede/)
+  p.step({...idle,move:east,dashPressed:true,wallRunEnabled:true},dt)
+  assert.ok(p.wallRunning)
+  assert.match(read(),/✕.*Saltar da parede/)
+  p.step({...idle,move:east,jumpPressed:true,wallRunEnabled:true},dt)
+  assert.doesNotMatch(read(),/parede/)
+})
+
 test('aprender a planar encerra a dica até reiniciar as dicas na mesma partida', () => {
   const { g, read } = scene()
   g.player.mode = 'air'

@@ -1,4 +1,5 @@
 import type { Vector3 } from 'three'
+import { wallStep } from '../hero/wallStride.ts'
 import type { MotionEvent, MotionState } from '../contracts.ts'
 import type { BattleEvent } from '../combat/index.ts'
 import type { Settings } from '../save.ts'
@@ -48,6 +49,7 @@ export class AudioEngine {
   private blend = 0
   private lastFoot = 0
   private foot = 0
+  private striding = false
   private nextGull = 6.2
   private nextHorn = 12.5
   private lastZap = 0
@@ -375,16 +377,21 @@ export class AudioEngine {
       this.sound('noise',3940,1100,.21*wet,.31,.053,.075)
     }
     if (!skimming && (mode==='ground' || mode==='climb' || mode==='pole')) {
-      this.lastFoot += dt * speed
-      const step = mode !== 'ground' ? .93 : Math.max(.83,Math.min(2.22,speed*.233))
+      const wall=!!player.wallRunning && mode==='climb'
+      if(wall!==this.striding)this.lastFoot=wall?wallStep:0
+      this.striding=wall
+      this.lastFoot += dt * (wall ? Math.hypot(player.vel.x,player.vel.z) : speed)
+      const step = wall ? wallStep : mode !== 'ground' ? .93 : Math.max(.83,Math.min(2.22,speed*.233))
       if (this.lastFoot>step && speed>.19) {
-        this.lastFoot = 0
+        this.lastFoot %= step
+        if(wall) this.sound('noise',3780,830,.19,.132,.01,.036)
         const strength = Math.min(1,speed*.16) * (this.foot++ % 2 ? .85 : 1)
         this.sound('noise',310,86,.45*strength,.157)
         this.sound('noise',1900,700,.13*strength,.134,.021)
         this.sound('sine',109,52,.111*strength,.143)
       }
     }
+    else this.striding=false
     if(mode==='wire' && this.time>this.lastZap) {
       this.lastZap = this.time + .07 + Math.random()*.22
       this.sound('noise',3100,1600,.058+speed*.007,.087)
