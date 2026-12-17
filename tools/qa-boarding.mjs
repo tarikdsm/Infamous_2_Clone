@@ -19,6 +19,10 @@ await verifyMotion('boarding',5286,device=>{
   if(pad)window.qaPad.connect(device)
   c.poll()
   g.active=true
+  // Keep one street empty. Start a stationary practice group before
+  // boarding on PS and call it during the two-hand grab on keyboard.
+  g.battle.configurePractice(p,g.camera.yaw,'mixed',false)
+  if(device==='ps')g.toggleTraining()
   const states=[],log=[],shots={}
   const snap=name=>{shots[name]=gfx.renderer.domElement.toDataURL('image/jpeg',.95).split(',')[1]}
   let step=0,min=100,missing=0,hold=0,ride=0,hint=''
@@ -29,6 +33,7 @@ await verifyMotion('boarding',5286,device=>{
         c.key('KeyA',x<0)
         c.key('KeyD',x>0)
         c.key('Space',jump)
+        c.key('KeyB',hold===3)
       }
       c.poll()
       g.frame(1/60)
@@ -66,9 +71,10 @@ await verifyMotion('boarding',5286,device=>{
   move(1,false,16)
   snap('05-salto')
   g.active=false
-  return {states,log,shots,hold,ride,hint,height,roof:van.model.roof,distance,vz,min,missing,deviceUsed:c.device}
+  return {training:!!g.battle.sparring,states,log,shots,hold,ride,hint,height,roof:van.model.roof,distance,vz,min,missing,deviceUsed:c.device}
 },(data,device)=>{
   console.log(device,data.states.join(' '),data.height.toFixed(2),'m',data.distance.toFixed(2),'m no teto')
+  assert.equal(data.training,device!=='xbox')
   assert.equal(data.deviceUsed,device==='xbox'?'pad':device)
   assert.deepEqual(data.states,['ground','air','mantle','ride','air'])
   assert.equal(data.missing,0)
