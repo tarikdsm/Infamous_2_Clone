@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { Color, Group, Vector3 } from 'three'
+import { Color, Group, Matrix4, SkinnedMesh, Vector3 } from 'three'
 import type { HeroPose } from '../src/contracts.ts'
 import { buildCharacter } from '../src/hero/rig.ts'
 import { animate } from '../src/hero/motion.ts'
@@ -8,6 +8,8 @@ import { createHero } from '../src/hero/index.ts'
 
 const vec=(x=0,y=0,z=0)=>new Vector3(x,y,z)
 const still:HeroPose={mode:'ground',velocity:vec(),progress:0,charge:1}
+const clothJoints=['barra','cabo','gola','capuz.recolhido','capuz','faixa.1','faixa.5']
+const allJoints=[...clothJoints,'trança.nuca.0','trança.nuca.3']
 
 function clothStudy(hz:number) {
   const {rig,cloth}=buildCharacter()
@@ -76,18 +78,109 @@ test('the hem, tool loop and scarf respond to braking, turn inertia and takeoff 
 test('secondary joints freeze on pause and settle after invalid intervals or fast travel',()=>{
   const h=createHero()
   try {
-    const active:HeroPose={...still,storm:1,mode:'glide',velocity:vec(7,-3,-13)}
-    for(let i=0;i<55;i++)h.update(1/60,active)
-    const watch=['barra','cabo','faixa.3','faixa.5','capuz'].map(k=>h.root.getObjectByName(k)!)
-    h.update(0,active)
-    const held=watch.map(b=>b.quaternion.clone())
-    for(const dt of [0,NaN,Infinity,-1]) {
-      h.update(dt,active)
-      watch.forEach((b,i)=>assert.ok(b.quaternion.angleTo(held[i])<.0001,b.name+' drift'))
+    const watch=[...clothJoints,'faixa.2','faixa.3'].map(k=>h.root.getObjectByName(k)!)
+    const poses:HeroPose[]=[
+      {...still,storm:1,mode:'glide',velocity:vec(7,-3,-13)},
+      {...still,mode:'dash',velocity:vec(0,0,-24),progress:.4},
+    ]
+    for(const active of poses) {
+      for(let i=0;i<60;i++)h.update(1/60,active)
+      h.update(0,active)
+      const held=watch.map(b=>{ b.updateMatrix(); return b.matrix.clone() })
+      for(const dt of [0,NaN,Infinity,-1]) {
+        h.update(dt,active)
+        watch.forEach((b,i)=>{
+          b.updateMatrix()
+          b.matrix.elements.forEach((x,j)=>assert.ok(Math.abs(x-held[i].elements[j])<.0001,b.name+' drift'))
+        })
+      }
     }
     h.root.position.set(221,3,-151)
     h.update(1/60,still)
     for(const bone of watch)assert.ok(bone.quaternion.toArray().every(Number.isFinite))
+  } finally {h.dispose()}
+})
+
+test('relative air lifts the free strip on descent, while rain damps its wave and weighs down the folded hood',()=>{
+  function sample(vy:number,storm:number,hz:number) {
+    const {frame,tip,cloth}=clothStudy(hz)
+    const p:HeroPose={...still,storm,velocity:vec(0,vy,vy===0?-10.8:-2),mode:vy===0?'ground':'air'}
+    const last=vec()
+    let height=0,travel=0,hood=0
+    for(let i=0;i<3*hz;i++) {
+      frame(p)
+      if(i>=hz) {
+        height+=tip.y
+        travel+=last.distanceTo(tip)
+        hood+=cloth.roll.position.y
+      }
+      last.copy(tip)
+    }
+    return {height:height/(2*hz),travel,hood:hood/(2*hz)}
+  }
+  for(const hz of [30,60,120]) {
+    const up=sample(14,0,hz),down=sample(-14,0,hz)
+    const dry=sample(0,0,hz),wet=sample(0,1,hz)
+    assert.ok(down.height-up.height>.18)
+    assert.ok(dry.height-wet.height>.036)
+    assert.ok(dry.hood-wet.hood>.003)
+    assert.ok(wet.travel<dry.travel*.87)
+  }
+})
+
+test('the skinned collar yields at the jaw and the jacket hem stays above the belt in bent poses',()=>{
+  const h=createHero()
+  try {
+    h.setHeadStyle('trancas')
+    h.setFaceStyle('livre')
+    const cloth=h.root.children.find((o):o is SkinnedMesh=>o instanceof SkinnedMesh && o.name.endsWith('cloth'))!
+    const a=cloth.geometry.attributes
+    const {bones}=cloth.skeleton
+    const joint=(name:string)=>bones.findIndex(b=>b.name===name)
+    const collar=joint('gola'),roll=joint('capuz.recolhido'),hem=joint('barra')
+    const head=bones[joint('pescoço')],hip=bones[joint('pelve')]
+    const rim:number[]=[],wrap:number[]=[]
+    let folded=0
+    for(let i=0;i<a.position.count;i++) {
+      const id=a.skinIndex.getY(i)
+      if(!a.skinWeight.getY(i))continue
+      if(id===roll)folded++
+      if(id===collar && a.position.getZ(i)<-.08)wrap.push(i)
+      if(id===hem && a.position.getY(i)<1.114)rim.push(i)
+    }
+    assert.ok(folded>20 && rim.length>40 && wrap.length>40)
+    const point=vec(),inverse=new Matrix4()
+    let nearest=Infinity,highest=-Infinity
+    for(const storm of [0,1])for(const p of [
+      {...still,mode:'dash',velocity:vec(0,0,-24)},
+      {...still,mode:'glide',velocity:vec(0,-3,-11)},
+      {...still,mode:'slam',velocity:vec(0,-24,-2)},
+      {...still,mode:'air',velocity:vec(0,22,-2),launch:0},
+      {...still,action:'land'},{...still,action:'hit'}
+    ] as HeroPose[]) {
+      h.update(0,{...still,cut:true})
+      for(let i=0;i<24;i++) {
+        p.progress=i/24
+        p.storm=storm
+        if(p.launch!==undefined)p.launch=i/60
+        h.update(1/60,p)
+        h.root.updateMatrixWorld()
+        inverse.copy(hip.matrixWorld).invert()
+        for(const v of rim) {
+          cloth.getVertexPosition(v,point).applyMatrix4(inverse)
+          const radius=Math.hypot(point.x/.173,(point.z-.0041)/.116)
+          if(radius>.71&&radius<1.09)nearest=Math.min(nearest,point.y)
+        }
+        inverse.copy(head.matrixWorld).invert()
+        for(const v of wrap) {
+          cloth.getVertexPosition(v,point).applyMatrix4(inverse)
+          if(Math.abs(point.x)<.028 && point.z<-.084 && point.z>-.119)
+            highest=Math.max(highest,point.y)
+        }
+      }
+    }
+    assert.ok(nearest>.1091 && nearest<.143,'lowest band point '+nearest)
+    assert.ok(highest>.01 && highest<.04,'highest collar point under the chin '+highest)
   } finally {h.dispose()}
 })
 
@@ -113,7 +206,7 @@ test('a zero-dt cut to the wardrobe at the same position drops takeoff or fall i
       }
       a.root.rotation.y=0
       a.update(0,cut)
-      compare(a,b,['barra','cabo','trança.nuca.0','trança.nuca.3','capuz','faixa.1','faixa.5'])
+      compare(a,b,allJoints)
     }
   } finally {a.dispose();b.dispose()}
 })
@@ -187,7 +280,7 @@ test('spinning a parent turntable never generates wind or changes the local garm
       stand.updateMatrixWorld()
       a.update(1/60,still)
       b.update(1/60,still)
-      compare(a,b,['barra','cabo','trança.nuca.0','trança.nuca.3','capuz','faixa.1','faixa.5'])
+      compare(a,b,allJoints)
     }
   } finally {a.dispose();b.dispose()}
 })

@@ -1,5 +1,5 @@
 import { sides, type Rig } from './rig.ts'
-import type { Pt, Sculpt } from './sculpt.ts'
+import type { Joint, Pt, Sculpt } from './sculpt.ts'
 import type { HeadBraid } from './headBraid.ts'
 
 const tau=Math.PI*2
@@ -9,7 +9,7 @@ const power=(v:number,p:number)=>Math.sign(v)*Math.abs(v)**p
 
 // The lowered hood rests on the back above the emblem. Leave room for the
 // knot of the orange neck scarf on the left shoulder.
-function collar(m:Sculpt,rig:Rig) {
+function collar(m:Sculpt,rig:Rig,roll:Joint) {
   // Back panel of the mask, exposed only once the hood is down.
   m.on(rig.head).mat('cloth').loft(0x202432,[[5.2,5.71,3.58,3.07],
     [8.72,7.89,5.68,4.11],[11.14,8.55,5.64,5.1],[12.87,8.25,4.44,5.36]],20,
@@ -17,7 +17,7 @@ function collar(m:Sculpt,rig:Rig) {
   m.mat('hard').strap(0x4b505d,[[-2.2,10.4,10.12],[0,10.53,10.65],[2.2,10.4,10.12]],
     [0,-.12,1],1.57,.46)
   m.mat('lit').tube(0x68d9e8,[[-.78,10.44,10.87],[.78,10.44,10.87]],.104,4)
-  m.on(rig.back).mat('cloth')
+  m.on(rig.back,roll,(y,_x,z)=>Math.max(0,Math.min(1,(y-38.5)/6.2,(z+1.3)/11))).mat('cloth')
   const rows=[
     [38.3,8,4.1,8.3],[39.3,12.3,6.5,8.5],[40.78,13.7,7.7,8.2],
     [42.46,13.28,7.34,8.1],[44.33,14.41,8.26,7.98],[45.07,14.26,8.1,7.93],
@@ -110,14 +110,14 @@ export function comb(m:Sculpt,rig:Rig,tied:boolean,covered=false) {
   }
 }
 
-export function trancas(m:Sculpt,rig:Rig,tail:HeadBraid) {
-  collar(m,rig)
+export function trancas(m:Sculpt,rig:Rig,tail:HeadBraid,roll:Joint) {
+  collar(m,rig,roll)
   comb(m,rig,true)
   tail.sculpt(m)
 }
 
-export function lenco(m:Sculpt,rig:Rig) {
-  collar(m,rig)
+export function lenco(m:Sculpt,rig:Rig,roll:Joint) {
+  collar(m,rig,roll)
   comb(m,rig,false,true)
   m.on(rig.head).mat('cloth','hair')
   // A row of gathered braids runs into a compact off-centre bun. Braids
@@ -166,8 +166,8 @@ export function lenco(m:Sculpt,rig:Rig) {
   }
 }
 
-export function visor(m:Sculpt,rig:Rig) {
-  collar(m,rig)
+export function visor(m:Sculpt,rig:Rig,roll:Joint) {
+  collar(m,rig,roll)
   comb(m,rig,false)
   m.on(rig.head).mat('cloth')
   // A broad adjustable webbing strap and a clasp are visible from the

@@ -71,10 +71,10 @@ function shell(m:Sculpt) {
     return (.46+.54*sat((y-9.4)*.53))*(1-.73*underScarf)*
       Math.max(.23,1-.38*strap-.39*underarm+.32*r)
   })
-  m.loft(band,[[4.61,12.31,8.81],[4.88,14.84,10.77],[5.37,15.5,11.16],
+  m.loft(band,[[5.81,8.61,6.28],[4.61,12.31,8.81],[4.88,14.84,10.77],[5.37,15.5,11.16],
     [6.04,15.57,11.28],[7.91,15.79,11.13],[8.64,15.92,11.29],
     [9.34,16.11,11.31],[9.68,15.44,10.92]],40,
-    ([x,y,z],a)=>[x,y+hemWave(x,y,Math.cos(a)>0?-1:1),z],[.22,.56,.93,1,.94,.88,.64,.45])
+    ([x,y,z],a)=>[x,y+hemWave(x,y,Math.cos(a)>0?-1:1),z],[.19,.22,.56,.93,1,.94,.88,.64,.45])
   const seam=(y:number)=>Array.from({length:41},(_,i):Pt=>{
     const a=i*Math.PI/20,x=(y>7?16:15.66)*Math.sin(a)
     return [x,y+hemWave(x,y,Math.cos(a)>0?-1:1),-11.36*Math.cos(a)]
@@ -168,17 +168,18 @@ function emblem(m: Sculpt) {
 }
 
 function torso(m: Sculpt, rig: Rig, cloth:Drape) {
-  m.on(rig.hip, rig.back, y => (y-6)/11).mat('skin').loft(0x905038, [
-    [0,15,10],[6.64,15.14,10.02],[9.88,14.61,9.86],[11.41,13.72,9.54],
-    [12.69,13.36,9.29],[14.16,13.08,9.13],[15.92,12.76,9.27],[17.16,12.97,9.28],
-    [19.41,13.68,9.51],[24,14,9.69],
-  ],28,([x,y,z],a)=>{
+  // Keep the lower two rings inside the belt even at a deep hip bend.
+  m.on(rig.hip, rig.back, y => (y-11.25)/11.36).mat('skin').loft(0x905038, [
+    [8.06,14.71,9.94],[10.42,14.18,9.76],[12.69,13.36,9.29],
+    [14.16,13.08,9.13],[15.92,12.76,9.27],[17.16,12.97,9.28],
+    [19.41,13.68,9.28],[22.31,13.28,8.61],[31,11.41,7.3],
+  ],20,([x,y,z],a)=>{
     const bias=.32*Math.cos(5*a)*sat((y-8)*.23)
     return [x+bias*Math.sin(a),y,z-bias*Math.cos(a)]
-  },[.29,.54,.61,.84,.94,1,.78,.63,.49,.27])
+  },[.58,.72,.94,1,.87,.79,.64,.52,.1])
   m.on(rig.back,cloth.hem,y=>{
-    const t=sat((17.4-y)/11.3)
-    return t*t*(3-2*t)
+    const t=sat((23.8-y)/18.9)
+    return t*(.6+.4*t*(3-2*t))
   }).mat('cloth')
   shell(m)
   closure(m)
@@ -249,8 +250,14 @@ function equipment(m: Sculpt,rig:Rig,cloth:Drape) {
   m.on(rig.hip).mat('hard').tube(steel,[[10.74,6.74,10.61],[12.59,8.29,9.87],[14.36,7.31,9.92]],1.36)
 }
 
-function scarf(m: Sculpt, rig: Rig) {
-  m.on(rig.back).mat('skin').loft(0x844022, [[38,7.5,7.4], [42,5.86,6.71,-1], [50,5.7,6.35,-1]], 18)
+function scarf(m:Sculpt,rig:Rig,cloth:Drape) {
+  // The upper neck follows the jaw, keeping the sternomastoid line
+  // continuous under the ear as the front of the collar folds down.
+  m.on(rig.back,rig.head,y=>sat((y-41.15)/8.35)).mat('skin').loft(0x904933, [
+    [37.2,8.52,7.4],[40.5,7.13,7.16,-.24],[42.77,6.48,6.82,-.19],
+    [44.8,5.82,6.52,-.27],[46.71,5.53,6.43,-.66],[49,5.88,6.37,-.83],
+    [51.3,6.2,6.41,-.77]],
+    20,undefined,[.24,.41,.52,.63,.72,.65,.43])
   // A bias-cut wrap rises across one collarbone and rolls over itself on
   // the other. Its valleys share both their depth and occlusion function.
   const wrap=[
@@ -271,11 +278,14 @@ function scarf(m: Sculpt, rig: Rig) {
     value=shade*(.89+pleat*.17-.11*Math.cos(4*a+i*.32)-.23*sat((3.2-y+43)*-2))
     return [(xr+r)*Math.sin(a),y+bias,-.72-(zr+r)*Math.cos(a)]
   }
-  m.mat('cloth').rings('scarf',44,wrap.length,(i,a)=>foldAt(i,a),false,()=>value)
+  // The upper lip compresses below the chin, fading out towards the
+  // knot and the rolled hood. Leave enough fullness in the lower pleat.
+  m.on(rig.back,cloth.collar,(y,_x,z)=>sat((y-34)/12.2)*sat((9-z)/15))
+    .mat('cloth').rings('scarf',44,wrap.length,(i,a)=>foldAt(i,a),false,()=>value)
   const edgeLine=Array.from({length:45},(_,j)=>foldAt(10,j*Math.PI/22,.095))
   m.tube('hem',edgeLine,.112,5)
   m.stitch('scarf',edgeLine.map(([x,y,z])=>[x*1.005,y+.057,z*1.005]),.78,.058)
-  m.loft('hem',[[38.46,1.86,1.66,10.47,-10.89],[39.19,3.01,2.53,11.01,-11.31],
+  m.on(rig.back).loft('hem',[[38.46,1.86,1.66,10.47,-10.89],[39.19,3.01,2.53,11.01,-11.31],
     [40.44,3.29,2.84,11.24,-11.54],[42.71,3.73,3.16,11.18,-11.88],
     [44.24,3.61,3.06,11.22,-11.95],[45.87,3.12,2.63,10.88,-11.93],
     [46.01,.1,.1,10.71,-11.77]],14,([x,y,z],a,i)=>[x,y+.71*Math.sin(a+i*.37),z],
@@ -314,5 +324,5 @@ function scarf(m: Sculpt, rig: Rig) {
 
 export function outfit(m: Sculpt, rig: Rig, cloth:Drape) {
   torso(m,rig,cloth)
-  scarf(m,rig)
+  scarf(m,rig,cloth)
 }

@@ -29,9 +29,13 @@ A cada quadro o jogo define a pose corporal e depois atualiza tranças, tecido e
 
 `drape.ts` estima a aceleração pelo desvio entre as velocidades instantânea e suavizada, incluindo a condução em veículo ou barca. Essa diferença é transformada no espaço local da personagem. A velocidade angular é lida no grupo da personagem. Girar a plataforma do provador mantém a roupa em repouso relativo.
 
-A barra, a presilha do cabo e a parte traseira do capuz usam molas amortecidas com solução analítica por quadro. A barra leva em conta a queda da borda inferior sob inclinação, para manter a folga do cinto. O cabo preso à fivela balança para fora do bolso.
+A barra, a presilha do cabo, a gola e o capuz usam molas amortecidas com solução analítica por quadro. A barra estima sua aproximação do cinto projetando a elipse da bainha no plano da pelve. Ao dobrar o tronco, o tecido gira em torno da borda inferior, alarga e sobe até liberar a fivela. Os pesos das costuras e do zíper distribuem essa flexão pela cintura. O cabo preso à fivela balança para fora do bolso.
 
-A faixa tem seis trechos de nove centímetros. O primeiro segue o nó. Cada ponto livre segue a pose com inércia, arrasto e amortecimento. A integração usa subpassos de até 1/120 de segundo. Duas projeções por subpasso limitam a extensão e afastam o tecido do tronco, do braço esquerdo, do capuz e do chão. O giro mínimo entre a direção de referência e a resolvida preserva a torção da faixa.
+A frente da gola cede sob o queixo e as pontas das tranças. A borda superior desliza para a frente, enquanto a prega inferior conserva o volume. A gola volta devagar quando a cabeça se ergue. O capuz recolhido tem uma articulação separada na nuca. Com o capuz levantado, uma flexão profunda comprime o forro e vira a primeira dobra da faixa para passar pela costura traseira.
+
+A faixa tem seis trechos de nove centímetros. O primeiro segue o nó. Cada ponto livre segue a pose com inércia, arrasto e amortecimento. A integração usa subpassos de até 1/120 de segundo. Duas projeções por subpasso limitam a extensão e afastam o tecido do tronco, da manga esquerda até o cotovelo, do capuz e do chão. O giro mínimo entre a direção de referência e a resolvida preserva a torção da faixa.
+
+O fluxo de ar relativo é transformado para os eixos do tórax, inclusive durante mergulhos e curvas. Ao subir, a faixa pende para baixo contra o impulso. Ao descer, levanta. A chuva reduz a ondulação e retarda a resposta de cada trecho, dando mais peso à ponta solta e ao capuz.
 
 Os contatos usam volumes aproximados. Mechas e tecido podem se tocar em poses extremas. A simulação não faz colisão triângulo a triângulo com todo o cenário.
 
@@ -43,16 +47,16 @@ A personagem usa quatro lotes com um esqueleto compartilhado. Tecido, ferragens 
 
 A troca de cabeça e rosto reutiliza os mesmos buffers, materiais e esqueleto. Duas regiões reservadas em cada lote acomodam os acessórios. Os índices da combinação ativa ficam lado a lado em um único intervalo de desenho. As cores, a máscara de estampa e a iluminação do rosto permanecem independentes. O fantasma compartilha a geometria e monta o mesmo esqueleto por `buildCharacter()`, com pose e material holográfico próprios.
 
-O esqueleto tem 50 articulações. Os índices e atributos dos quatro lotes ocupam cerca de 5,42 MiB. Esse número inclui a reserva para as trocas e exclui mapas, variantes na memória da CPU e recursos temporários da montagem. A tabela mostra a contagem de triângulos por combinação.
+O esqueleto tem 52 articulações. Os índices e atributos dos quatro lotes ocupam cerca de 5,43 MiB. Esse número inclui a reserva para as trocas e exclui mapas, variantes na memória da CPU e recursos temporários da montagem. Os índices reservam espaço para 83.984 triângulos. A tabela mostra a contagem de triângulos em uso por combinação.
 
 | Cabeça | Máscara | Sem máscara | Respirador |
 | --- | ---: | ---: | ---: |
-| Capuz | 79.958 | 80.326 | 80.342 |
-| Tranças | 79.072 | 79.440 | 79.456 |
-| Lenço | 77.996 | 78.364 | 78.380 |
-| Visor | 79.452 | 79.820 | 79.836 |
+| Capuz | 80.022 | 80.390 | 80.406 |
+| Tranças | 79.136 | 79.504 | 79.520 |
+| Lenço | 78.060 | 78.428 | 78.444 |
+| Visor | 79.516 | 79.884 | 79.900 |
 
-Em uma vista com sombra direcional, o capuz com máscara de tecido leva a 158.858 triângulos submetidos pela personagem, distribuídos em quatro chamadas de desenho e três de sombra.
+Em uma vista com sombra direcional, o capuz com máscara de tecido leva a 158.986 triângulos submetidos pela personagem, distribuídos em quatro chamadas de desenho e três de sombra.
 
 ## Verificação
 
@@ -64,6 +68,10 @@ node --import tsx --test tests/hero*.test.ts tests/wardrobe*.test.ts tests/ghost
 Os testes cobrem os quatro estilos, paletas e estampas, altura, índices, pesos, descarte, alinhamento dos dois esqueletos e contatos na escalada, quinas, fio e hidroplanagem. `hero.drape.test.ts` verifica o comprimento dos segmentos a 30, 60 e 120 Hz, a frenagem, a curva, o salto, a volta ao provador com intervalo zero e a independência da plataforma giratória. Para cada mão, 65 amostras do movimento de fechar os dedos verificam a folga entre o polegar e o indicador.
 
 `hero.face.test.ts` mede a distância entre os vértices internos dos lábios de 30 a 165 Hz. O teste também verifica as doze combinações, os índices de cada acessório, a troca de paleta e a remoção das superfícies móveis sob as coberturas.
+
+`hero.drape.test.ts` também compara a altura da ponta da faixa na subida e na descida, o percurso em chuva e tempo seco e o movimento do capuz recolhido. Nos gestos de avanço, planeio, mergulho, decolagem, aterrissagem e impacto, o teste transforma vértices da gola e da barra para os espaços locais da cabeça e da pelve.
+
+Em estúdio, 19 sequências a 60 Hz foram comparadas com a versão `14a1a08`, com leituras da malha a 12 ou 30 Hz conforme a duração. O levantamento cobriu parada, corrida, curva, fio, surfe, impulso, salto, queda, planeio, mergulho, avanço, corrida nos dois lados da parede, escalada, impacto, aterrissagem, tiro, soco e frenagem. Em tempo seco, o maior avanço vertical medido da ponta do queixo para dentro da gola passou de 48 mm para menos de 1 mm. A projeção usa vértices da face descoberta e o corte vertical dos triângulos da gola. A parte de trás da cabeça pode encostar nas pregas da nuca. Essas medidas valem para os instantes amostrados.
 
 ## Medição no computador de teste
 
@@ -81,3 +89,5 @@ As diferenças entre as medianas foram de 0,10 a 0,19 ms. O percentil 95 da cena
 No estúdio isolado, as medianas da atualização da pose foram 16,4 µs em corrida e 13,9 µs no retrato. Cada caso usou doze lotes de mil atualizações de animação.
 
 O controlador de expressão da versão seguinte foi medido separadamente no Node.js em vinte lotes de 120 mil atualizações por estilo, com velocidade de 6,5 m/s. A mediana ficou em 0,33 µs com o rosto descoberto e 0,013 µs com a máscara. Esse ensaio isolado exclui o desenho e a atualização dos outros ossos.
+
+Em um ensaio separado de CPU no Node.js, a dinâmica da roupa em corrida a 10,8 m/s, com mudança de direção e passo de 1/60 s, levou 4,9 µs em tempo seco e 4,7 µs com chuva. Na versão `14a1a08` foram 3,0 e 2,9 µs. As medianas usam doze lotes de 12 mil atualizações por condição após três lotes de aquecimento. A preparação da pose foi medida à parte e descontada. O ensaio exclui renderização, animação primária e física da personagem.

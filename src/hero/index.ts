@@ -18,9 +18,9 @@ export function createHero(): Hero {
   for (const hand of hands) gauntlet(sculpt,hand)
   const heads={capuz:new Sculpt(),trancas:new Sculpt(),lenco:new Sculpt(),visor:new Sculpt()}
   capuz(heads.capuz,rig)
-  trancas(heads.trancas,rig,tail)
-  lenco(heads.lenco,rig)
-  visor(heads.visor,rig)
+  trancas(heads.trancas,rig,tail,cloth.roll)
+  lenco(heads.lenco,rig,cloth.roll)
+  visor(heads.visor,rig,cloth.roll)
   const faces={mascara:new Sculpt(),livre:new Sculpt(),filtro:new Sculpt()}
   covered(faces.mascara,rig,false)
   covered(faces.filtro,rig,true)
