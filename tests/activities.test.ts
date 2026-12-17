@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Vector3 } from 'three'
-import { Activities } from '../src/activities.ts'
+import { Activities, splitString } from '../src/activities.ts'
 import { createCityLayout } from '../src/city/layout.ts'
 import { CollisionWorld, MotionController } from '../src/motion/index.ts'
 import { readSave } from '../src/save.ts'
@@ -9,6 +9,11 @@ import { idle, north } from './motion.fixtures.ts'
 
 const city = createCityLayout(), world = new CollisionWorld(city)
 const load = () => new Activities(city,world,readSave({ getItem: () => null }))
+test('personal best split includes direction and ties to a hundredth',()=>{
+  assert.equal(splitString(-.294),'0,29 s à frente')
+  assert.equal(splitString(.651),'0,65 s atrás')
+  assert.equal(splitString(-1e-11),'No mesmo tempo')
+})
 test('every cell is reachable at a clear height, pickups and collected state do not repeat', () => {
   const a = load()
   assert(a.cells.length >= 18)

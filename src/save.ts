@@ -13,6 +13,7 @@ export type Settings = {
   assist: boolean
   vibrate: boolean
   hints: boolean
+  ghost: boolean
   reduced: boolean
   dynamic: boolean
   fps: boolean
@@ -27,7 +28,7 @@ export type Save = {
 export const defaults: Readonly<Settings> = {
   quality: 'auto', weather: 'sunset', palette: 'ambar', music: .48, volume: .8,
   camera: 1, padCamera: 1, shake: .65, invert: false, assist: true,
-  vibrate: true, hints: true, reduced: false, dynamic: true, fps: false,
+  vibrate: true, hints: true, ghost: true, reduced: false, dynamic: true, fps: false,
 }
 const key = 'linhaviva.save.v1'
 const safeName = /^[a-z0-9_-]{1,40}$/

@@ -22,6 +22,10 @@ export function timeString(time: number) {
   return Math.floor(n/6000).toString().padStart(2,'0') + ':' +
     (Math.floor(n/100)%60).toString().padStart(2,'0') + ',' + (n%100).toString().padStart(2,'0')
 }
+export function splitString(delta: number) {
+  if (Math.abs(delta)<.005) return 'No mesmo tempo'
+  return Math.abs(delta).toFixed(2).replace('.',',')+' s '+(delta<0?'à frente':'atrás')
+}
 export function bearing(a: Vector3, b: Vector3) {
   return Math.atan2(b.x-a.x,a.z-b.z)
 }
