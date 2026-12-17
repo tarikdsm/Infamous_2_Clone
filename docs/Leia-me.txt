@@ -3,15 +3,19 @@ Porto Âmbar · Edição para Windows
 
 COMO ABRIR
 
-1. Extraia o conteúdo do ZIP. Mantenha os três arquivos na mesma pasta.
-2. Abra Jogar-RTX.cmd. O jogo abre em uma janela do Chrome ou do Edge.
+1. Extraia os quatro arquivos do ZIP na mesma pasta.
+2. Escolha qual versão abrir em uma janela do Chrome ou do Edge.
+   Jogar-Online-RTX.cmd abre a versão publicada no GitHub Pages.
+   Jogar-RTX.cmd usa a cópia local, mesmo sem internet.
 3. Confira no menu se o nome da sua placa de vídeo aparece no canto inferior
    direito. Durante o jogo, F3 mostra a GPU em uso, o nível gráfico, os FPS
    e a resolução de renderização.
 
-O atalho pede a GPU de alto desempenho. O Windows, o navegador e o driver
-decidem qual dispositivo usar. Ele usa um perfil separado em
-%LOCALAPPDATA%\Linha Viva e não altera as opções globais do computador.
+Os dois atalhos pedem a GPU de alto desempenho. O Windows, o navegador e o
+driver decidem qual dispositivo usar. Os atalhos usam um perfil próprio em
+%LOCALAPPDATA%\Linha Viva e preservam as opções globais do computador.
+A partida online e a partida offline têm salvamentos separados. Para levar
+sua partida de uma versão para a outra, use Opções > Progresso.
 Você também pode abrir Linha-Viva.html em um navegador com WebGL 2.
 O HTML funciona sem internet. Nenhum instalador ou chave de API é necessário.
 

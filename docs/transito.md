@@ -48,7 +48,7 @@ As provas continuam com condução defensiva e sem carona. A viagem rápida, o r
 
 A [revisão visual da frota](frota.md) documenta a construção de cada modelo, os três níveis de detalhe, as medições na GPU e os comandos de inspeção. Os quatro tipos em circulação têm perfis próprios de carroceria, rodas, cabine, faróis e lanternas. O compacto tem teto contrastante, o táxi tem faixa xadrez e letreiro, o furgão traz aves sobre uma onda turquesa e a picape transporta volumes com cintas.
 
-A velocidade controla o giro das rodas. Para orientar as dianteiras e as pinças de freio, a direção leva em conta a curvatura da rua diante e atrás do veículo. As mãos e o volante acompanham a curva. A carroceria inclina nas mudanças de direção e nas frenagens. Na chuva, as palhetas percorrem a curvatura do para-brisa. As mesmas articulações participam do passe de sombras.
+A velocidade controla o giro das rodas. Para orientar as dianteiras e as pinças de freio, a direção leva em conta a curvatura da rua diante e atrás do veículo. As mãos e o volante acompanham a curva. A carroceria inclina nas mudanças de direção e nas frenagens. Na chuva, as palhetas acompanham o para-brisa e, no compacto, a vigia traseira. As mesmas articulações participam do passe de sombras.
 
 ## Verificação
 
@@ -57,7 +57,7 @@ A velocidade controla o giro das rodas. Para orientar as dianteiras e as pinças
 - Na revisão funcional, os 49 veículos completaram o respectivo circuito com apoio no teto. Outro ensaio incluiu 825 aproximações válidas com saltos, corridas, impulsos e mergulhos junto à frota, sem sobreposição do corpo com veículos ou obstáculos. O roteiro de Chrome percorreu mais de 64 m até a saída da curva, com os pés a 2,14 m do piso.
 - `npm run check` confere a tipagem do projeto.
 - `node tools/traffic/preview.mjs after measure` abre um servidor Vite isolado na porta 5192 e usa Chrome local com `--force-high-performance-gpu`. O comando gera 14 capturas em `output/traffic/after/`, incluindo chuva, noite, pouso e close de uma roda. O argumento `measure` habilita o ensaio em lote. Sem `after`, as capturas ficam em `output/traffic/`. Reserve `before` para registrar uma referência anterior a uma alteração.
-- [Comparador local de capturas](../tools/traffic/compare.html) usa as pastas `before` e `after` de `output/traffic/` e abre diretamente no navegador. A [prévia do compacto](../output/traffic/comparacao.png) mostra a comparação inicial. As capturas usam a mesma câmera e a mesma sequência de movimentos. Há diferenças no cenário da cidade, que também estava em revisão.
+- [Comparador local de capturas](../tools/traffic/compare.html) usa as pastas `before` e `after` de `output/traffic/` e abre diretamente no navegador. Gere as duas séries localmente antes de abrir o arquivo. Para isolar o efeito visual da frota, repita a mesma sequência com a mesma revisão da cidade e da personagem.
 
 ### Registro da primeira revisão visual, em 17 de dezembro de 2026
 

@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $Output = Join-Path $Root 'output'
-$Names = 'Jogar-RTX.cmd', 'Linha-Viva.html', 'Leia-me.txt'
+$Names = 'Jogar-RTX.cmd', 'Jogar-Online-RTX.cmd', 'Linha-Viva.html', 'Leia-me.txt'
 $Files = foreach ($Name in $Names) { Join-Path $Output $Name }
 $Archive = Join-Path $Output 'Linha-Viva-Windows.zip'
 

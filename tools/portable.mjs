@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { readFileSync,writeFileSync,mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { build } from 'vite'
+import { windowsLaunchers } from './windows.mjs'
 
 // Keep the offline artifact out of the source tree. It contains only resources
 // from this explicit manifest plus code and CSS compiled by Vite.
@@ -52,5 +53,7 @@ const html=readFileSync('index.html','utf8')
 assert(!html.includes('src="/src/') && !html.includes('sk-or-v1-'))
 mkdirSync('output',{recursive:true})
 writeFileSync('output/Linha-Viva.html',html)
-writeFileSync('output/Jogar-RTX.cmd', readFileSync('Jogar.cmd','utf8').replace(/\r?\n/g,'\r\n'))
+const {offline,online}=windowsLaunchers()
+writeFileSync('output/Jogar-RTX.cmd',offline)
+writeFileSync('output/Jogar-Online-RTX.cmd',online)
 console.log('output/Linha-Viva.html • '+Buffer.byteLength(html)+' bytes')

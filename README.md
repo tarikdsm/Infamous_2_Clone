@@ -33,6 +33,8 @@ Use um navegador de computador com WebGL 2 e aceleração gráfica. Para constru
 
 **Windows com GPU dedicada.** Abra [Jogar.cmd](Jogar.cmd) na pasta do projeto. Na primeira execução ele instala as dependências. A cada partida, prepara a versão portátil e abre o jogo em uma janela do Chrome ou do Edge. O lançador pede a GPU de alto desempenho e usa um perfil do jogo em `%LOCALAPPDATA%\Linha Viva`. Ele mantém o perfil normal e as configurações do Windows intactos. O canto inferior direito do menu inicial identifica a GPU que o navegador disponibilizou e o nível de qualidade. Na GeForce RTX 3070 o modo automático escolhe Ultra.
 
+**GitHub Pages na placa dedicada.** O atalho `output/Jogar-Online-RTX.cmd` abre o endereço público no mesmo perfil dedicado e solicita a placa de alto desempenho. Ele pode ser usado sozinho. A edição online e o arquivo local guardam os dados separadamente. Use **Opções → Progresso** para transferir a partida.
+
 **Versão portátil.** Use `npm run portable` após `npm ci`. Copie os arquivos `output/Linha-Viva.html` e `output/Jogar-RTX.cmd` juntos. O atalho funciona sem Node e sem servidor. Também dá para abrir somente o HTML em outros sistemas. Marcadores, recordes e preferências podem variar entre perfis, endereços e caminhos de arquivo.
 
 **Versão para servidor local.** Use os comandos abaixo em qualquer sistema com Node.js.
@@ -102,9 +104,9 @@ Os scripts `qa-*.mjs` listados acima abrem o Chrome em segundo plano e simulam e
 O jogo usa TypeScript, Three.js, WebGL 2 e Web Audio. A simulação avança com passos de 1/120 s. O modo automático escolhe a qualidade de partida e a resolução dinâmica reage ao custo dos quadros. Em **Opções** é possível ajustar o clima, a qualidade, as sensibilidades, a quantidade de tremor e o som.
 
 - [Projeto](docs/projeto.md) e [plano de entrega](docs/superpowers/plans/2026-12-17-linha-viva.md)
-- [Cidade](docs/cidade.md), [pedestres e aves](docs/vida.md) e [trânsito](docs/transito.md)
+- [Cidade](docs/cidade.md), [pedestres e aves](docs/vida.md), [trânsito](docs/transito.md), [frota](docs/frota.md) e [veículos estacionados](docs/estacionados.md)
 - [Estação das Marés](docs/estacao.md), [Ponte das Velas](docs/ponte.md), [rede elétrica](docs/rede.md) e [tempestade](docs/chuva.md)
-- [Íris](docs/heroina.md), [movimentação](docs/movimento.md), [corrida nas paredes](docs/parede.md) e [máquinas](docs/maquinas.md)
+- [Íris](docs/iris.md), [animações](docs/heroina.md), [movimentação](docs/movimento.md), [corrida nas paredes](docs/parede.md) e [máquinas](docs/maquinas.md)
 - [Repetição da melhor volta e tempos parciais](docs/fantasma.md)
 - [Revisão de combate e câmera](docs/revisao-jogavel.md)
 - [Validação dos controles no navegador](docs/qa-controles.md)
