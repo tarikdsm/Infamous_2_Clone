@@ -270,8 +270,8 @@ export function animate(rig: Rig, energy: Color) {
       grip.prepare(pose,root.position,inverse,dt)
       wall.prepare(pose,root.position,support,velocity)
       h=wall.hip.y
-      x=wall.hip.x
-      z=wall.hip.z
+      x=wall.hip.x+support.x*grip.relief.lift
+      z=wall.hip.z+support.z*grip.relief.lift
       lean=wall.lean
       turn=wall.yaw+wall.turn
       hipTwist=wall.twist
@@ -608,6 +608,12 @@ export function animate(rig: Rig, energy: Color) {
         grip.detach(shoulder,now.hand,root.position,inverse)
       }
       origin.copy(thigh.position).applyQuaternion(hip.quaternion).add(hip.position)
+      if (climb && grip.relief.active) {
+        // Probe after blending. On transfer from an awning the displayed
+        // palm can be several centimetres above or below its next hold.
+        grip.relief.feet(origin,now.foot,now.knee)
+        if (goal.contact && !action && !focus)grip.relief.hands(s,shoulder,now.hand,now.pole)
+      }
       if (skimming && !(strike.chamber && s===1)) {
         // During touchdown the airborne pelvis may still be above its
         // surfing height. Plant each boot within the available leg reach.

@@ -1,5 +1,6 @@
 import { Euler, Quaternion, Vector3 } from 'three'
 import type { HeroPose } from '../contracts.ts'
+import { WallRelief } from './relief.ts'
 
 type Target={
   hand:Vector3
@@ -34,6 +35,7 @@ function stroke(phase:number) {
 }
 
 export class Grip {
+  readonly relief=new WallRelief()
   private readonly origin=new Vector3()
   private readonly closest=new Vector3()
   private readonly normal=new Vector3()
@@ -77,6 +79,7 @@ export class Grip {
   get guarded() { return this.clearance>.01 }
 
   release() {
+    this.relief.release()
     this.box=null
     this.previousFace.set(0,0,0)
     this.side=this.active=this.phase=this.descending=0
@@ -185,6 +188,10 @@ export class Grip {
     const lowering=!mantle && velocity.y<-.6
     this.descending=mix(this.descending,lowering?1:0,1-Math.exp(-dt*11))
     this.glance=(.29+.079*this.up-.564*this.descending)*(1-load)
+    this.relief.prepare(pose,root,n,this.point,this.depth,this.atCorner)
+    this.z+=this.relief.lift
+    this.pitch+=this.relief.pitch
+    this.glance+=this.relief.glance*Math.max(0,.264-this.glance)
   }
 
   // Offset the hand or boot along the true face of the support. Around
@@ -282,5 +289,7 @@ export class Grip {
     out.grip=.039+.29*release*(1-edge)
     out.wristQ.setFromEuler(this.euler.set(Math.PI,angle-halfPi*s,-s*halfPi*turnOver,'YXZ'))
     out.contact=1-releaseHand
+    this.relief.footSwing=lift
+    this.relief.handSwing=release
   }
 }
