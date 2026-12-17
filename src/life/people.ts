@@ -104,7 +104,8 @@ export function walkerMaterial(near:boolean) {
 }
 
 export function walkerDepth() {
-  const m=new MeshDepthMaterial({depthPacking:RGBADepthPacking,side:DoubleSide})
+  // Match walkerMaterial.shadowSide before the first PCF shadow pass.
+  const m=new MeshDepthMaterial({depthPacking:RGBADepthPacking,side:BackSide})
   m.onBeforeCompile=shader=>{
     shader.vertexShader=pose+shader.vertexShader.replace('#include <begin_vertex>',`
       vec3 unused=normal;

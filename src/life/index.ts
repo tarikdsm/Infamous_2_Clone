@@ -62,6 +62,18 @@ export function createLife(layout: CityLayout, world: Queries) {
   root.add(shade,birds.mesh)
   return {
     root,
+    // compileAsync traverses material, not customDepthMaterial. The first
+    // street-level walker would otherwise link its shadow during traversal.
+    // Submit the shared variant alongside the city, before awaiting the GPU.
+    prepareShadows<T>(compile:(caster:InstancedMesh)=>T):T {
+      const proxy=new InstancedMesh(groups[0].mesh.geometry,depth,0)
+      proxy.visible=false
+      try {
+        return compile(proxy)
+      } finally {
+        proxy.dispose()
+      }
+    },
     update(dt:number, time:number, camera:Vector3|PerspectiveCamera, player:Vector3, inCombat:boolean, quality:Quality) {
       dt=Number.isFinite(dt) ? Math.min(.1,Math.max(0,dt)) : 0
       const project='isPerspectiveCamera' in camera

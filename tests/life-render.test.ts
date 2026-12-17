@@ -1,6 +1,10 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { InstancedMesh, Vector3, type Material } from 'three'
+import {
+  BackSide, FogExp2, InstancedMesh, PerspectiveCamera, Scene, Vector3,
+  type Material, type Object3D, type WebGLRenderer,
+} from 'three'
+import { Film } from '../src/render/film.ts'
 import { createCityLayout } from '../src/city/index.ts'
 import { createLife } from '../src/life/index.ts'
 import { distant } from '../src/life/distant.ts'
@@ -11,6 +15,91 @@ import { CollisionWorld } from '../src/motion/index.ts'
 
 const layout=createCityLayout()
 const world=new CollisionWorld(layout)
+
+test('pedestrian shadow warm-up borrows one batch only while issuing compilation',async()=>{
+  const life=createLife(layout,world)
+  const before=[...life.root.children]
+  const near=before.find(m=>m instanceof InstancedMesh && m.castShadow) as InstancedMesh
+  assert.ok(near.customDepthMaterial && !Array.isArray(near.material))
+  const depth=near.customDepthMaterial
+  let disposed=0,shared=0
+  near.geometry.addEventListener('dispose',()=>shared++)
+  depth.addEventListener('dispose',()=>shared++)
+  const inspect=(extra:InstancedMesh)=>{
+    assert.equal(life.root.children.length,before.length)
+    assert.equal(extra.parent,null)
+    assert.ok(extra instanceof InstancedMesh)
+    assert.equal(extra.count,0)
+    assert.equal(extra.visible,false)
+    assert.equal(extra.geometry,near.geometry)
+    assert.equal(extra.material,depth)
+    assert.equal(depth.side,BackSide)
+    assert.equal(depth.side,(near.material as Material).shadowSide)
+    extra.addEventListener('dispose',()=>disposed++)
+  }
+  const restores=()=>{
+    assert.equal(life.root.children.length,before.length)
+    before.forEach((child,i)=>assert.equal(life.root.children[i],child))
+    assert.equal(shared,0)
+  }
+  try {
+    const result=life.prepareShadows(extra=>{inspect(extra);return Promise.resolve(42)})
+    restores()
+    assert.equal(await result,42)
+    assert.throws(()=>life.prepareShadows(extra=>{inspect(extra);throw Error('prepare')}),/prepare/)
+    restores()
+    const rejected=life.prepareShadows(extra=>{inspect(extra);return Promise.reject(Error('late'))})
+    restores()
+    await assert.rejects(rejected,/late/)
+    assert.equal(disposed,3)
+  } finally {
+    life.dispose()
+  }
+  assert.equal(shared,2)
+})
+
+test('only the detached caster uses the city lights without fog and the renderer is restored on failure',async()=>{
+  const scene=new Scene(), camera=new PerspectiveCamera(), caster=new InstancedMesh(undefined,undefined,0)
+  const fog=scene.fog=new FogExp2(0xffffff)
+  const original={}
+  let current:unknown=original,main=0,shadow=0,fail=false
+  const film=new Film({
+    getRenderTarget:()=>current,
+    setRenderTarget:(target:unknown)=>{current=target},
+    compileAsync:(mesh:Object3D, eye:PerspectiveCamera, lights?:Scene)=>{
+      assert.equal(eye,camera)
+      assert.notEqual(current,original)
+      if(mesh===scene) {
+        main++
+        assert.equal(scene.fog,fog)
+        assert.equal(lights,undefined)
+      } else {
+        shadow++
+        assert.equal(mesh,caster)
+        assert.equal(lights,scene)
+        assert.equal(scene.fog,null)
+        if(fail)throw Error('depth')
+      }
+      return Promise.resolve(mesh)
+    },
+  } as unknown as WebGLRenderer)
+  try {
+    const result=film.compile(scene,camera,caster)
+    assert.equal(scene.fog,fog)
+    assert.equal(current,original)
+    await result
+    fail=true
+    assert.throws(()=>film.compile(scene,camera,caster),/depth/)
+    assert.equal(scene.fog,fog)
+    assert.equal(current,original)
+    await film.compile(scene,camera)
+    assert.equal(main,3)
+    assert.equal(shadow,2)
+  } finally {
+    caster.dispose()
+    film.dispose()
+  }
+})
 
 test('all four adult figures keep visible faces, articulated limbs, sane normals and bounded geometry',()=>{
   for(let kind=0;kind<4;kind++) for(const close of [true,false]) {

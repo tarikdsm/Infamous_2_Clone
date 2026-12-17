@@ -118,7 +118,7 @@ export class Game {
   async prepare(status?: (label: string)=>void) {
     await this.graphics.atmosphere.ready
     status?.('Aquecendo os efeitos')
-    await this.graphics.film.compile(this.graphics.scene,this.camera.camera)
+    await this.life.prepareShadows(caster=>this.graphics.film.compile(this.graphics.scene,this.camera.camera,caster))
     status?.('Entrando em Porto Âmbar')
     this.draw(0)
     this.ready = true

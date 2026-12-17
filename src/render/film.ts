@@ -1,6 +1,6 @@
 import {
   DepthTexture, HalfFloatType, LinearFilter, ShaderMaterial, UnsignedIntType, Vector2,
-  Vector3, WebGLRenderTarget, type DirectionalLightShadow, type PerspectiveCamera, type Scene, type WebGLRenderer,
+  Vector3, WebGLRenderTarget, type DirectionalLightShadow, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer,
 } from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import type { Quality } from '../contracts.ts'
@@ -216,12 +216,18 @@ export class Film {
 
   /** Start shader work for the same color output used by draw. The GL target
    * is only borrowed while issuing the compile, never while awaiting the GPU. */
-  compile(scene: Scene, camera: PerspectiveCamera) {
-    const gl=this.renderer, restore=gl.getRenderTarget()
+  compile(scene: Scene, camera: PerspectiveCamera, caster?: Object3D) {
+    const gl=this.renderer, restore=gl.getRenderTarget(), fog=scene.fog
     try {
       gl.setRenderTarget(this.direct ? null : this.hdr)
-      return gl.compileAsync(scene,camera)
+      const main=gl.compileAsync(scene,camera)
+      if(!caster||this.direct)return main
+      // Shadow draws use the city's light setup but no scene fog. The third
+      // argument borrows the lights while compiling only the detached caster.
+      scene.fog=null
+      return Promise.all([main,gl.compileAsync(caster,camera,scene)])
     } finally {
+      scene.fog=fog
       gl.setRenderTarget(restore)
     }
   }
