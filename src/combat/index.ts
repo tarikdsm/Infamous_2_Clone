@@ -42,7 +42,7 @@ function stride(progress: number) {
 }
 const pulseCost = 35
 export const launchCost = 25
-const durations: Record<HeroAction, number> = {
+export const durations: Readonly<Record<HeroAction, number>> = {
   punch: .345, kick: .49, shoot: .208, pulse: .52, land: .26, hit: .27, drain: .65,
 }
 
