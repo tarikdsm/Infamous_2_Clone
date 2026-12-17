@@ -22,11 +22,13 @@ const views=[
   ['temporal','storm',-220,-58,Math.PI,-.102],
   ['luz','night',-220,-31,Math.PI,-.105],
   ['escada','sunset',-238,-26,Math.PI*.5,.128],
+  ['resgate','sunset',-227,-26,Math.PI*.5,.105,'climb'],
   ['pilar','sunset',-230,-64,.563,.136],
   ['ponte-abaixo','sunset',-211,-52,-.81,.215],
   ['lateral','sunset',-180,-126,-2.778,.115],
   ['porto','sunset',-220,70,.066,-.041],
   ['condutor','sunset',-214.8,-45,0,.11,'wire'],
+  ['sela','sunset',-219,11.68,1.274,.083,'saddle'],
   ['perfil','sunset',-141,-42,-1.674,-.103,'wide'],
   ['perfil-noite','night',-141,-42,-1.674,-.103,'wide'],
 ]
@@ -65,6 +67,7 @@ try {
       gfx.atmosphere.weather(weather,15,g.time)
       if(x!==undefined) {
         const foot=mark.pos.clone().set(x,g.world.groundAt(x,z,9.12,.32)?.y ?? -2.5,z)
+        if(kind==='saddle') foot.y=mark.pos.y
         if(kind==='wire') {
           const w=g.city.wires.find(w=>w.a.x===x && w.b.x===x && w.a.z<z && w.b.z>z)
           const t=(z-w.a.z)/(w.b.z-w.a.z)
@@ -80,7 +83,12 @@ try {
         }
       }
       g.notice.expires=0
-      for(let i=0;i<5;i++)g.frame(1/60)
+      if(kind==='climb') {
+        window.lab.input.key('KeyW',true)
+        for(let i=0;i<19;i++)g.frame(.05)
+        window.lab.input.key('KeyW',false)
+      }
+      for(let i=0;i<(weather==='storm'?16:5);i++)g.frame(1/60)
       if(kind==='wide'){
         // Review the full silhouette from an elevated free camera.
         const cam=g.camera.camera
