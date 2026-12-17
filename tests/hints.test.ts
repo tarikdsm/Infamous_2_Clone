@@ -304,3 +304,46 @@ test('o treino só ensina o golpe no solo contra um adversário terrestre e não
   g.player.mode = 'wire'
   assert.doesNotMatch(read(), /Golpear|Ascensão/)
 })
+
+test('a marca na Gráfica cede lugar à escalada, Ascensão no poste e planeio mesmo com máquinas', () => {
+  const { g, read, fight } = scene()
+  const p = g.player
+  g.activities.waypoint = g.activities.cells.find(c => c.name === 'Torre do Relógio')!
+  assert.match(read(), /Torre do Relógio/)
+  p.teleport(v(-5.5, 0, 47.9))
+  for (let i = 0; i < 120; i++) p.step({ ...idle, move: north }, dt)
+  assert.equal(p.mode, 'pole')
+  assert.ok(g.battle.startSparring(p, 0))
+  assert.match(read(), /WASD.*Subir.*Soltar/)
+  fight({ drain: true })
+  assert.match(read(), /R \+ Espaço.*Ascensão/)
+  p.step({ ...idle, drop: true }, dt)
+  for (let i = 0; i < 33; i++) p.step(idle, dt)
+  fight()
+  assert.equal(p.mode, 'air')
+  assert.match(read(), /Espaço.*planar/)
+})
+
+test('carona mantém as instruções de saída e disparo, sem golpe, antes de devolver a marca', () => {
+  const { g, read } = scene()
+  const traffic = trafficState(city, world)
+  const car = traffic.cars[0]
+  world.dynamic = traffic.colliders
+  try {
+    g.player.pos.set(car.x, car.model.roof, car.z)
+    traffic.step(0, g.player, 0)
+    g.player.teleport(g.player.pos)
+    traffic.step(dt, g.player, 0)
+    assert.ok(traffic.riding)
+    g.traffic.riding = traffic.riding
+    g.activities.waypoint = g.activities.cells[0]
+    assert.ok(g.battle.startSparring(g.player, 0))
+    assert.match(read(5), /De carona.*Saltar.*Impulso/)
+    const target = read(4)
+    assert.match(target, /Fixar alvo.*Disparar/)
+    assert.doesNotMatch(target, /Golpear|Mergulho/)
+    assert.ok(read().endsWith(g.activities.waypoint.name))
+  } finally {
+    world.dynamic = []
+  }
+})
