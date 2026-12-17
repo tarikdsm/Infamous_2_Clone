@@ -36,6 +36,118 @@ test('radial dead zone, submaximal tilt and camera-space movement', () => {
   assert(v.distanceTo(new Vector3(.6, 0, 0)) < 1e-6)
 })
 
+test('a zona morta padrão mantém os limiares de movimento, câmera e troca de dispositivo', () => {
+  const c = new Controls(), p = pad()
+  const axes = p.axes as number[]
+  assert.equal(c.deadzone, .15)
+  assert.equal(c.lookDeadzone, .13)
+  axes[0] = axes[3] = .18
+  c.poll([p])
+  assert.equal(c.device, 'keys')
+  axes[3] = .19
+  c.poll([p])
+  assert.equal(c.device, 'ps')
+  assert.equal(c.moveX, stick(.18, 0)[0])
+  assert.equal(c.padLookY, stick(0, .19, .13)[1])
+  axes[0] = .15
+  axes[3] = .13
+  c.poll([p])
+  assert.equal(c.moveX, 0)
+  assert.equal(c.padLookY, 0)
+})
+
+test('ajuste ao vivo filtra deriva radial no menu, no jogo e na câmera sem tomar o teclado', () => {
+  const c = new Controls(), ps = pad(), xbox = pad('Xbox Wireless Controller', 0)
+  const axes = ps.axes as number[]
+  axes.splice(0, 4, .24, -.20, -.18, .24)
+  c.poll([ps])
+  assert.ok(c.menuX > 0 && c.menuY < 0 && c.padLookX < 0 && c.padLookY > 0)
+  c.deadzone = .8
+  assert.equal(c.deadzone, .35)
+  assert.equal(c.lookDeadzone, .33)
+  c.poll([ps])
+  assert.deepEqual([c.menuX, c.menuY, c.padLookX, c.padLookY], [0, 0, 0, 0])
+  c.setPlaying(true)
+  c.poll([ps])
+  assert.deepEqual([c.moveX, c.moveZ, c.padLookX, c.padLookY], [0, 0, 0, 0])
+  c.key('KeyW', true)
+  c.poll([ps])
+  assert.equal(c.device, 'keys')
+  assert.equal(c.moveZ, -1)
+  Object.assign(xbox.buttons[0], { pressed: true })
+  c.poll([xbox, ps])
+  assert.equal(c.device, 'pad')
+  Object.assign(xbox.buttons[0], { pressed: false })
+  c.poll([xbox, ps])
+  assert.equal(c.activePad, xbox)
+  axes.splice(0, 4, .3, -.3, 0, .33)
+  c.poll([xbox, ps])
+  assert.equal(c.device, 'ps')
+  assert.ok(c.moveX > 0 && c.moveZ === -c.moveX)
+  assert.equal(c.padLookY, 0)
+  axes.splice(0, 4, 0, -1, 1, 0)
+  c.poll([ps])
+  assert.deepEqual([c.moveZ, c.padLookX], [-1, 1])
+  assert.equal(c.consumeTargetSwitch(), 1)
+})
+
+test('zona morta reduzida permite inclinação leve e um valor inválido volta ao padrão', () => {
+  const c = new Controls(), p = pad()
+  c.deadzone = -1
+  assert.equal(c.deadzone, .05)
+  assert.equal(c.lookDeadzone, .03)
+  Object.assign(p.axes, [.1, 0, 0, -.1])
+  c.poll([p])
+  assert.equal(c.device, 'ps')
+  assert.ok(c.moveX > 0 && c.padLookY < 0)
+  c.deadzone = NaN
+  c.poll([p])
+  assert.equal(c.deadzone, .15)
+  assert.deepEqual([c.moveX, c.padLookY], [0, 0])
+})
+
+test('todos os passos de calibração incluem o limite exato na zona de repouso', () => {
+  const c = new Controls(), p = pad()
+  for (let percent = 5; percent <= 35; percent++) {
+    c.deadzone = percent / 100
+    Object.assign(p.axes, [(percent + 3) / 100, 0, 0, 0])
+    c.poll([p])
+    assert.equal(c.device, 'keys', `troca de dispositivo a ${percent}%`)
+    Object.assign(p.axes, [percent / 100, 0, 0, (percent - 2) / 100])
+    c.poll([p])
+    assert.equal(c.padLookY, 0, `câmera a ${percent}%`)
+    assert.equal(stick(p.axes[0], 0, c.deadzone)[0], 0, `movimento a ${percent}%`)
+  }
+})
+
+test('DualSense standard aceita L2 e R2 graduais ou digitais independentemente dos analógicos', () => {
+  const c = new Controls(), p = pad()
+  c.deadzone = .35
+  const [l2, r2] = p.buttons.slice(6, 8)
+  Object.assign(l2, { touched: true, value: .24 })
+  Object.assign(r2, { touched: true, value: .06 })
+  c.poll([p])
+  assert.equal(c.device, 'keys')
+  assert.ok(!c.held('aim') && !c.held('shoot'))
+  Object.assign(l2, { value: .25 })
+  c.poll([p])
+  assert.ok(c.press('aim') && c.held('aim') && !c.held('shoot'))
+  Object.assign(l2, { value: 1, pressed: true })
+  Object.assign(r2, { value: .25 })
+  c.poll([p])
+  assert.ok(c.held('aim') && !c.press('aim') && c.press('shoot') && c.held('shoot'))
+  Object.assign(l2, { value: 0, pressed: false })
+  Object.assign(r2, { value: .9, pressed: true })
+  c.poll([p])
+  assert.ok(!c.held('aim') && c.held('shoot') && !c.press('shoot'))
+  Object.assign(r2, { value: 0, pressed: false })
+  c.poll([p])
+  assert.ok(!c.held('shoot'))
+  Object.assign(r2, { pressed: true })
+  c.poll([p])
+  assert.ok(c.press('shoot'))
+})
+
 test('DualSense standard layout, edge, hot swap and release on disconnect', () => {
   const p = pad()
   const ctl = new Controls()

@@ -98,7 +98,7 @@ body[data-screen=pause] .main-menu { width:21.4em }
 body[data-screen=pause] h2 { margin-bottom:.52em }
 body[data-screen=pause] .menu-list { margin-left:-.6em; width:100% }
 body[data-screen=pause] .main-row { font-size:1.35em }
-body[data-screen=options] #menu,body[data-screen=guide] #menu {
+body[data-screen=options] #menu,body[data-screen=guide] #menu,body[data-screen=pad] #menu {
   background:linear-gradient(90deg,#061821f7 0%,#09202cec 47%,#0319236e 89%),linear-gradient(0deg,#04111e66,transparent);
   backdrop-filter:blur(.42em)
 }
@@ -111,6 +111,15 @@ body[data-screen=options] #menu,body[data-screen=guide] #menu {
 .tabs button.chosen::after { content:''; position:absolute; left:0; right:0; bottom:-.05em; height:.16em; background:var(--gold) }
 .option,.binding { display:flex; align-items:center; justify-content:space-between; width:100%; gap:.48em; min-height:2.49em; padding:0 .74em; border-bottom:1px solid #e3edf119; font-weight:600 }
 .option { height:2.8em }
+.tallies { display:flex; gap:.72em; margin:1.18em .22em 1.4em 0 }
+.tallies div { flex:1; padding:.92em .7em; background:#122f3fcc; border-top:2px solid #4f9fa8; font-weight:600 }
+.tallies .ico { margin-right:.42em; color:var(--ice) }
+.tallies b { display:block; margin-top:.28em; font:700 2em/1 var(--display); font-variant-numeric:tabular-nums }
+.settings .progress-note { margin:.83em .55em; max-width:34em; color:#c5d5da; font-size:.92em; line-height:1.42 }
+@media(max-width:480px) {
+  .tallies { gap:.4em; font-size:.9em }
+  .settings .tabs { gap:.75em; font-size:.92em }
+}
 .option.current,.place.current,.route.current { background:linear-gradient(90deg,#ffb93d21,#ffb23b0f); box-shadow:inset .19em 0 var(--gold); color:var(--gold) }
 .adjust,.value { display:flex; align-items:center; justify-content:center; gap:.75em; height:100% }
 .adjust i { display:flex; align-items:center; justify-content:center; height:100%; font-size:.97em; color:#bdd1d5 }

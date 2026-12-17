@@ -10,6 +10,7 @@ export type Settings = {
   volume: number
   camera: number
   padCamera: number
+  deadzone: number
   shake: number
   invert: boolean
   assist: boolean
@@ -26,15 +27,17 @@ export type Save = {
   cells: string[]
   arenas: string[]
 }
+export type Progress = Pick<Save, 'cells' | 'arenas' | 'records'>
 
 export const defaults: Readonly<Settings> = {
   quality: 'auto', weather: 'sunset', palette: 'ambar', pattern: 'lisa', music: .48, volume: .8,
-  camera: 1, padCamera: 1, shake: .65, invert: false, assist: true,
+  camera: 1, padCamera: 1, deadzone:.15, shake: .65, invert: false, assist: true,
   vibrate: true, hints: true, ghost: true, reduced: false, dynamic: true, fps: false,
 }
 const key = 'linhaviva.save.v1'
 const fields = Object.keys(defaults) as (keyof Settings)[]
 const arenas = new Set(['mercado', 'docas', 'usina'])
+export const isArenaId = (id: string) => arenas.has(id)
 const records = new Set([...arenas, 'reta', 'circuito', 'farol'])
 const cell = /^(?:rede-[0-5]|porto-(?:[0-9]|1[0-3]))$/
 type Reader = Pick<Storage, 'getItem'> & Partial<Pick<Storage, 'setItem'>>
@@ -54,7 +57,8 @@ function clean(raw: Partial<Save>, base: Readonly<Settings> = defaults): Save {
       if (type === 'boolean') Object.assign(result.settings, { [field]: value })
       if (typeof value === 'number' && Number.isFinite(value)) {
         const sensitivity = field === 'camera' || field === 'padCamera'
-        const v = Math.max(sensitivity ? .2 : 0, Math.min(sensitivity ? 3 : 1, value))
+        const v=field==='deadzone' ? Math.min(.35,Math.max(.05,value))
+          : Math.max(sensitivity ? .2 : 0, Math.min(sensitivity ? 3 : 1, value))
         Object.assign(result.settings, { [field]: v })
       }
     }
@@ -83,7 +87,7 @@ function decode(value: string | null, base: Readonly<Settings> = defaults): Save
 }
 
 /** Union for unlocks, minimum for times. Never replay pickup/arena rewards. */
-function mergeProgress(target: Save, other: Save) {
+function mergeProgress(target: Progress, other: Progress) {
   let changed = false
   for (const list of ['cells', 'arenas'] as const) {
     for (const id of other[list]) {
@@ -98,6 +102,41 @@ function mergeProgress(target: Save, other: Save) {
     changed = true
   }
   return changed
+}
+
+// File transfer never applies the settings of another profile or flushes
+// pending edits in this one. Reconcile other tabs even before a storage event.
+function transferStorage(save: Save) {
+  try {
+    const disk = sessions.get(save)?.storage ?? window.localStorage
+    return { disk, latest: decode(disk.getItem(key)) }
+  } catch { return { disk: null, latest: null } }
+}
+
+export function progressSnapshot(save: Save): Progress {
+  const { cells, arenas, records } = clean(save)
+  const result = { cells, arenas, records }
+  const { latest } = transferStorage(save)
+  if (latest) mergeProgress(result, latest)
+  return result
+}
+
+/** Apply only a fully validated file, preserving local object identities. */
+export function receiveProgress(save: Save, incoming: Progress) {
+  const { disk, latest } = transferStorage(save)
+  if (latest) mergeProgress(save, latest)
+  const changed = mergeProgress(save, incoming)
+  const next = latest ?? clean({ settings: save.settings })
+  if (!mergeProgress(next, clean(save))) return { changed, saved: !!disk }
+  try {
+    if (disk?.setItem) {
+      disk.setItem(key, JSON.stringify(next))
+      return { changed, saved: true }
+    }
+  } catch { /* Keep the merged in-memory copy for retry or immediate export. */ }
+  const session = sessions.get(save)
+  if (session) session.pending = true
+  return { changed, saved: false }
 }
 
 /** Storage is optional. A corrupt or newer save cannot block the title screen. */

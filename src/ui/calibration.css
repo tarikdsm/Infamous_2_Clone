@@ -1,0 +1,44 @@
+.calibration { width:min(40em,85vw); padding:0 .5em .5em 0 }
+.calibration .eyebrow { display:flex; gap:.7em; align-items:center }
+.calibration h2 { margin-bottom:.58em }
+.readings { display:grid; grid-template-columns:repeat(2,1fr); gap:1em }
+.pad-dial { display:flex; align-items:center; gap:1em; padding:1.15em 1em; background:#0a2533de; border-top:2px solid #b7cdcf7a }
+.stick-plot { flex-shrink:0; position:relative; border-radius:50%; width:7.2em; aspect-ratio:1; border:.095em solid #80c6ca9c; background:radial-gradient(#3590a124 0 49%,#0619224a 50% 95%) }
+.stick-plot::before,.stick-plot::after { position:absolute; inset:50% 0 auto; content:''; height:1px; background:#d6e1e740 }
+.stick-plot::after { transform:rotate(90deg) }
+.stick-plot i { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); border-radius:50%; z-index:1 }
+.deadzone { border:1px dashed var(--gold); background:#ffd65a2e }
+.raw-stick { width:.54em; height:.54em; background:var(--gold); box-shadow:0 0 .4em #ffc34c }
+.engaged .raw-stick { background:var(--ice); box-shadow:0 0 .4em var(--ice) }
+.response { flex:1 }
+.response h3 { font:700 1.16em/1.2 var(--display); letter-spacing:.058em; text-transform:uppercase; margin:0 }
+.axis-value { display:block; font:700 2em/1.25 var(--display); color:var(--ice); font-variant-numeric:tabular-nums }
+.response .rest { color:#bed0d4; font-size:.89em }
+.trigger { display:flex; align-items:center; gap:.44em; margin-top:.66em }
+.trigger b { font:700 .86em/1 var(--display) }
+.trigger em { min-width:2.75em; font-style:normal; text-align:right; font-size:.83em; font-variant-numeric:tabular-nums }
+.trigger span { flex:1; height:.32em; background:#92b0bf50 }
+.trigger i { display:block; height:100%; width:0; background:var(--ice) }
+.zone-box { margin-top:1em; padding:.6em .85em; display:flex; gap:.6em; align-items:center; background:#081c27c9; border-left:.21em solid var(--gold) }
+.zone-box label { font-size:1.04em; flex-grow:1; font-weight:600 }
+.zone-box button { display:grid; place-items:center; padding:.4em }
+.zone-box button:hover { color:var(--gold) }
+#zone { accent-color:var(--gold); width:min(43%,16em); cursor:pointer; margin:0 }
+#zone-current { min-width:2.8em; font-variant-numeric:tabular-nums; color:var(--gold) }
+.calibration .tip { min-height:3em; max-width:35em }
+.tune-controls { display:flex; flex-wrap:wrap; gap:.66em; margin-top:1.36em }
+.tune-controls button { display:flex; gap:.5em; align-items:center; padding:.76em 1.3em; font:700 1.05em/1.1 var(--display); text-transform:uppercase; letter-spacing:.045em; background:#14394be0; color:white }
+.tune-controls button:first-child,.tune-controls button:hover { color:#07191f; background:var(--gold) }
+.tune-controls button:first-child:hover { background:var(--ivory) }
+@media(max-width:740px),(max-height:545px) {
+  .pad-dial { gap:.75em; padding:.95em .75em }
+  .calibration .stick-plot { width:6.35em }
+  .calibration .tip { margin-top:.62em }
+  .calibration h2 { margin-bottom:.34em; font-size:3.1em }
+  .calibration .tune-controls { margin-top:.5em }
+}
+@media(max-aspect-ratio:1/1) {
+  .readings { grid-template-columns:1fr; gap:.5em }
+  .calibration .tune-controls button { font-size:1em; padding:.76em .9em }
+  .calibration h2 { font-size:2.62em }
+}

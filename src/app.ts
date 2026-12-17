@@ -9,6 +9,7 @@ export async function init(canvas: HTMLCanvasElement) {
   const save=readSave()
   const audio=new AudioEngine(save.settings)
   const input=new Controls()
+  input.deadzone=save.settings.deadzone
   input.attach(canvas)
   input.onGesture=()=>audio.unlock()
   audio.setPaused(true)

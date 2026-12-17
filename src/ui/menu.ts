@@ -7,9 +7,11 @@ import { Studio, suits } from './studio.ts'
 import { equipped, patterns, patternIndex, patternProgress, type Pattern } from '../wardrobe.ts'
 import type { Palette } from '../contracts.ts'
 import { Photography } from './photo.ts'
+import { Calibration } from './calibration.ts'
+import { downloadProgress, openProgress, transferHints } from './transfer.ts'
 import { icon } from './art.ts'
 import { commandTable } from './bindings.ts'
-import { modify, options, valueWidget, qualityNames } from './options.ts'
+import { modify, options, settingsTabs, valueWidget, qualityNames } from './options.ts'
 import { home, pause, settings, guide, map, footer, gear, type Screen } from './screens.ts'
 
 const wrap = (i: number,n: number) => (n+i%n)%n
@@ -22,6 +24,7 @@ export class Menus {
   private color: Palette='ambar'
   private pattern: Pattern='lisa'
   private photo?: Photography
+  private calibration?: Calibration
   private index=0
   private page=0
   private backTo: Screen='home'
@@ -108,7 +111,11 @@ export class Menus {
       this.photo?.dispose()
       this.photo=undefined
     }
-    if(next!=='play' && next!=='home' && next!=='pause' && next!==prev) {
+    if(prev==='pad') {
+      this.calibration?.dispose()
+      this.calibration=undefined
+    }
+    if(next!=='play' && next!=='home' && next!=='pause' && next!=='pad' && prev!=='pad' && next!==prev) {
       this.backTo=prev
       this.backIndex=this.index
     }
@@ -125,7 +132,7 @@ export class Menus {
     document.body.dataset.screen=next
     this.menu.hidden=next==='play'
     this.hud.root.hidden=next!=='play'
-    this.poster.hidden=!(next==='home'|| (this.backTo==='home' && (next==='guide'||next==='options')))
+    this.poster.hidden=!(next==='home'|| (this.backTo==='home' && (next==='guide'||next==='options'||next==='pad')))
     if(next==='play') {
       this.content.innerHTML=''
       g.resume()
@@ -157,6 +164,7 @@ export class Menus {
       case 'options': this.content.innerHTML=settings(g,page); break
       case 'gear': this.content.innerHTML=gear(g,page); break
       case 'photo': this.photo=new Photography(g,this.content); break
+      case 'pad': this.calibration=new Calibration(g,this.content); break
     }
     this.content.scrollTop=0
     this.rows=Array.from(this.content.querySelectorAll<HTMLButtonElement>('[data-row]'))
@@ -176,7 +184,11 @@ export class Menus {
     el.scrollIntoView({block:'nearest',inline:'nearest'})
     switch(this.screen) {
       case 'options': {
-        const item=options[this.page][next]
+        const item=options[this.page]?.[next]
+        if(!item) {
+          get('#description').textContent=this.page===1?'Veja os analógicos e gatilhos, ajuste a zona morta e teste a vibração.':transferHints[next]
+          break
+        }
         const g=this.game.graphics
         const auto=item.field==='quality'?' Em '+g.gpu+', a qualidade automática é '+qualityNames[g.fallback].toLowerCase()+'.':''
         get('#description').textContent=item.description+auto
@@ -242,7 +254,7 @@ export class Menus {
     if(btn.dataset.tab!==undefined) {
       this.tab(Number(btn.dataset.tab)); return
     }
-    if(this.screen==='options' && btn.hasAttribute('data-row')) {
+    if(this.screen==='options' && btn.hasAttribute('data-row') && !btn.dataset.action) {
       const slider=el.closest('.slider')
       const box=slider?.getBoundingClientRect()
       this.adjust(el.closest('[data-dec]')?-1:1,box?(e.clientX-box.x)/box.width:undefined)
@@ -251,12 +263,13 @@ export class Menus {
     this.activate(btn.dataset.action)
   }
   private tab(page: number) {
-    const max=this.screen==='map'||this.screen==='gear'?2:3
+    const max=this.screen==='options'?settingsTabs.length:this.screen==='map'||this.screen==='gear'?2:3
     this.game.audio.ui()
     this.show(this.screen,0,wrap(page,max))
   }
   private adjust(direction: number, percent?: number) {
-    const g=this.game,s=g.save.settings, item=options[this.page][this.index]
+    const g=this.game,s=g.save.settings, item=options[this.page]?.[this.index]
+    if(!item) return
     modify(s,item,direction,percent)
     if(item.field==='quality') this.showGpu()
     if(item.field==='volume') this.chrome()
@@ -267,6 +280,7 @@ export class Menus {
   }
   private back() {
     if(this.screen==='pause') this.show('play')
+    else if(this.screen==='pad') this.show('options',options[1].length,1)
     else if(this.screen!=='home' && this.screen!=='play') this.show(this.backTo,this.backIndex)
   }
   private commitSuit() {
@@ -290,8 +304,15 @@ export class Menus {
     const g=this.game, s=g.save.settings
     g.audio.ui(true)
     switch(action) {
-      case 'home':case 'play':case 'map':case 'gear':case 'guide':case 'options':case 'photo':
+      case 'home':case 'play':case 'map':case 'gear':case 'guide':case 'options':case 'photo':case 'pad':
         this.show(action); return
+      case 'less': this.calibration?.adjust(-1);return
+      case 'more': this.calibration?.adjust(1);return
+      case 'applyZone': this.calibration?.confirm();this.back();return
+      case 'testRumble': void this.calibration?.test();return
+      case 'defaultZone': this.calibration?.defaults();return
+      case 'exportProgress': downloadProgress(g);return
+      case 'importProgress': openProgress(g);return
       case 'savePhoto': this.photo?.save(); return
       case 'cleanPhoto': this.photo?.toggle(); return
       case 'restorePhoto': this.photo?.reset(); return
@@ -313,6 +334,8 @@ export class Menus {
       case 'rotateRight': this.studio!.rotation+=Math.PI/4;return
       case 'zoom': this.studio!.zoom=!this.studio!.zoom;return
       case 'restore':
+        if(!options[this.page]) return
+        if(this.page===1) s.deadzone=this.c.deadzone=defaults.deadzone
         for(const {field} of options[this.page]) Object.assign(s,{[field]:defaults[field]})
         writeSave(g.save)
         this.show('options',this.index,this.page)
@@ -354,9 +377,10 @@ export class Menus {
     if(this.screen==='guide' && this.device!=='keys' && c.padLookY) {
       get('.manual',this.content).scrollTop+=dt*c.padLookY*440
     }
-    if(this.screen==='photo') {
-      if(c.press('back')||c.press('pause')||c.press('photo')||(c.device!=='keys'&&c.press('dash'))) this.back()
-      else this.photo?.frame(dt)
+    if(this.screen==='photo' || this.screen==='pad') {
+      if(c.press('back')||c.press('pause')||(this.screen==='photo'&&c.press('photo'))||(c.device!=='keys'&&c.press('dash'))) this.back()
+      else if(this.screen==='photo') this.photo?.frame(dt)
+      else this.tune(dt)
       c.endTick()
       if(!g.active) g.audio.update(dt,g.currentTrack,g.player,g.camera.right)
       return
@@ -375,7 +399,7 @@ export class Menus {
     else if(c.press('photo') && this.screen==='pause') this.show('photo')
     else if(c.device==='keys' && c.press('help') && (this.screen==='pause'||this.screen==='home')) this.show('guide')
     else if(this.screen==='map' && !this.page && c.press('melee')) this.activate('pin')
-    else if(this.screen==='options' && c.press('melee')) this.activate('restore')
+    else if(this.screen==='options' && options[this.page] && c.press('melee')) this.activate('restore')
     else if(hasTabs && (c.device==='keys'?c.press('dash'):c.press('drop'))) this.tab(this.page-1)
     else if(hasTabs && c.press('pulse')) this.tab(this.page+1)
     else if(this.screen==='gear' && c.press('melee')) this.activate('zoom')
@@ -406,9 +430,21 @@ export class Menus {
     }
     if(!g.active) g.audio.update(dt,this.screen==='home'?'baia':g.currentTrack,g.player,g.camera.right)
   }
+  private tune(dt:number) {
+    const c=this.c
+    if(c.press('accept')||c.press('jump')) {
+      const focused=document.activeElement
+      if(c.device==='keys' && focused instanceof HTMLButtonElement && focused.matches(':focus-visible')) focused.click()
+      else this.activate('applyZone')
+    } else if(c.press('melee')) this.activate('testRumble')
+    else if(c.press('east')||c.press('right')||c.press('shoulder')) this.activate('more')
+    else if(c.press('west')||c.press('left')||(c.device!=='keys'&&c.press('help'))) this.activate('less')
+    this.calibration?.frame(dt)
+  }
   dispose() {
     this.listeners.abort()
     this.photo?.dispose()
+    this.calibration?.dispose()
     this.studio?.dispose()
   }
 }

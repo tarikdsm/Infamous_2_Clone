@@ -41,17 +41,44 @@ export class RaceGhost {
     }
   }
 
+  private find(route: Route, record: number): Entry | null {
+    const cached = this.cache.get(route)
+    if (cached?.record === record && cached.tape) return cached
+    try {
+      const value = (this.storage ?? window.localStorage).getItem(key(route))
+      const tape = value && Tape.read(route, record, value)
+      if (tape) return { record, tape, persisted: true }
+    } catch { /* Private browsing can deny access to localStorage itself. */ }
+    return null
+  }
+
   private read(route: Route, record?: number) {
     if (!record || record < 0 || !Number.isFinite(record)) return null
     const cached = this.cache.get(route)
     if (cached?.record === record) return cached.tape
-    let tape: Tape | null = null
-    try {
-      const value = (this.storage ?? window.localStorage).getItem(key(route))
-      if (value) tape = Tape.read(route, record, value)
-    } catch { /* Private browsing can deny access to localStorage itself. */ }
-    this.cache.set(route, { record, tape, persisted: !!tape })
-    return tape
+    const entry = this.find(route, record) ?? { record, tape: null, persisted: false }
+    this.cache.set(route, entry)
+    return entry.tape
+  }
+
+  exportReplay(route: Route, record: number) {
+    return this.find(route, record)?.tape?.encode()
+  }
+
+  // Keep an active race's reference and recorder intact. A matching local
+  // replay wins a tie, including one that has not yet reached storage.
+  receiveReplay(route: Route, record: number, tape: Tape, saved: boolean) {
+    const current = this.find(route, record)
+    const entry = current ?? { record, tape, persisted: false }
+    this.cache.set(route, entry)
+    // Storage may have been cleared since a cached replay was last used.
+    // persist checks the current slot and skips writes for matching tapes.
+    if (saved) {
+      entry.persisted = false
+      this.persist(route, entry)
+    }
+    const accepted = this.cache.get(route)
+    return { changed: !current && !!accepted?.tape, saved: !!accepted?.persisted }
   }
 
   private save(route: Route, record: number) {

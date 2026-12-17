@@ -11,7 +11,7 @@ interface Choice {
   dict?: Record<string,string>
   step?: number
 }
-export const settingsTabs = ['Imagem', 'Controles', 'Som']
+export const settingsTabs = ['Imagem', 'Controles', 'Som', 'Progresso']
 export const options: Choice[][] = [
   [
     { name:'Qualidade gráfica', field:'quality',description:'Ajusta sombras, antisserrilhamento e alcance dos detalhes.',dict:qualityNames },

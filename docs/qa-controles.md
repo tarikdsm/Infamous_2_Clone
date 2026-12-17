@@ -35,11 +35,26 @@ A cada etapa o terminal mostra o resultado. As capturas numeradas ficam em `outp
 
 Na execução local de 17 de dezembro de 2026, o DualSense simulado registrou **00:12,11** na Reta da Maré e o Xbox simulado registrou **00:06,97** no Largo do Mercado. São tempos do cronômetro do jogo. O teste aceita variações entre execuções e compara o recorde salvo com o resultado da própria partida.
 
+## Zona morta e gatilhos
+
+Para verificar apenas a leitura dos controles, sem abrir o navegador, execute os [testes de entrada](../tests/input.test.ts).
+
+```sh
+node --import tsx --test tests/input.test.ts
+```
+
+A zona morta considera a distância até o centro do analógico, inclusive nas diagonais. O ajuste vai de 5% a 35% em passos de um ponto percentual. O padrão ignora até 15% no analógico esquerdo, usado para movimento e menus, e até 13% no direito, usado para a câmera. O direito mantém dois pontos percentuais a menos. A partir desse limite, a resposta cresce até a inclinação máxima.
+
+Para trocar do teclado ou de outro controle apenas com os analógicos, é preciso ultrapassar um limite três pontos percentuais acima do ajuste, ou seja, 18% no padrão.
+
+No mapeamento `standard`, L2 e R2 correspondem aos botões 6 e 7. A mira e o disparo respondem quando o navegador informa que o botão está pressionado ou quando o curso passa de 24%. A zona morta dos analógicos não altera esses gatilhos.
+
 ## Verificação com controle físico
 
 A simulação confirma os comandos entregues ao jogo e a solicitação de vibração. Para validar o hardware, repita com o DualSense por USB e Bluetooth no navegador e sistema de destino.
 
 1. Pressione um botão na página e verifique o rótulo PlayStation. Se aparecer o aviso de som, use U ou clique no aviso.
-2. Confira se os analógicos em repouso mantêm a seleção e a câmera paradas. Teste inclinação parcial, L3 para correr, L2 para mirar e R2 para disparar.
-3. Use Create para abrir o mapa, L1 e R1 para trocar de aba e Options para pausar. Desconecte o controle durante a partida e retome pelo teclado.
-4. Em Opções, compare o comportamento com Vibração ligada e desligada. Registre navegador, sistema, conexão e resposta física dos motores.
+2. Em **Calibrar controle**, solte os analógicos. Se um deles indicar **Em uso**, aumente a zona morta aos poucos até ambos indicarem **Em repouso**. Escolha **Aplicar** e confirme se o menu, Íris e a câmera ficam parados. Confira também o movimento suave em diagonal e a inclinação máxima.
+3. Teste L3 para correr. Aperte L2 devagar para mirar, mantenha a mira e aperte R2 para disparar. Solte primeiro R2 e depois L2. Confira se a mira continua ativa até soltar L2.
+4. Use Create para abrir o mapa, L1 e R1 para trocar de aba e Options para pausar. Desconecte o controle durante a partida e retome pelo teclado.
+5. No painel de calibração, acione o teste de vibração com quadrado no PlayStation, X no Xbox, F no teclado ou um clique. Compare a mensagem na tela com a resposta física dos motores. Em partida, compare o comportamento com Vibração ligada e desligada. Registre navegador, sistema e conexão.

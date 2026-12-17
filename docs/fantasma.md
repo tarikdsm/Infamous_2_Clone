@@ -43,10 +43,38 @@ A leitura interpola a posição e usa o arco mais curto para a orientação. Vel
 
 O leitor limita o tamanho antes de decodificar e confere a assinatura do percurso, a soma de verificação, os limites físicos, a ordem e posição das passagens, os cortes e a correspondência com o tempo salvo. Uma gravação incompatível fica indisponível sem invalidar o recorde. A soma de verificação detecta corrupção acidental. Os dados locais não têm autenticação competitiva.
 
+## Levar o progresso para outro perfil
+
+Exporte o progresso no perfil de origem e guarde o arquivo JSON. No perfil de destino, importe esse arquivo. A transferência depende de uma escolha local do jogador e funciona sem rede. O arquivo leva as células, as arenas concluídas, os melhores tempos de provas e arenas e até três fantasmas. Ficam fora dele as preferências, a paleta, a estampa equipada, a posição atual e qualquer identificação do jogador, navegador ou computador.
+
+O jogo reúne as conquistas dos dois perfis e mantém o menor tempo em cada atividade. Se os tempos forem iguais, o fantasma local continua valendo. Se faltar um, a volta importada pode preencher essa lacuna. Um tempo melhor sem gravação também vale. Nesse caso a volta antiga deixa de aparecer até que o novo tempo seja igualado ou superado com uma gravação válida.
+
+Importar durante uma prova preserva o percurso, o cronômetro e a referência da largada. O novo fantasma aparece na próxima tentativa. Células já obtidas desaparecem do mapa sem disparar uma segunda recompensa. O progresso importado conta para liberar estampas, e o jogador pode escolher qual usar.
+
+Se o navegador não permitir a gravação ou a cota se esgotar, o progresso aceito continua disponível na sessão. **Exporte uma cópia antes de fechar a página.** Depois de liberar espaço, importe essa cópia novamente. A operação não duplica conquistas.
+
+### Formato e integração
+
+`src/progress.ts` não abre arquivos nem diálogos. A interface deve verificar o tamanho em bytes antes de ler o arquivo escolhido. `maxProgressBytes` equivale a 192 KiB. `exportProgress(game)` devolve o JSON identado em UTF-8. A versão 1 aceita apenas os seis campos abaixo.
+
+| Campo | Conteúdo |
+| --- | --- |
+| `format` | A identificação `linhaviva.progress` |
+| `version` | O número 1 |
+| `cells` | Lista de identificadores únicos das células da cidade |
+| `arenas` | Lista de identificadores únicos das arenas concluídas |
+| `records` | Tempos em segundos, indexados pelos identificadores das provas e arenas |
+| `replays` | Blocos Base64 por identificador de prova, vinculados aos tempos de `records` |
+
+`importProgress(game, raw)` verifica o limite em bytes, o formato, a versão, os nomes e tipos de campos, as duplicações, o catálogo da cidade e a validade dos tempos. Os tempos devem ser menores que um dia e comportar ao menos a travessia dos arcos ou a pausa entre ondas da arena. Tempos antigos sem gravação mantêm a precisão original. Cada fantasma precisa passar por todas as verificações do leitor da prova correspondente, inclusive a duração exata em passos de 1/120 s. Uma falha em qualquer campo ou gravação lança um erro antes de alterar o perfil.
+
+O retorno contém `changed` quando o arquivo acrescentou progresso ou uma gravação, `saved` quando as mudanças foram persistidas e `replays` com a quantidade de fantasmas incorporados nessa importação. Em uma segunda importação igual, `changed` pode ser falso mesmo que a nova tentativa de gravar os dados pendentes funcione.
+
 ## Verificação
 
 - `node --import tsx --test tests/ghost.test.ts` cobre as três provas, parciais, empate, retomada, ocultação, descarte, corrupção de dados, limite de duração, navegação privada e falta de espaço.
 - `node --import tsx --test tests/save.test.ts tests/ghost.test.ts` inclui progresso alternado, preferências por campo, conflitos na chegada, duplicação de coletas, cota e reconciliação de eventos.
+- `node --import tsx --test tests/progress.test.ts` transfere entre perfis em memória, cobre três gravações de 180 s, empates, arquivos rejeitados sem efeito, prova em andamento, abas distintas, falta de espaço e reimportação após falha. Uma corrida na Reta da Maré usa o controlador real, transfere a gravação para outro perfil e verifica a mesma parcial em cada um dos seis arcos após reabrir o destino.
 - No Chrome, abrir duas abas antes de jogar, viajar ao Farol de Âmbar na primeira, silenciar o áudio na segunda e voltar à primeira para visitar a Torre do Relógio. Depois de recarregar, as duas abas devem mostrar duas células e volume zero. Em outra verificação com a mesma origem, as duas abas começaram a Reta antes da primeira chegada. A volta de 12,117 s manteve seu replay quando a outra terminou em 26,083 s e depois empatou.
 - `node tools/motion/ghost.mjs` inicia o Vite na porta 5251 e o laboratório no Chrome em um perfil de teste. Corre a Reta com W + Shift, recarrega a página, repete a largada só com W e verifica a opção de exibição. As imagens ficam em `tools/motion/output/ghost-roof.png` e `ghost-wire.png`.
 - Na revisão local, a Reta de 12,117 s ocupou 3.944 caracteres. No segundo percurso, o fantasma passou pelo primeiro arco 0,375 s antes. O programa gráfico já estava compilado antes da largada nas duas sessões. A maior gravação admitida, com onze arcos e 180 s, ocupa 57.668 caracteres.

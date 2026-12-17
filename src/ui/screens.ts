@@ -6,8 +6,9 @@ import { topics, key, commandTable } from './bindings.ts'
 import { optionLine, options, settingsTabs } from './options.ts'
 import { suits } from './studio.ts'
 import { patterns, patternProgress } from '../wardrobe.ts'
+import { transferPanel } from './transfer.ts'
 
-export type Screen = 'home'|'pause'|'map'|'options'|'gear'|'guide'|'play'|'photo'
+export type Screen = 'home'|'pause'|'map'|'options'|'gear'|'guide'|'play'|'photo'|'pad'
 
 type Button = [string,string,Icon]
 function list(items: Button[]) {
@@ -78,13 +79,16 @@ export function guide(page: number,d: Device) {
   </div>`
 }
 export function settings(g: Game,page: number) {
+  const rows=options[page]
+  const pad=page===1 ? `<button class="option row" data-action="pad" data-row="${rows.length}">
+    <span>Calibrar controle</span>${icon('pad')}</button>` : ''
   return `<div class="panel settings">
     <div class="eyebrow">Linha Viva</div>
     <h2>Opções</h2>
     ${tabs(settingsTabs,page)}
-    <div class="options-list">${options[page].map((o,i)=>optionLine(g.save.settings,o,i)).join('')}</div>
+    ${rows ? `<div class="options-list">${rows.map((o,i)=>optionLine(g.save.settings,o,i)).join('')}${pad}</div>
     <p class="tip" id="description"></p>
-    <button class="reset" data-action="restore">${icon('refresh')} Restaurar esta aba</button>
+    <button class="reset" data-action="restore">${icon('refresh')} Restaurar esta aba</button>` : transferPanel(g)}
   </div>`
 }
 
@@ -141,7 +145,8 @@ export function footer(screen: Screen,page: number,d: Device) {
       button('restorePhoto',key(d,'select')+' Restaurar')+button('cleanPhoto',key(d,'drop')+' Ocultar')+
       button('savePhoto',key(d,'accept')+' Salvar'); break
     case 'gear': hints=switchTab+'<span>'+key(d,'rotate')+' Girar</span>'+button('zoom',key(d,'zoom')+' Zoom')+'<span>'+key(d,'accept')+' Vestir</span>'; break
-    case 'options': hints=switchTab+'<span>'+key(d,'adjust')+' Ajustar</span>'+button('restore',key(d,'select')+' Restaurar'); break
+    case 'options': hints=switchTab+(options[page]?'<span>'+key(d,'adjust')+' Ajustar</span>'+button('restore',key(d,'select')+' Restaurar'):browse+accept); break
+    case 'pad': hints='<span>'+key(d,'adjust')+' Ajustar</span>'+button('testRumble',key(d,'select')+' Vibração')+button('applyZone',key(d,'accept')+' Aplicar'); break
     case 'map': hints=switchTab+(page?'':button('pin',key(d,'select')+' Marcar'))+'<span>'+key(d,'accept')+(page?' Iniciar prova':' Viajar')+'</span>';break
     case 'guide': hints='<span>'+key(d,'adjust')+' Abas</span>';break
   }

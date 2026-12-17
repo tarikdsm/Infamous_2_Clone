@@ -15,6 +15,10 @@
     "check:dist": "node tools/check-dist.mjs",
     "portable": "npm run check && node tools/portable.mjs",
     "test:controls": "node tools/qa-controls.mjs",
+    "test:progress": "node tools/qa-progress.mjs",
+    "test:wardrobe": "node tools/qa-wardrobe.mjs",
+    "test:photo": "node tools/qa-photo.mjs",
+    "test:visual": "node tools/qa-visual.mjs",
     "benchmark": "node tools/benchmark.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test": "tsx --test tests/*.test.ts"

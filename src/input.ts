@@ -21,6 +21,7 @@ const buttons: readonly Action[] = [
   'jump', 'dash', 'melee', 'drain', 'drop', 'pulse', 'aim', 'shoot', 'map',
   'pause', 'sprint', 'lock', 'trial', 'reset', 'help', 'shoulder', 'hud', 'map',
 ]
+const defaultDeadzonePercent = 15
 
 export function padType(pad: Pick<Gamepad, 'id'>): Device {
   return /dualsense|dualshock|^wireless controller$|playstation|\b054c\b/i.test(pad.id) ? 'ps' : 'pad'
@@ -36,7 +37,7 @@ export function worldMove(out: Vector3, x: number, z: number, yaw: number) {
   const s = Math.sin(yaw), c = Math.cos(yaw)
   return out.set((x * c - z * s) / d, 0, (x * s + z * c) / d)
 }
-export function stick(x: number, y: number, zone = .15): [number, number] {
+export function stick(x: number, y: number, zone = defaultDeadzonePercent / 100): [number, number] {
   const len = Math.hypot(x, y)
   if (!(len > zone)) return [0, 0]
   const scale = Math.min((len - zone) / (1 - zone), 1) / len
@@ -62,6 +63,7 @@ export class Controls {
   private awaitNeutralPad = false
   private padX = 0
   private padZ = 0
+  private deadzonePercent = defaultDeadzonePercent
   private running = false
   private captured = false
   private element?: HTMLElement
@@ -74,6 +76,13 @@ export class Controls {
   private wheelTime = -Infinity
   private wheelSide = 0
 
+  // Apply offsets in integer calibration steps so an exact boundary still reads as neutral.
+  get deadzone() { return this.deadzonePercent / 100 }
+  set deadzone(value: number) {
+    this.deadzonePercent = Number.isFinite(value)
+      ? Math.max(5, Math.min(35, Math.round(value * 100))) : defaultDeadzonePercent
+  }
+  get lookDeadzone() { return (this.deadzonePercent - 2) / 100 }
   get moveX() { return this.device === 'keys' ? +this.held('right') - +this.held('left') : this.padX }
   get moveZ() { return this.device === 'keys' ? +this.held('backward') - +this.held('forward') : this.padZ }
   get locked() { return this.captured }
@@ -141,13 +150,15 @@ export class Controls {
     const previous = this.activePad
     let pad: Gamepad | undefined
     let active = false, previousConnected = false
+    // A little extra travel keeps drift from taking control away from a mouse or another pad.
+    const activation = (this.deadzonePercent + 3) / 100
     for (const candidate of pads) {
       if (!candidate?.connected || candidate.axes.length < 2 || candidate.buttons.length < 4) continue
       const current = previous?.index === candidate.index && previous.id === candidate.id
       if (current) previousConnected = true
       const touched = candidate.buttons.some(buttonDown)
-        || Math.hypot(candidate.axes[0], candidate.axes[1]) > .18
-        || Math.hypot(candidate.axes[2] || 0, candidate.axes[3] || 0) > .18
+        || Math.hypot(candidate.axes[0], candidate.axes[1]) > activation
+        || Math.hypot(candidate.axes[2] || 0, candidate.axes[3] || 0) > activation
       // Prefer the active controller when both are being used, regardless of slot order.
       if (!pad || (touched && !active) || (current && touched === active)) {
         pad = candidate
@@ -182,8 +193,8 @@ export class Controls {
     if (pressed & 1 << 10) this.running = !this.running
     for (let i = 0; i < buttons.length; i++) if (pressed & 1 << i) this.edges.add(buttons[i])
     this.padBits = mask
-    ;[this.padX, this.padZ] = stick(pad.axes[0], pad.axes[1])
-    ;[this.padLookX, this.padLookY] = stick(pad.axes[2] || 0, pad.axes[3] || 0, .13)
+    ;[this.padX, this.padZ] = stick(pad.axes[0], pad.axes[1], this.deadzone)
+    ;[this.padLookX, this.padLookY] = stick(pad.axes[2] || 0, pad.axes[3] || 0, this.lookDeadzone)
     const tilt = Math.hypot(this.padLookX, this.padLookY)
     if (tilt < .28) this.stickReady = true
     else if (tilt > .72 && this.stickReady) {
