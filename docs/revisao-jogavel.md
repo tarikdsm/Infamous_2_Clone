@@ -14,7 +14,7 @@ O raio de combate usa a orientação escolhida pelo jogador antes da trepidaçã
 
 ## Combate e dificuldade
 
-Para repetir os 31 casos de integração, execute `node --import tsx --test tests/battle.integration.test.ts`. A simulação avança a 120 Hz. No roteiro das ondas, a câmera recebe atualização a 30, 60 ou 120 Hz. Cada arena começa na posição de viagem rápida. Após a partida, só os controles conduzem a personagem. O roteiro gira procurando uma máquina, tenta travar a cada 100 ms, avança até 2 m, dispara a partir de 3,3 m e tenta um golpe a cada 200 ms de perto. No controle virtual, R3 trava, R2 é pressionado a 57% e o botão quadrado aplica o golpe.
+Para repetir os 35 casos de integração, execute `node --import tsx --test tests/battle.integration.test.ts`. A simulação avança a 120 Hz. No roteiro das ondas, a câmera recebe atualização a 30, 60 ou 120 Hz. Cada arena começa na posição de viagem rápida. Após a partida, só os controles conduzem a personagem. O roteiro gira procurando uma máquina, tenta travar a cada 100 ms, avança até 2 m, dispara a partir de 3,3 m e tenta um golpe a cada 200 ms de perto. No controle virtual, R3 trava, R2 é pressionado a 57% e o botão quadrado aplica o golpe.
 
 | Arena | Ondas | Rastreadores / Vespas / Bastiões | Cronômetro no teste Node | Menor vida antes da vitória | Tempo até derrota sem agir |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -55,7 +55,7 @@ Em uma quina apertada, a colisão limita o deslocamento. O teste em `tests/camer
 
 Antes do ajuste, tocar Espaço e pressionar F no passo seguinte eliminava ambas as Vespas e deixava os dois Rastreadores com 9 de vida na primeira onda da Usina. Agora, `src/motion/controller.ts:123–128,269` mede a descida desde o ponto mais alto do salto. Planeio e esquiva aérea preservam a medição. Uma nova superfície de apoio, um fio ou um teleporte inicia outra medição. O valor só fica disponível no passo do contato.
 
-Em `src/combat/index.ts:282–293`, a potência sobe com a raiz quadrada da altura e alcança o máximo aos 8 m. A altura altera raio, dano, empurrão, atordoamento, vibração, trepidação e duração da pausa de impacto. A onda de choque acionada por E mantém o alcance e o custo anteriores.
+Em `src/combat/index.ts`, a potência sobe com a raiz quadrada da altura e alcança o máximo aos 8 m. A altura altera raio, dano, empurrão, atordoamento, vibração, trepidação e duração da pausa de impacto. A onda elétrica acionada por E tem ajuste próprio.
 
 | Queda medida na Usina | Potência | Raio | Vida de cada Rastreador | Vida de cada Vespa |
 | --- | ---: | ---: | ---: | ---: |
@@ -64,3 +64,51 @@ Em `src/combat/index.ts:282–293`, a potência sobe com a raiz quadrada da altu
 | 9 m | 100% | 8,25 m | 5 | 0 |
 
 O Chrome mediu as três situações a partir do centro da arena. Os inimigos se aproximam durante o salto. Os testes de movimento também verificam que uma queda interrompida pelo cabo a 7,90 m inicia outra descida a partir desse cabo e que o teleporte cancela a altura anterior.
+
+## Partidas nas três arenas com a interface final
+
+Execute `node tools/combat/arenas.mjs` na raiz do projeto. O roteiro abre o Chrome com `--force-high-performance-gpu` em um perfil temporário e um servidor Vite exclusivo na porta 5257, sem monitoramento de arquivos. O endereço `/?qa` expõe a instância de `Game` da aplicação. Cada tentativa começa pela mesma viagem rápida do mapa. Depois disso, o roteiro só envia entradas de jogador. Os eventos de combate fornecem as contagens de acertos, golpes e disparos. A vida mínima é medida ao longo da partida porque concluir uma arena restaura a vida.
+
+| Opção | Uso |
+| --- | --- |
+| Sem opções | 12 estratégias nas três arenas, com intervalos de quadro de 1/60 s e física a 120 Hz. Mantém animação, trânsito, colisões, pausas de impacto e HUD. Pula apenas o envio final de cada quadro à GPU. |
+| `--no-assist` | Desliga a assistência no menu de controles antes da viagem. A trava manual continua disponível. |
+| `--pulse` | Compara E parado, E com aproximação e E combinado com tiros e golpes. |
+| `--live` | Joga a sequência mista no ciclo de quadros e na renderização normais do navegador. Acrescente `--pulse` para incluir a onda elétrica. |
+| `--edge` | Corre para a esquerda com Shift + A por 3 s e então trava e dispara sem caminhar. |
+
+O roteiro misto procura a máquina com a trava do jogo. A cada 200 ms, estima a distância ao alvo travado arredondando-a para metros inteiros. Avança se a distância ultrapassa 2 m, mira e atira acima de 3 m e tenta golpes de perto. O roteiro lento decide a cada 400 ms. O roteiro com a onda usa E na abertura e volta a usá-lo com a habilidade pronta no HUD e o alvo a até 6 m. Nenhum deles consulta o tempo restante do ataque inimigo. As Vespas usam o relógio contínuo da sessão para sua órbita. Compare os resultados de cada opção na ordem indicada.
+
+| Estratégia na série completa | Largo do Mercado | Pátio das Docas | Praça da Usina |
+| --- | ---: | ---: | ---: |
+| Mista, teclado e mouse | 8,68 s | 11,39 s | 19,05 s |
+| Mista, DualSense virtual | 8,08 s | 9,39 s | 18,02 s |
+| Mista, resposta de 400 ms | 10,63 s | 11,38 s | 22,47 s |
+| Tiro com trava, sem andar | 11,50 s | 16,39 s | Derrota na 2ª onda |
+| Tiro com trava e passo lateral | 11,70 s | 14,82 s | Derrota na 3ª onda |
+| Avanço e golpes, sem atirar | 18,88 s | 19,54 s | Derrota na 3ª onda |
+
+Ao passar de 200 a 400 ms no teclado, a vida mínima caiu de 100 para 74,3 no Mercado, de 80 para 46,1 nas Docas e de 60,1 para 41,7 na Usina. O roteiro misto completou as sete ondas e eliminou as 22 máquinas em ambos os ritmos. Com renderização normal e a onda elétrica, o Chrome registrou 10,18 s, 9,75 s e 19,43 s. O trecho de combate de `tools/qa-controls.mjs` também passou isoladamente no Mercado em 7,16 s, com disparos e golpes nas duas ondas.
+
+### Onda elétrica
+
+O raio de 7,6 m atingia as Vespas mesmo depois de voltarem à órbita de 7,4 m. O raio de 7,2 m ainda atinge e atordoa todo o grupo inicial a 6,8 m. Para acertar de novo as Vespas que recuaram, é preciso se aproximar ou disparar. A onda continua custando 35 e preserva dano, empurrão e intervalo de 1,9 s. Durante esse intervalo, a recuperação passiva espera. Um golpe que acerta devolve 12, a absorção da caixa fornece 27 em meio segundo e o cabo continua fornecendo 36 por segundo.
+
+| Ensaio `--pulse` | Mercado | Docas | Usina |
+| --- | ---: | ---: | ---: |
+| Antes, só E parado | Vitória em 13,91 s | Vitória em 20,91 s | Derrota na 3ª onda |
+| Depois, só E parado | Derrota na 1ª onda | Derrota na 1ª onda | Derrota na 1ª onda |
+| Depois, E com avanço | Vitória em 25,11 s | Derrota na 2ª onda | Derrota na 2ª onda |
+| Antes, onda com tiros e golpes | 9,65 s | 9,34 s | 18,66 s |
+| Depois, onda com tiros e golpes | 8,82 s | 9,74 s | 19,43 s |
+| Menor vida nessa última sequência | 100 | 90 | 57,9 |
+
+Os dois estados da assistência deram os mesmos resultados nessa tabela. A combinação conservou o Mercado acessível e exigiu mais ação na Usina, com 12 contatos de golpes e cinco ondas elétricas. Os testes em `tests/battle.integration.test.ts` e `tests/combat.test.ts` cobrem o grupo inicial, a retirada das Vespas, a espera após um tiro e a recuperação por golpe, cabo e absorção.
+
+### Assistência, avisos e distância
+
+Nas duas séries completas de 36 partidas, os resultados só divergiram no roteiro sem trava. Esse roteiro gira apenas na horizontal e dispara quando a mira indica alvo. Com assistência venceu Mercado e Docas e caiu na terceira onda da Usina. Sem assistência, deixou as Vespas vivas nas três primeiras ondas. Essa limitação do roteiro evidencia a importância de corrigir a altura da mira ao jogar sem ajuda.
+
+O HUD indicou corretamente as ondas e manteve ocultos o fantasma e a diferença de tempo das provas. Dos 407 impactos recebidos nas 72 partidas, todos tiveram pelo menos uma exclamação de ataque ou um arco de aviso nos 400 ms anteriores. A contagem mede presença de aviso e pode incluir outro atacante. Todos os 381 impactos não fatais exibiram a indicação vermelha. A conferência de ângulos no Mercado está descrita acima.
+
+No ensaio `--edge`, Íris chegou a 28,9 m do centro. Venceu em 11,52 s, 16,82 s e 43,91 s, com vida mínima de 100, 70 e 80. A patrulha fica a até 12 m do centro e os Bastiões atacam a até 14 m. Nessa distância, só as Vespas podiam revidar. Mantivemos o limite de saída de 35 m e os 5 s de tolerância para permitir o combate de longo alcance. Na Usina, a estratégia levou mais do dobro do tempo da sequência mista.

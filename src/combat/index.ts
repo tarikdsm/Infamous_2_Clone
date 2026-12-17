@@ -283,7 +283,9 @@ export class Combat {
     // Scale with the speed gained in a fall. An eight-metre roof gives the full
     // blast, while even a very short drop still has a small contact response.
     const power = slam ? .15 + .85 * Math.sqrt(Math.min(1, this.body.slamDrop / 8)) : 1
-    const rad = slam ? 1.25 + 7 * power : 7.6
+    // Catch the opening group at 6.8 m. A wasp that retreats to its 7.4 m
+    // orbit needs a follow-up shot or a step toward it before the next pulse.
+    const rad = slam ? 1.25 + 7 * power : 7.2
     const damage = slam ? 90 * power : 62
     this.events.push({ type: slam ? 'slam' : 'pulse', pos: this.body.pos.clone(), value: rad, power })
     for (const arena of this.arenas) if (arena.distance < 24) {
@@ -420,7 +422,9 @@ export class Combat {
     this.lastHit = Math.max(0, this.lastHit - dt)
     this.invulnerable = Math.max(0, this.invulnerable - dt)
     if (!this.healDelay) this.health = Math.min(100, this.health + dt * 8)
-    if (!this.spent || body.mode === 'wire') this.energy = Math.min(100, this.energy + dt * (body.mode === 'wire' ? 36 : 12))
+    // During pulse recovery only hits, draining and riding cables restore charge.
+    if (body.mode === 'wire') this.energy = Math.min(100, this.energy + dt * 36)
+    else if (!this.spent && !this.cooldown) this.energy = Math.min(100, this.energy + dt * 12)
     for (const arena of this.arenas) arena.distance = arena.mark.pos.distanceTo(body.pos)
     if (this.disabled) { this.target = this.locked = null; this.action = undefined; return }
     this.targetAt(input)

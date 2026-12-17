@@ -72,6 +72,34 @@ test('close range combo lands at the contact phase and restores energy', () => {
   assert(enemy.hp <= 0 || enemy.hp < enemy.maxHp * .45)
 })
 
+test('pulse delays passive energy recovery even after a bolt, while cables still supply power', () => {
+  const { battle, body, tick } = fixture()
+  tick({ pulse: true })
+  tick({}, 72)
+  tick({ shoot: true })
+  tick({}, 100)
+  assert.ok(battle.cooldown > 0)
+  assert.equal(battle.energy, 56)
+  body.mode = 'wire'
+  tick({}, 10)
+  assert.ok(Math.abs(battle.energy - 59) < 1e-6)
+  body.mode = 'ground'
+  tick({}, 60)
+  assert.equal(battle.cooldown, 0)
+  assert.ok(battle.energy > 59)
+})
+
+test('draining a nearby electrical box can recharge a pulse while it is still cooling down', () => {
+  const boxWithPower = { ...box(5, v(-5, 0, -.7), v(-3, 1.7, .7)), energized: true }
+  const { battle, tick } = fixture(false, [boxWithPower])
+  tick({ pulse: true })
+  tick({}, 67)
+  tick({ drain: true }, 60)
+  assert.equal(battle.action, 'drain')
+  assert.ok(battle.cooldown > 0)
+  assert.ok(Math.abs(battle.energy - 92) < 1e-6)
+})
+
 test('enemy AI damages an idle player, reset clears projectiles and restores state', () => {
   const { battle, body, tick } = fixture()
   tick({}, 750)

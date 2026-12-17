@@ -71,6 +71,25 @@ const encounters = [
 ]
 
 for (const expected of encounters) {
+  test(expected.id + ' | a onda inicial alcança o grupo, repetir parado deixa as Vespas fora do alcance', () => {
+    const { controls, battle, arena, step } = encounter(expected.id)
+    const wasps = arena.units.filter(u => u.kind === 'wasp')
+    let pulses = 0
+    for (let tick = 0; tick < 120 * 35 && !arena.completed && battle.health > 0; tick++) {
+      controls.key('KeyE', tick % 24 === 0)
+      step()
+      if (battle.events.some(e => e.type === 'pulse')) pulses++
+      if (tick === 0) {
+        assert.equal(battle.energy, 65)
+        assert.ok(arena.units.every(u => u.hp < u.maxHp && u.mode === 'stun'))
+      }
+    }
+    assert.ok(pulses >= 2)
+    assert.ok(wasps.some(u => u.hp > 0))
+    assert.equal(arena.wave, 0)
+    assert.equal(arena.completed, false)
+  })
+
   for (const device of ['keys', 'ps']) for (const hz of [30, 60, 120]) {
     test(`${expected.id} | todas as ondas, ${device}, câmera a ${hz} Hz`, t => {
       const { controls, body, camera, battle, arena, step } = encounter(expected.id)
@@ -129,6 +148,26 @@ for (const expected of encounters) {
     })
   }
 }
+
+test('Mercado | avançar após a onda e acertar um golpe recupera carga antes da recarga passiva', () => {
+  const { controls, body, camera, battle, step } = encounter('mercado')
+  for (let tick = 0; tick < 120 * 2; tick++) {
+    const distance = battle.locked?.pos.distanceTo(body.pos) ?? Infinity
+    controls.key('KeyE', tick === 0)
+    controls.key('KeyX', tick === 0)
+    controls.key('KeyW', distance > 2)
+    controls.key('KeyF', distance < 3.4 && tick % 24 === 0)
+    camera.input(controls, dt, defaults, false, !!battle.locked)
+    step()
+    camera.frame(body, dt, false, battle.locked?.center() ?? null, 0)
+    if (battle.action === 'punch' && battle.events.some(e => e.type === 'hit')) {
+      assert.ok(battle.cooldown > 0)
+      assert.equal(battle.energy, 77)
+      return
+    }
+  }
+  assert.fail('Faltou contato após avançar')
+})
 
 test('Mercado | expirar o confronto solta a mira e o novo disparo atinge uma máquina válida', () => {
   const { controls, body, camera, battle, arena, step } = encounter('mercado')
