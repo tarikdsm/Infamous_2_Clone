@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readSave, writeSave } from '../src/save.ts'
-import { headStyles, patterns, patternProgress, equipped } from '../src/wardrobe.ts'
+import { faceStyles, headStyles, patterns, patternProgress, equipped } from '../src/wardrobe.ts'
 import { Activities } from '../src/activities.ts'
 import { createCityLayout } from '../src/city/index.ts'
 import { CollisionWorld } from '../src/motion/index.ts'
@@ -38,6 +38,28 @@ test('o cabelo e os acessórios ficam disponíveis sem desafios e persistem sem 
     assert.equal(s.head,'capuz')
     assert.equal(s.pattern,'faixa')
     assert.equal(s.palette,'brasa')
+  }
+})
+
+test('máscara, rosto descoberto e respirador são independentes do cabelo e compatíveis com o progresso antigo',()=>{
+  const {save,disk}=fixture()
+  assert.equal(save.settings.face,'mascara')
+  assert.deepEqual(faceStyles.map(h=>h.id),['mascara','livre','filtro'])
+  for(const head of headStyles) for(const face of faceStyles) {
+    save.settings.head=head.id
+    save.settings.face=face.id
+    assert.ok(writeSave(save,disk))
+    const settings=readSave(disk).settings
+    assert.equal(settings.face,face.id)
+    assert.equal(settings.head,head.id)
+  }
+  for(const face of [undefined,null,true,'desconhecido','',{},['livre'],2,'__proto__']) {
+    disk.setItem('',JSON.stringify({settings:{head:'visor',face,pattern:'faixa',palette:'mare'}}))
+    const s=readSave(disk).settings
+    assert.equal(s.face,'mascara')
+    assert.equal(s.head,'visor')
+    assert.equal(s.palette,'mare')
+    assert.equal(s.pattern,'faixa')
   }
 })
 

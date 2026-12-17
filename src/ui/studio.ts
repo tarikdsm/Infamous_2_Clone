@@ -6,7 +6,7 @@ import type { Graphics } from '../render/index.ts'
 import { Rehearsal } from './rehearsal.ts'
 import { createHero } from '../hero/index.ts'
 import type { Palette } from '../contracts.ts'
-import type { HeadStyle, Pattern } from '../wardrobe.ts'
+import type { FaceStyle, HeadStyle, Pattern } from '../wardrobe.ts'
 
 export const suits = [
   {id:'ambar',name:'Âmbar',color:'#ffad0c'},
@@ -95,10 +95,11 @@ export class Studio {
     this.stand.add(this.hero.root)
     s.add(floor,softbox,ambient,sun,rim,fill,this.stand)
   }
-  wear(palette: Palette, pattern: Pattern, head: HeadStyle) {
+  wear(palette: Palette, pattern: Pattern, head: HeadStyle, face: FaceStyle='mascara') {
     if (palette!==this.selected) this.hero.setPalette(palette)
     this.hero.setPattern(pattern)
     this.hero.setHeadStyle(head)
+    this.hero.setFaceStyle(face)
     this.selected=palette
   }
   prepare() {
@@ -126,6 +127,8 @@ export class Studio {
     const {innerWidth:w,innerHeight:h}=window
     const tight=w/h<1.14
     cam.fov=(tight?41:35)-this.close*17-this.face*(tight?2:5.4)
+    // Keep both sides of the hood visible in a narrow split-screen window.
+    if(w/h<.52) cam.fov=2*Math.atan(Math.tan(cam.fov*Math.PI/360)*.52*h/w)*180/Math.PI
     const shift=this.center
     const lift=this.lift+shift.y
     cam.position.set(shift.x,1.06+this.close*.49+lift,-3.57+this.close*.6+shift.z)

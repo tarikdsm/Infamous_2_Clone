@@ -3,6 +3,7 @@ import { Joint } from './sculpt.ts'
 import { HeadBraid } from './headBraid.ts'
 import { Drape } from './drape.ts'
 import { Tendons } from './gauntlet.ts'
+import { Expression } from './expression.ts'
 
 export type Side = -1 | 1
 export const sides = [-1, 1] as const
@@ -58,7 +59,8 @@ export function buildCharacter() {
   const rig=buildRig()
   const tail=new HeadBraid(rig),cloth=new Drape(rig)
   const hands=rig.limbs.map(limb=>new Tendons(rig.bones,limb))
-  return {rig,tail,cloth,hands}
+  const expression=new Expression(rig)
+  return {rig,tail,cloth,hands,expression}
 }
 
 export type Rig = ReturnType<typeof buildRig>

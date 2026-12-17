@@ -44,6 +44,9 @@ await scenario('qa-preview',5279,async ({
   await click('gear')
   await check(move,/Em pé/)
   await key('q')
+  await check('.chosen',/Rosto/)
+  await check('.suit.current',/Máscara/)
+  await key('ArrowDown','q')
   await check('.suit.current',/Capuz/)
   console.log('OK • teclado e ponteiro, sete prévias, pausa, perfil, troca de roupa, cancelamento')
   for(const [i,device] of ['ps','xbox'].entries()){
@@ -72,6 +75,8 @@ await scenario('qa-preview',5279,async ({
   await click('gear')
   await check(move,/Em pé/)
   await frozen(false)
+  await key('q')
+  await check('.suit.current',/Sem máscara/)
   await key('q')
   await check('.suit.current',/Lenço/)
   await key('r','r','r','r','x')

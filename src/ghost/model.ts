@@ -94,6 +94,7 @@ export class GhostModel {
     this.update(elapsed, pose)
     this.character.tail.update(elapsed,pose,this.hero.headStyle==='trancas')
     this.character.cloth.update(elapsed,pose)
+    this.character.expression.update(elapsed,pose,this.hero.faceStyle==='livre')
     for(const hand of this.character.hands) hand.update()
     this.time = time
   }

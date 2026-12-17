@@ -178,9 +178,13 @@ body[data-screen=gear] #menu { background:linear-gradient(90deg,#061721f7 0%,#04
 .wardrobe { width:23em; z-index:2 }
 .wardrobe h2 { font-size:5.8em }
 .wardrobe p { line-height:1.5; font-weight:500; font-size:1.22em; color:#bbd1d6; margin:.32em 0 .46em }
-.wardrobe .tabs { margin-top:.8em; width:min(18em,100%); gap:1.18em }
+.wardrobe .tabs { margin-top:.8em; width:min(18em,100%); gap:.62em; justify-content:space-between }
 @media(max-aspect-ratio:1/1) {
-  .wardrobe .tabs { gap:.7em; font-size:.93em }
+  body[data-screen=gear] #menu {
+    background:linear-gradient(90deg,#061721f5,#041821db 34%,#04182199 46%,transparent 61%),
+      linear-gradient(0deg,#061721db,transparent 19%)
+  }
+  .wardrobe .tabs { gap:.36em; font-size:.85em }
 }
 .wardrobe #tailor { margin-top:.84em; font-size:1.03em; min-height:2.6em; line-height:1.25; max-width:19em }
 .wardrobe #tailor.pending { color:var(--gold) }

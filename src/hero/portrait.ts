@@ -4,12 +4,13 @@ import { sides } from './rig.ts'
 
 import { comb } from './headStyles.ts'
 import { features, skull } from './eyes.ts'
+import { respirator } from './respirator.ts'
 
 const hair=0x1a111c, charcoal=0x222733, copper=0xcd7442
 
-function face(m:Sculpt, rig:Rig) {
+export function portrait(m:Sculpt, rig:Rig) {
   const {head,limbs}=rig
-  skull(m,rig)
+  m.on(head)
   // Recess the edges of the hairline at the temples. The first cornrows
   // emerge from under the surface and continue into the alternate styles.
   m.mat('cloth','hair').loft(hair,[
@@ -59,7 +60,7 @@ function face(m:Sculpt, rig:Rig) {
     [.23,.36,.41,.39,.26,.161,.068,.009],-1.41,7)
 }
 
-function mask(m:Sculpt) {
+function mask(m:Sculpt,filter:boolean) {
   // The top tape curves under the cheek, then disappears in front of
   // the ear. The two bias-cut panels meet at a raised central seam.
   const rows=[
@@ -84,6 +85,7 @@ function mask(m:Sculpt) {
     const trim=(i:number,d:number,n:number)=>Array.from({length:n+1},(_,j)=>at(1.35*j/n*s,i,d))
     m.tube(0x151c25,trim(9,.058,14),.22)
     m.stitch(0x927d69,trim(8,.164,14).map(([x,y,z])=>[x,y-.28,z]),.74,.058)
+    if(filter)continue
     m.tube(0x464650,[[0,5.26,-12.18],[s*.86,5.33,-12.05],[s*1.79,5.52,-11.96],
       [s*2.64,5.83,-11.76],[s*3.66,6.19,-11.32],[s*4.73,6.66,-10.71],
       [s*5.34,7.09,-10.35],[s*5.87,7.68,-9.87],[s*6.77,8.73,-9.02]],.107)
@@ -175,10 +177,11 @@ function hood(m:Sculpt) {
   }
 }
 
-export function portrait(m: Sculpt, rig: Rig) {
-  face(m, rig)
+export function covered(m:Sculpt,rig:Rig,filter:boolean) {
+  skull(m,rig)
   m.on(rig.head)
-  mask(m)
+  mask(m,filter)
+  if(filter)respirator(m)
 }
 
 export function capuz(m:Sculpt,rig:Rig) {

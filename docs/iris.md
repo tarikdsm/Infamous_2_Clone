@@ -13,6 +13,16 @@ A personagem, a indumentária e as texturas são autorais. As superfícies são 
 - `pants.ts` concentra as pregas atrás do joelho, acima das botas e junto às cintas. O tecido se prende ao quadril na parte superior. A perna assume a deformação abaixo da faixa da coxa.
 - `boots.ts` mantém os ressaltos da sola a nove centímetros abaixo da articulação da bota. A biqueira e o arco interno sobem a partir desse plano. O peito do pé, os ilhoses e os cadarços usam a mesma superfície e os mesmos pesos no tornozelo.
 
+## Rosto e expressão
+
+`hero.setFaceStyle` controla o rosto independentemente do cabelo e do capuz. A máscara de tecido continua selecionada por padrão. O respirador de oficina usa um casco central e dois filtros de cobre, levemente virados para fora para não encobrir os olhos.
+
+Em `face.ts`, a face descoberta é uma superfície contínua do queixo à testa. As seções do nariz descrevem a ponta, as abas e a base das narinas. Cada narina segue a inclinação dos triângulos sob ela. A curvatura das bochechas varia mais devagar para que as dobras do nariz terminem junto às abas. Os lábios têm bordas independentes em torno de uma cavidade escura. Os incisivos ficam presos à cabeça enquanto o lábio superior sobe.
+
+`expression.ts` acrescenta quatro articulações para a mandíbula, o lábio superior e os dois cantos da boca. O movimento parte de uma respiração discreta em repouso. A frequência e a amplitude crescem com o esforço e voltam ao normal aos poucos. O impacto desloca um dos cantos da boca enquanto a mandíbula gira em torno de um eixo abaixo das orelhas. O amortecimento crítico controla a abertura, a tensão e o recuo. Um corte de cena limpa o histórico inclusive com intervalo zero.
+
+Com qualquer uma das duas coberturas, o jogo troca a face descoberta por uma superfície recuada e mantém os olhos, as sobrancelhas e as orelhas. Não há lábios animados sob o tecido. Nesse estado, o controlador de expressão acompanha apenas o relógio da respiração.
+
 ## Dinâmica secundária
 
 A cada quadro o jogo define a pose corporal e depois atualiza tranças, tecido e falanges. Esses movimentos só controlam os ossos visuais. Os pontos de apoio e de emissão dos poderes continuam nos pés e nas palmas.
@@ -31,18 +41,18 @@ Os contatos usam volumes aproximados. Mechas e tecido podem se tocar em poses ex
 
 A personagem usa quatro lotes com um esqueleto compartilhado. Tecido, ferragens e pele projetam sombras. O quarto lote contém detalhes emissivos. Dois mapas procedurais de 256 × 256 texels empacotam relevo, rugosidade, pigmento e película de água. A chuva altera o brilho do metal, escurece a sarja e destaca gotas na pele e no couro. A luz noturna é regulada separadamente. O brilho fino das mechas acompanha a direção dos fios e perde intensidade com a distância.
 
-A troca de cabeça reutiliza os mesmos buffers, materiais e esqueleto. A região reservada acomoda o maior acessório por lote. O intervalo de desenho inclui apenas a opção ativa. As cores, a máscara de estampa e a iluminação do rosto permanecem independentes. O fantasma compartilha a geometria e monta o mesmo esqueleto por `buildCharacter()`, com pose e material holográfico próprios.
+A troca de cabeça e rosto reutiliza os mesmos buffers, materiais e esqueleto. Duas regiões reservadas em cada lote acomodam os acessórios. Os índices da combinação ativa ficam lado a lado em um único intervalo de desenho. As cores, a máscara de estampa e a iluminação do rosto permanecem independentes. O fantasma compartilha a geometria e monta o mesmo esqueleto por `buildCharacter()`, com pose e material holográfico próprios.
 
-O esqueleto tem 46 articulações. Os índices e atributos dos quatro lotes ocupam cerca de 5,27 MiB. Esse número inclui a reserva para troca de cabeça e exclui mapas, variantes na memória da CPU e recursos temporários da montagem.
+O esqueleto tem 50 articulações. Os índices e atributos dos quatro lotes ocupam cerca de 5,42 MiB. Esse número inclui a reserva para as trocas e exclui mapas, variantes na memória da CPU e recursos temporários da montagem. A tabela mostra a contagem de triângulos por combinação.
 
-| Cabeça | Triângulos visíveis na malha ativa |
-| --- | ---: |
-| Capuz | 79.958 |
-| Tranças | 79.072 |
-| Lenço | 77.996 |
-| Visor | 79.452 |
+| Cabeça | Máscara | Sem máscara | Respirador |
+| --- | ---: | ---: | ---: |
+| Capuz | 79.958 | 80.326 | 80.342 |
+| Tranças | 79.072 | 79.440 | 79.456 |
+| Lenço | 77.996 | 78.364 | 78.380 |
+| Visor | 79.452 | 79.820 | 79.836 |
 
-Em uma vista com sombra direcional, o capuz leva a 158.858 triângulos submetidos pela personagem, distribuídos em quatro chamadas de desenho e três de sombra.
+Em uma vista com sombra direcional, o capuz com máscara de tecido leva a 158.858 triângulos submetidos pela personagem, distribuídos em quatro chamadas de desenho e três de sombra.
 
 ## Verificação
 
@@ -53,9 +63,11 @@ node --import tsx --test tests/hero*.test.ts tests/wardrobe*.test.ts tests/ghost
 
 Os testes cobrem os quatro estilos, paletas e estampas, altura, índices, pesos, descarte, alinhamento dos dois esqueletos e contatos na escalada, quinas, fio e hidroplanagem. `hero.drape.test.ts` verifica o comprimento dos segmentos a 30, 60 e 120 Hz, a frenagem, a curva, o salto, a volta ao provador com intervalo zero e a independência da plataforma giratória. Para cada mão, 65 amostras do movimento de fechar os dedos verificam a folga entre o polegar e o indicador.
 
+`hero.face.test.ts` mede a distância entre os vértices internos dos lábios de 30 a 165 Hz. O teste também verifica as doze combinações, os índices de cada acessório, a troca de paleta e a remoção das superfícies móveis sob as coberturas.
+
 ## Medição no computador de teste
 
-O ensaio usou Chrome, WebGL 2 e uma GeForce RTX 3070 Laptop, em 1.920 × 1.080. No perfil Ultra, a câmera ficou na cobertura inicial com a simulação parada. A visibilidade dos quatro lotes alternou em blocos. Cada rodada produziu 144 amostras válidas por condição. A tabela mostra a mediana do tempo de GPU da cena, incluindo as sombras.
+O ensaio da versão com capuz e máscara, anterior à opção de rosto descoberto, usou Chrome, WebGL 2 e uma GeForce RTX 3070 Laptop em 1.920 × 1.080. No perfil Ultra, a câmera ficou na cobertura inicial com a simulação parada. A visibilidade dos quatro lotes alternou em blocos. Cada rodada produziu 144 amostras válidas por condição. A tabela mostra a mediana do tempo de GPU da cena, incluindo as sombras.
 
 | Iluminação e rodada | Íris oculta | Íris visível |
 | --- | ---: | ---: |
@@ -67,3 +79,5 @@ O ensaio usou Chrome, WebGL 2 e uma GeForce RTX 3070 Laptop, em 1.920 × 1.080. 
 As diferenças entre as medianas foram de 0,10 a 0,19 ms. O percentil 95 da cena variou de 14,2 a 18,5 ms, com picos nos dois estados de visibilidade. Uma câmera fixa e tempos tão variáveis não permitem estimar a taxa de quadros em combate.
 
 No estúdio isolado, as medianas da atualização da pose foram 16,4 µs em corrida e 13,9 µs no retrato. Cada caso usou doze lotes de mil atualizações de animação.
+
+O controlador de expressão da versão seguinte foi medido separadamente no Node.js em vinte lotes de 120 mil atualizações por estilo, com velocidade de 6,5 m/s. A mediana ficou em 0,33 µs com o rosto descoberto e 0,013 µs com a máscara. Esse ensaio isolado exclui o desenho e a atualização dos outros ossos.

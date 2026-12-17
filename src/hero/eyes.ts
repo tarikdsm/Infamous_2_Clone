@@ -10,7 +10,7 @@ const sat=(x:number)=>Math.max(0,Math.min(1,x))
 
 // Separate profile, relief and colour. The lids, freckles, brows and lashes
 // can then meet the same curved surface in the rig's centimetre coordinates.
-const profile=[
+export const profile=[
   // height, width, depth, centre, nose bridge, occlusion
   [2.2,1.6,2,-5,0,.38],[3.3,4,6,-4,0,.63],[6.3,6.1,8,-2,0,.7],[9,7.8,9.7,-.7,.7,.73],
   [11.6,8.45,10.2,-.92,1.68,.78],[12.52,8.7,10.36,-.93,1.82,.96],
@@ -23,7 +23,7 @@ const profile=[
   [23.97,7.5,9.4,0,0,.47],[27,0,0,0,0,.23],
 ]
 
-function relief(x:number,y:number,c:number,nose:number) {
+export function relief(x:number,y:number,c:number,nose:number) {
   if(c<=0 || y<8)return 0
   const t=Math.abs(x)
   const socket=soft((t-3.81)*.51,(y-15.04)*.82)
@@ -41,6 +41,13 @@ function surface(x:number,y:number) {
   return mix(a[3],b[3],t)-c*mix(a[2],b[2],t)+relief(x,y,c,mix(a[4],b[4],t))
 }
 
+export function skinTone(x:number,y:number,c:number,ambient:number) {
+  x=Math.abs(x)
+  return ambient*(c<0 ? .74 : 1-.33*soft((x-3.55)*.4,(y-15.52)*.68)
+    -.32*soft((x-7.19)*.57,(y-17.28)*.24)-.31*soft(x*.32,(y-12)*1.42)
+    +.106*soft((x-4.7)*.54,(y-12.78)*1.37))
+}
+
 export function skull(m:Sculpt,{head}:Rig) {
   // Keep the sampling dense between the temples. No additional bones are
   // needed for cheek volume or shadow in the orbital and nasal recesses.
@@ -51,9 +58,7 @@ export function skull(m:Sculpt,{head}:Rig) {
     return [x,y,z-c*d+relief(x,y,c,n)]
   },false,(i,a)=>{
     const [y,w,,,,ambient]=profile[i],u=angle(a),x=Math.abs(w*Math.sin(u))
-    return ambient*(Math.cos(u)<0 ? .74 : 1-.33*soft((x-3.55)*.4,(y-15.52)*.68)
-      -.32*soft((x-7.19)*.57,(y-17.28)*.24)-.31*soft(x*.32,(y-12)*1.42)
-      +.106*soft((x-4.7)*.54,(y-12.78)*1.37))
+    return skinTone(x,y,Math.cos(u),ambient)
   })
 }
 

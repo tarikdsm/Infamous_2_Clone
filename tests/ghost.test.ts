@@ -405,8 +405,9 @@ test('renderização | compartilha a geometria, sem sombras ou recursos da hero�
     assert.equal(mesh.geometry, source[i].geometry)
     assert.notEqual(mesh.skeleton, source[i].skeleton)
     assert.deepEqual(mesh.skeleton.bones.map(j=>j.name),source[i].skeleton.bones.map(j=>j.name))
-    for(const head of ['lenco','visor','trancas','capuz'] as const) {
+    for(const [index,head] of (['lenco','visor','trancas','capuz'] as const).entries()) {
       hero.setHeadStyle(head)
+      hero.setFaceStyle((['livre','filtro','livre','mascara'] as const)[index])
       const a=mesh.geometry.attributes.skinIndex
       for(let k=0;k<a.count;k++){
         assert.ok(a.getX(k)<mesh.skeleton.bones.length)

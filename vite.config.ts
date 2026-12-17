@@ -14,7 +14,7 @@ export default defineConfig({
             { name: 'porto-ambar', includeDependenciesRecursively:false, test: /[\\/]src[\\/](?:city[\\/]|ferry[\\/]plan\.ts$|render[\\/](?:mirror|rainField)\.ts$|motion[\\/]visibility\.ts$)/ },
             // Keep the authored mesh and wardrobe independent of locomotion.
             { name: 'iris', includeDependenciesRecursively:false,
-              test: /[\\/]src[\\/](?:wardrobe|hero[\\/](?:rig|sculpt|headBraid|headStyles|headSlot|portrait|eyes|limbs|outfit|material|pattern|boots|gauntlet|pants|drape))\.ts$/ },
+              test: /[\\/]src[\\/](?:wardrobe|hero[\\/](?:rig|sculpt|headBraid|headStyles|headSlot|portrait|face|expression|respirator|eyes|limbs|outfit|material|pattern|boots|gauntlet|pants|drape))\.ts$/ },
             { name: 'three-core', test: /[\\/]three[\\/]build[\\/]three\.core\.js$/ },
             { name: 'three-renderer', test: /[\\/]three[\\/]build[\\/]three\.module\.js$/ },
           ],

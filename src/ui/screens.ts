@@ -5,7 +5,7 @@ import { icon, titleMark, type Icon } from './art.ts'
 import { topics, key, commandTable } from './bindings.ts'
 import { optionLine, options, settingsTabs } from './options.ts'
 import { suits } from './studio.ts'
-import { headStyles, patterns, patternProgress } from '../wardrobe.ts'
+import { faceStyles, headStyles, patterns, patternProgress } from '../wardrobe.ts'
 import { transferPanel } from './transfer.ts'
 
 export type Screen = 'home'|'pause'|'map'|'options'|'gear'|'guide'|'play'|'photo'|'pad'|'explore'
@@ -50,7 +50,7 @@ export function pause(g: Game) {
   </div>`
 }
 export function gear(g: Game, page: number) {
-  const choices=page===2 ? headStyles.map(({id,name},i)=>
+  const choices=page>=2 ? (page===3 ? faceStyles : headStyles).map(({id,name},i)=>
     `<button class="row suit style" data-row="${i}">${icon(id)}${name} ${icon('check')}</button>`).join('')
     : page===1 ? patterns.map(({id,name},i)=>{
     const locked=!patternProgress(id,g).open
@@ -62,7 +62,7 @@ export function gear(g: Game, page: number) {
     <div class="eyebrow">Personagem</div>
     <h2>Íris</h2>
     <p class="role">Mensageira de Porto Âmbar</p>
-    ${tabs(['Cor','Estampa','Cabeça'],page)}
+    ${tabs(['Cor','Estampa','Cabeça','Rosto'],page)}
     ${choices}
     <p id="tailor" aria-live="polite"></p>
    </div>

@@ -5,7 +5,7 @@ import {
 } from 'three'
 import type { Palette } from '../contracts.ts'
 import { tailoredShader, surfaceMap } from './material.ts'
-import { patternIndex, type HeadStyle, type Pattern } from '../wardrobe.ts'
+import { patternIndex, type FaceStyle, type HeadStyle, type Pattern } from '../wardrobe.ts'
 import { headSlot } from './headSlot.ts'
 import { patternShader } from './pattern.ts'
 
@@ -41,6 +41,7 @@ export class Joint extends Bone {
 }
 
 class Batch {
+  polish?:(attribute:BufferAttribute)=>void
   readonly finish: number[] = []
   readonly fibers=new Map<number,number>()
   readonly panels=new Map<number,number>()
@@ -137,6 +138,8 @@ class Batch {
     geo.setAttribute('position', new Float32BufferAttribute(this.xyz, 3))
     geo.setIndex(this.triangles)
     geo.computeVertexNormals()
+    this.polish?.(geo.attributes.normal as BufferAttribute)
+    this.polish=undefined
     if (textured) {
       const {uv,outputNormals} = this.unwrap(geo.attributes.normal as BufferAttribute)
       geo.setAttribute('uv',new Float32BufferAttribute(uv,2))
@@ -201,10 +204,10 @@ export class Sculpt {
     return this
   }
 
-  mat(surface: Surface, treatment: 'plain'|'eye'|'hair'|'leather'|'glass'|'denim'='plain') {
+  mat(surface: Surface, treatment: 'plain'|'eye'|'hair'|'leather'|'glass'|'denim'|'portrait'|'lip'='plain') {
     this.batch = this.batches[surface]
     this.batch.treatment=treatment==='eye' || treatment==='hair' || treatment==='glass' ? 1 :
-      treatment==='leather' ? 2 : treatment==='denim' ? 3 : 0
+      treatment==='leather' || treatment==='portrait' ? 2 : treatment==='denim' || treatment==='lip' ? 3 : 0
     return this
   }
 
@@ -213,7 +216,7 @@ export class Sculpt {
     this.batch.vertex(pos, this.main, this.other, weight, color, shade)
   }
 
-  rings(color: Pigment, sides: number, levels: number,
+  rings(color: Pigment|((row:number,angle:number)=>Pigment), sides: number, levels: number,
     sample: (i: number, angle: number, j: number) => Pt, reverse = false,
     shade?: (i: number, angle: number) => number,
     panel?: {fromRow:number,normalAxis:0|1|2}) {
@@ -221,7 +224,8 @@ export class Sculpt {
     const first = b.xyz.length / 3
     for (let i = 0; i < levels; i++) for (let j = 0; j < sides; j++) {
       const a = j * 2 * Math.PI / sides
-      this.point(sample(i, a, j), color, shade?.(i, a))
+      const position=sample(i,a,j)
+      this.point(position,typeof color==='function'?color(i,a):color,shade?.(i,a))
       if (!i) continue
       const x = first + (i - 1) * sides + j
       const y = first + (i - 1) * sides + (j + 1) % sides
@@ -231,6 +235,33 @@ export class Sculpt {
       }
       if (reverse) b.triangles.push(x, y, x + sides, x + sides, y, y + sides)
       else b.triangles.push(x, x + sides, y, x + sides, y + sides, y)
+    }
+  }
+
+  // Soften a loft along its profile while keeping the actual silhouette
+  // and the transverse creases intact. Run once, before any UV seams.
+  soften(sides:number,rows:number,weight:(row:number,angle:number)=>number) {
+    const batch=this.batch,first=batch.xyz.length/3-sides*rows
+    const previous=batch.polish
+    batch.polish=normal=>{
+      previous?.(normal)
+      const a=new Vector3(),b=new Vector3(),c=new Vector3(),v=new Vector3()
+      for(let j=0;j<sides;j++) {
+        let i=first+j
+        a.fromBufferAttribute(normal,i)
+        b.fromBufferAttribute(normal,i+sides)
+        for(let k=1;k<rows-1;k++) {
+          i+=sides
+          c.fromBufferAttribute(normal,i+sides)
+          const f=weight(k,j*2*Math.PI/sides)
+          if(f>0) {
+            v.addVectors(a,c).multiplyScalar(.5*f).addScaledVector(b,1-f).normalize()
+            normal.setXYZ(i,v.x,v.y,v.z)
+          }
+          a.copy(b)
+          b.copy(c)
+        }
+      }
     }
   }
 
@@ -382,7 +413,7 @@ export class Sculpt {
     for (let i = 2; i < points.length; i++) b.triangles.push(base, base + i - 1, base + i)
   }
 
-  finish(root: Group, joints: Joint[], heads:Record<HeadStyle,Sculpt>) {
+  finish(root: Group, joints: Joint[], heads:Record<HeadStyle,Sculpt>, faces:Record<FaceStyle,Sculpt>) {
     const shared = { vertexColors: true, side: DoubleSide }
     const map = surfaceMap(false), alloy=surfaceMap(true)
     const materials = {
@@ -400,7 +431,7 @@ export class Sculpt {
     const pattern = { value: 0 }
     for(const material of [materials.cloth,materials.hard,materials.skin]) {
       material.customProgramCacheKey=()=>material===materials.cloth?'iris-cloth-2':
-        material===materials.skin?'iris-skin-2':'iris-hard-2'
+        material===materials.skin?'iris-skin-3':'iris-hard-2'
       material.onBeforeCompile=shader=>{
         shader.vertexShader='attribute float finish; varying vec4 vDetail;\n'+shader.vertexShader.replace(
           '#include <begin_vertex>','#include <begin_vertex>\nvDetail=vec4(position,finish);'
@@ -432,15 +463,15 @@ export class Sculpt {
     const meshes = (Object.keys(this.batches) as Surface[]).map(surface => {
       const build=(b:Batch)=>b.geometry(surface==='cloth'||surface==='hard',surface==='cloth')
       const geometry=build(this.batches[surface])
-      if(surface!=='skin') {
-        const piece=(m:Sculpt)=>{
-          const batch=m.batches[surface]
-          return {geometry:build(batch),dye:(id:Palette)=>batch.dye(id)}
-        }
-        slots.push(headSlot(geometry,{
-          capuz:piece(heads.capuz),trancas:piece(heads.trancas),lenco:piece(heads.lenco),visor:piece(heads.visor),
-        }))
+      const piece=(m:Sculpt)=>{
+        const batch=m.batches[surface]
+        return {geometry:build(batch),dye:(id:Palette)=>batch.dye(id)}
       }
+      slots.push(headSlot(geometry,{
+        capuz:piece(heads.capuz),trancas:piece(heads.trancas),lenco:piece(heads.lenco),visor:piece(heads.visor),
+      },{
+        mascara:piece(faces.mascara),livre:piece(faces.livre),filtro:piece(faces.filtro),
+      }))
       const mesh = new SkinnedMesh(geometry, materials[surface])
       mesh.name = 'Íris • ' + surface
       mesh.castShadow = mesh.receiveShadow = surface !== 'lit'
@@ -458,6 +489,7 @@ export class Sculpt {
         for(const slot of slots)slot.tint(id)
       },
       setHeadStyle: (style:HeadStyle)=>{ for(const slot of slots)slot.select(style) },
+      setFaceStyle: (style:FaceStyle)=>{ for(const slot of slots)slot.face(style) },
       setPattern: (id: Pattern) => { pattern.value=patternIndex(id) },
       dispose() {
         for(const slot of slots)slot.dispose()

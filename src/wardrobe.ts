@@ -8,6 +8,13 @@ export const headStyles = [
 ] as const
 export type HeadStyle = typeof headStyles[number]['id']
 
+export const faceStyles = [
+  { id:'mascara', name:'Máscara', description:'Tecido escuro ajustado sobre o nariz e a boca.' },
+  { id:'livre', name:'Sem máscara', description:'Rosto descoberto, com expressões durante o movimento.' },
+  { id:'filtro', name:'Respirador', description:'Proteção de oficina com filtros laterais.' },
+] as const
+export type FaceStyle = typeof faceStyles[number]['id']
+
 export const patterns = [
   { id:'lisa', name:'Original', description:'Sarja lisa com o emblema de Íris.' },
   { id:'faixa', name:'Rastro', description:'Faixa diagonal de corrida.' },

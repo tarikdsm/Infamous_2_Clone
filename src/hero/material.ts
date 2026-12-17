@@ -203,12 +203,15 @@ export function tailoredShader(source:string,kind:'skin'|'hard'|'cloth') {
       vec4 pores=texture2D(uPores,(p.xy+vec2(.61,-.293)*p.z)*4.6);
       float film=smoothstep(.06,.86,pores.a);
       float weather=uWet*(.74+film*.26);
+      float portrait=step(1.5,vDetail.w);
+      float lip=step(2.5,vDetail.w);
+      float eye=step(.5,vDetail.w)-portrait;
     `)
     .replace('#include <roughnessmap_fragment>',`
-      float roughnessFactor=mix(.503+.072*pores.g-.159*weather,.24,vDetail.w);
+      float roughnessFactor=mix(.503+.072*pores.g-.159*weather+.103*portrait,.24,eye);
     `)
     .replace('#include <emissivemap_fragment>',`
-      if(vDetail.w>.5)enamel(diffuseColor.rgb,totalEmissiveRadiance,p);
+      if(eye>.5)enamel(diffuseColor.rgb,totalEmissiveRadiance,p);
       else {
         float temple=length((abs(p.xy)-vec2(.052,1.601))*vec2(32.,68.));
         float blush=1.-smoothstep(.061,1.22,temple);
@@ -217,7 +220,11 @@ export function tailoredShader(source:string,kind:'skin'|'hard'|'cloth') {
       }
     `)
     .replace('#include <opaque_fragment>',sheen+`
-      float tissue=(1.-vDetail.w)*(.43+.57*clamp(normal.y,0.,1.));
+      // Broaden the studio rim across the nose and lips without flattening
+      // the sharper reflections from the cornea or the damp skin.
+      outgoingLight-=(portrait*(.26-.18*weather)+.32*lip)*reflectedLight.directSpecular;
+      outgoingLight-=(.19*portrait+.28*lip)*reflectedLight.indirectSpecular;
+      float tissue=(1.-eye)*(.43+.57*clamp(normal.y,0.,1.));
       outgoingLight+=tissue*(.71*rim+.052)*vec3(.182,.049,.021);
       outgoingLight+=uWet*film*(.047+.23*rim)*vec3(.83,.94,1.);
       #include <opaque_fragment>
