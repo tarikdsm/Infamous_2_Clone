@@ -1,0 +1,32 @@
+# Local credentials. Never ship these in a build or repository.
+.env
+.env.*
+*.env
+*.pem
+*.key
+*.p12
+*.pfx
+.npmrc
+secrets/
+# Tooling and generated files
+node_modules/
+dist/
+build/
+coverage/
+.vite/
+*.log
+.playwright-mcp/
+.playwright-cli/
+output/
+.tmp/
+.cache/
+.local/
+*.local
+__pycache__/
+*.pyc
+*.blend[0-9]
+*.tsbuildinfo
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
