@@ -8,7 +8,7 @@
 /* Keep the menu in control of hidden. A nonzero alpha below one 8-bit
    step lets Chrome rasterize the HUD without showing it over the poster. */
 body[data-screen=home] #hud[hidden][aria-hidden=true] {
-  display:block!important; opacity:.001;
+  display:block!important; opacity:.001; z-index:4;
 }
 body[data-screen=home] #hud[hidden][aria-hidden=true] #reticle {
   display:block!important;
@@ -18,8 +18,9 @@ body[data-screen=home] #hud[hidden][aria-hidden=true] #reticle {
 }
 .meters {
   top:var(--edge); left:var(--edge); display:flex; align-items:center;
-  filter:drop-shadow(0 2px 4px #04131c6b);
 }
+/* Keep shadows on static shapes while the health and charge fills animate. */
+.insignia,.strips { box-shadow:0 2px 6px #04131c6b }
 .insignia {
   height:3.68em; width:3.68em; z-index:1;
   display:grid; place-items:center; background:var(--azul); border:.16em solid var(--ivory);
@@ -54,6 +55,8 @@ body[data-screen=home] #hud[hidden][aria-hidden=true] #reticle {
 #mission.battle { border-color:#ff705c }
 #mission.battle #goal { color:#ff927a }
 #mission.battle #time { font-size:2.28em }
+#split { margin-bottom:.22em; font:700 1.2em var(--display); color:var(--ice); letter-spacing:.03em }
+#split.behind { color:#ffc27c }
 #nav { left:var(--edge); bottom:var(--edge); display:flex; align-items:flex-end; gap:.85em }
 .compass { width:11.15em; height:11.15em; position:relative; border:.18em solid #eef4e4cb; box-shadow:0 .23em .75em #0007, 0 0 0 .22em #051925cc; border-radius:50%; overflow:hidden; opacity:.945 }
 .compass canvas { width:100%; height:100% }
@@ -86,6 +89,14 @@ body[data-screen=home] #hud[hidden][aria-hidden=true] #reticle {
 .unit { color:#fff; font:700 .94em/1 var(--display); letter-spacing:.055em; text-transform:uppercase; text-align:center; text-shadow:0 1px 3px black,0 1px 5px black }
 .unit i { display:block; margin-top:.22em; height:.45em; width:6em; background:linear-gradient(90deg,#ff5944 var(--hp),#091716c9 var(--hp)); border:1px solid #0a1a23; box-shadow:0 0 3px #0006 }
 .unit.attack { color:#ffcf55 }
+.bearing {
+  width:5.9em; height:1.78em; position:absolute; left:50%; top:50%; margin:-.89em 0 0 -2.95em;
+  color:var(--gold); will-change:transform,opacity;
+}
+.bearing svg { width:100%; height:100%; stroke:#321907; stroke-width:2; paint-order:stroke fill }
+.bearing.imminent { color:#ff8249 }
+.bearing.injury { color:#ff432a }
+.bearing.injury svg { stroke:#4f0d10; stroke-width:3 }
 .unit.locked:after { content:''; position:absolute; inset:-.25em -.48em; border:.15em solid var(--gold); clip-path:polygon(0 0,27% 0,27% 22%,73% 22%,73% 0,100% 0,100% 100%,73% 100%,73% 78%,27% 78%,27% 100%,0 100%) }
 .points { color:var(--gold); text-shadow:0 1px 3px #001721, 0 0 6px #071621; font:italic 800 1.56em/1 var(--display) }
 #reticle { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); color:#fff; filter:drop-shadow(0 0 2px #041520); opacity:.73; width:2.28em; height:2.28em; transition:transform .06s }

@@ -64,6 +64,10 @@ export class Controls {
   private inGame = false
   private requestPending = false
   private rumbleAt = 0
+  private switchSide: -1 | 0 | 1 = 0
+  private stickReady = true
+  private wheelTime = -Infinity
+  private wheelSide = 0
 
   get moveX() { return this.device === 'keys' ? +this.held('right') - +this.held('left') : this.padX }
   get moveZ() { return this.device === 'keys' ? +this.held('backward') - +this.held('forward') : this.padZ }
@@ -80,11 +84,33 @@ export class Controls {
   press(action: Action) {
     return this.edges.delete(action)
   }
-  endTick() { this.edges.clear() }
+  /** A wheel gesture or stick flick can arrive before a fixed simulation tick. */
+  consumeTargetSwitch(): -1 | 0 | 1 {
+    const right = this.press('east'), left = this.press('west')
+    const side = this.switchSide
+    this.switchSide = 0
+    return right === left ? side : right ? 1 : -1
+  }
+  wheel(delta: number, timestamp = performance.now()) {
+    if (!delta) return
+    const side = delta > 0 ? 1 : -1
+    // A touchpad can send a long tail of deltas for the same swipe.
+    const repeat = side === this.wheelSide && timestamp - this.wheelTime < 90
+    this.wheelTime = timestamp
+    this.wheelSide = side
+    if (repeat) return
+    this.device = 'keys'
+    this.switchSide = side
+  }
+  endTick() {
+    this.edges.clear()
+    this.switchSide = 0
+  }
   clear() {
     this.codes.clear()
     this.heldKeys.clear()
-    this.edges.clear()
+    this.endTick()
+    this.wheelTime = -Infinity
     this.mouseX = this.mouseY = this.padX = this.padZ = 0
     this.padLookX = this.padLookY = 0
     this.running = false
@@ -122,6 +148,7 @@ export class Controls {
     }
     if (this.activePad && this.activePad.index !== pad?.index) {
       this.running = false
+      this.stickReady = true
       this.padBits = 0
       this.padX = this.padZ = this.padLookX = this.padLookY = 0
       if (this.device !== 'keys') {
@@ -144,6 +171,12 @@ export class Controls {
     this.padBits = mask
     ;[this.padX, this.padZ] = stick(pad.axes[0], pad.axes[1])
     ;[this.padLookX, this.padLookY] = stick(pad.axes[2] || 0, pad.axes[3] || 0, .13)
+    const tilt = Math.hypot(this.padLookX, this.padLookY)
+    if (tilt < .28) this.stickReady = true
+    else if (tilt > .72 && this.stickReady) {
+      this.stickReady = false
+      if (Math.abs(this.padLookX) > tilt * .8) this.switchSide = this.padLookX > 0 ? 1 : -1
+    }
   }
   vibrate(duration: number, strong = .35, weak = .55) {
     const actuator = this.activePad?.vibrationActuator
@@ -192,6 +225,11 @@ export class Controls {
       this.key('Mouse' + e.button, true)
     }, options)
     window.addEventListener('mouseup', e => this.key('Mouse' + e.button, false), options)
+    window.addEventListener('wheel', e => {
+      if (!this.inGame || e.ctrlKey || e.metaKey || (!this.captured && e.target !== element)) return
+      e.preventDefault()
+      this.wheel(Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX, e.timeStamp)
+    }, { ...options, passive: false })
     window.addEventListener('mousemove', e => {
       if (!this.inGame || (!this.captured && e.target !== element)) return
       if (e.movementX === 0 && e.movementY === 0) return

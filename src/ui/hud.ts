@@ -1,9 +1,11 @@
 import { Vector3 } from 'three'
 import type { Game } from '../game.ts'
-import { timeString } from '../activities.ts'
+import { splitString, timeString } from '../activities.ts'
 import { key } from './bindings.ts'
 import { icon } from './art.ts'
 import { Radar } from './radar.ts'
+import { Threats } from './threats.ts'
+import { visible } from '../combat/arena.ts'
 
 function label(el: HTMLElement, text: string) {
   if (el.textContent !== text) el.textContent = text
@@ -23,6 +25,7 @@ const ten = (n: number)=>n.toString().padStart(2,'0')
 
 export class Hud {
   readonly radar: Radar
+  private threats: Threats
   private lastDevice = ''
   private lastNotice = 0
   private lastHealth = -1
@@ -46,7 +49,7 @@ export class Hud {
       </div>
       <div id="objectives">
         <div id="cells">${icon('cell')} <b id="count"></b><span> / ${game.activities.cells.length}</span></div>
-        <div id="mission"><b id="goal"></b><div id="time"></div><span id="tip"></span></div>
+        <div id="mission"><b id="goal"></b><div id="time"></div><div id="split" hidden></div><span id="tip"></span></div>
       </div>
       <div id="nav">
         <div class="compass"><canvas></canvas><i></i></div>
@@ -75,6 +78,7 @@ export class Hud {
       root.append(el)
     }
     this.radar = new Radar(root.querySelector('canvas')!, game)
+    this.threats = new Threats(root)
     root.hidden=true
   }
 
@@ -115,9 +119,10 @@ export class Hud {
         if(a.current<1 && a.elapsed<1.8) hint=key(d,'forward')+' Avançar &nbsp; '+key(d,'sprint')+' Acelerar'
         else if(a.next && a.next.pos.distanceTo(g.player.pos)>56) hint=key(d,'reset')+' Voltar ao arco'
       } else if (b.active) {
-        if(b.canDrain && b.energy<40) hint=key(d,'drain')+' Segure para absorver carga'
+        if(b.active.away>1) hint='Volte à arena em '+Math.ceil(5-b.active.away)+' s'
+        else if(b.canDrain && b.energy<40) hint=key(d,'drain')+' Segure para absorver carga'
+        else if(b.locked && b.active.time<8) hint=key(d,'cycle')+' Trocar alvo &nbsp; '+key(d,'shoot')+' Disparar &nbsp; '+key(d,'dash')+' Esquivar'
         else if(b.active.time<8) hint=key(d,'lock')+' Fixar alvo &nbsp; '+key(d,'shoot')+' Disparar &nbsp; '+key(d,'melee')+' Golpear'
-        else if(b.active.away>1) hint='Volte à arena em '+Math.ceil(5-b.active.away)+' s'
       } else if(a.waypoint) {
         hint=icon('pin')+' '+a.waypoint.name
       } else if(b.canDrain && (b.energy<72 || b.health<83)) {
@@ -145,6 +150,12 @@ export class Hud {
     show(p.cells,!arena && !a.running)
     show(p.mission,!!arena || !!a.running)
     p.mission.classList.toggle('battle',!!arena)
+    const delta=a.running && g.save.settings.ghost ? g.ghost.delta : null
+    show(p.split,delta!==null)
+    if(delta!==null) {
+      label(p.split,splitString(delta))
+      p.split.classList.toggle('behind',delta>=.005)
+    }
     if(a.running) {
       label(p.goal,a.running.name+'   /   '+ten(a.current)+' · '+ten(a.running.gates.length))
       label(p.time,timeString(a.elapsed))
@@ -185,6 +196,7 @@ export class Hud {
   private combat() {
     const g=this.game,b=g.battle,p=this.pieces
     const camera=g.camera.camera
+    this.threats.update(g)
     let n=0
     for(const arena of b.arenas) if(arena.active) {
       for(const unit of arena.units) {
@@ -193,6 +205,7 @@ export class Hud {
         projected.y+=unit.spec.height+.38
         projected.project(camera)
         if(projected.z>=1 || projected.z<0 || Math.abs(projected.x)>1 || Math.abs(projected.y)>1) continue
+        if(!visible(g.world,camera.position,unit.center())) continue
         const el=this.targets[n++]
         show(el,true)
         el.style.transform=`translate3d(${(projected.x+1)*innerWidth*.5}px,${(1-projected.y)*innerHeight*.5}px,0) translate(-50%,-100%)`

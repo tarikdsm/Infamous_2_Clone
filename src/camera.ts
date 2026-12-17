@@ -49,14 +49,15 @@ export class FollowCamera {
     return out.set(Math.sin(this.yaw) * c, Math.sin(this.pitch), -Math.cos(this.yaw) * c)
   }
 
-  input(controls: Controls, dt: number, settings: Readonly<Settings>, aiming: boolean) {
+  input(controls: Controls, dt: number, settings: Readonly<Settings>, aiming: boolean, targetLocked = false) {
     let x = 0, y = 0
     const zoomFactor = aiming ? .65 : 1
     if (controls.device === 'keys') {
       const sensitivity = .00235 * settings.camera
-      x = controls.mouseX * sensitivity + (+controls.held('east') - +controls.held('west')) * dt * 2.65
+      x = controls.mouseX * sensitivity
+      if (!targetLocked) x += (+controls.held('east') - +controls.held('west')) * dt * 2.65
       y = controls.mouseY * sensitivity + (+controls.held('down') - +controls.held('up')) * dt * 1.95
-    } else {
+    } else if (!targetLocked) {
       const strength = Math.hypot(controls.padLookX, controls.padLookY)
       const speed = (1.08 + strength * 2.55) * dt * settings.padCamera
       x = controls.padLookX * speed

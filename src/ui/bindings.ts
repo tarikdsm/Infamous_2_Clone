@@ -5,6 +5,7 @@ const names = {
   sprint: ['Shift','L3','LS'], jump: ['Espaço','✕','A'], dash: ['Q','○','B'],
   drop: ['C','L1','LB'], melee: ['F','□','X'], pulse: ['E','R1','RB'], drain: ['R','△','Y'],
   aim: ['Mouse dir.','L2','LT'], shoot: ['Mouse esq.','R2','RT'], lock: ['X','R3','RS'],
+  cycle: ['Roda ou ← →','R ← →','R ← →'],
   shoulder: ['G','→','→'], trial: ['T','↑','↑'], reset: ['V','↓','↓'],
   pause: ['Esc','Options','Menu'], map: ['M','Create','View'], help: ['K','←','←'],
   back: ['Esc','○','B'], accept: ['Enter','✕','A'], list: ['↑ ↓','L','L'],
@@ -33,7 +34,8 @@ export const topics = [
     tip: 'Encadeie três golpes ou ataque do alto. Absorva carga de postes, fios e caixas elétricas para recuperar energia e vida. A onda elétrica afasta as máquinas próximas.',
     rows: [
       ['aim','Mirar sobre o ombro'],['shoot','Disparar raios'],['lock','Fixar ou liberar alvo'],
-      ['shoulder','Trocar ombro da mira'],['melee','Golpe corpo a corpo'],['melee','Mergulho de impacto no ar'],
+      ['cycle','Trocar alvo fixado'],['shoulder','Trocar ombro da mira'],
+      ['melee','Golpe corpo a corpo'],['melee','Mergulho de impacto no ar'],
       ['pulse','Onda elétrica'],['drain','Absorver carga segurando'],
     ],
   },

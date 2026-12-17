@@ -202,6 +202,13 @@ export class AudioEngine {
     if (confirm) this.sound('sine',880,903,.072,.26,.07)
     this.sound('noise',3800,1100,.06,.087)
   }
+  warning(source: Vector3, heavy: boolean) {
+    // The wind-up starts once per attack, including outside the field of view.
+    const hz=heavy?276:502
+    this.sound('triangle',hz,hz*1.19,.156,.135,0,.008,source)
+    this.sound('sine',hz*1.29,hz*1.49,.132,.22,.102,.013,source)
+    if (heavy) this.sound('triangle',hz*1.6,hz*2,.12,.32,.235,.028,source)
+  }
   thunder() {
     // Two low, overlapping noise sweeps produce a distant roll, leaving the midrange for combat.
     this.sound('noise',290,44,.39,3.05,0,.067,undefined,1.1)

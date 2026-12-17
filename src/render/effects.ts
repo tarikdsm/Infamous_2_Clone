@@ -171,7 +171,7 @@ export class Effects {
         this.motes.burst(pos,5,2.1,CYAN,.24,.094)
         break
       case 'block': case 'damage': case 'missile':
-        this.motes.burst(pos,10,4,RED,.26,.115)
+        this.motes.burst(to ?? pos,10,4,RED,.26,.115)
         if (type !== 'damage') this.flash(pos,3.2,true)
         break
       case 'clear':

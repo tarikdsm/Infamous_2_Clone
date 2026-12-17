@@ -5,8 +5,8 @@ import { CollisionWorld, MotionController } from '../src/motion/index.ts'
 import { box, floor, layout, north, v } from './motion.fixtures.ts'
 import { createCityLayout } from '../src/city/layout.ts'
 
-function fixture(blocked = false) {
-  const map = layout(blocked ? [floor, box(1, v(-5, 0, -3.2), v(5, 5, -3))] : [floor])
+function fixture(blocked = false, obstacles: ReturnType<typeof box>[] = []) {
+  const map = layout(blocked ? [floor, box(1, v(-5, 0, -3.2), v(5, 5, -3))] : [floor, ...obstacles])
   map.landmarks.push({ id: 'mercado', kind: 'arena', name: 'Largo', pos: v(0, 0, -9), radius: 13 })
   const world = new CollisionWorld(map)
   const body = new MotionController(world)
@@ -90,6 +90,68 @@ test('enemy lock rejects occluded machines', () => {
   const b = fixture(true)
   b.tick({ lock: true })
   assert.equal(b.battle.locked, null)
+})
+
+test('troca direcional usa a ordem na tela, inclusive ao girar a câmera e disparar junto', () => {
+  for (const sign of [1, -1] as const) {
+    const { battle, tick, enemies } = fixture()
+    const [center, outer, next] = enemies
+    center.pos.set(0, 0, -6 * sign)
+    outer.pos.set(2 * sign, 0, -3 * sign)
+    next.pos.set(3 * sign, 2, -10 * sign)
+    const view = { direction: v(0, 0, -sign), origin: v(0, 1, sign) }
+    tick({ ...view, switchTarget: 1 })
+    assert.equal(battle.locked?.index, undefined)
+    tick({ ...view, lock: true, switchTarget: 1 })
+    assert.equal(battle.locked?.index, center.index)
+    const shots = tick({ ...view, switchTarget: 1, shoot: true })
+    assert.equal(battle.locked?.index, next.index)
+    assert.equal(shots.find(e => e.type === 'hit')?.unit, next)
+    tick({ ...view, switchTarget: 1 })
+    assert.equal(battle.locked?.index, outer.index)
+    tick({ ...view, switchTarget: 1 })
+    assert.equal(battle.locked?.index, outer.index)
+    tick({ ...view, switchTarget: -1 })
+    assert.equal(battle.locked?.index, next.index)
+    tick({ ...view, lock: true, switchTarget: -1 })
+    assert.equal(battle.locked, null)
+  }
+})
+
+test('troca conserva o alvo se faltar visão da câmera ou de Íris, vida ou alcance', () => {
+  for (const reason of ['chest', 'camera', 'dead', 'range']) {
+    const x = reason === 'camera' ? 3.1 : 2
+    const wall = box(1, v(x - .23, 0, -3.1), v(x + .23, 4, -2.95))
+    const { battle, tick, enemies } = fixture(false, reason === 'chest' || reason === 'camera' ? [wall] : [])
+    enemies[1].pos.set(4, 0, -6)
+    enemies[2].pos.set(-5, 2, -6)
+    if (reason === 'dead') enemies[1].hp = 0
+    tick({ lock: true })
+    assert.equal(battle.locked, enemies[0])
+    if (reason === 'range') enemies[1].pos.z = -60
+    tick({ origin: v(2, 1, 1), switchTarget: 1 })
+    assert.equal(battle.locked, enemies[0], reason)
+    tick({ switchTarget: -1 })
+    assert.equal(battle.locked, enemies[2])
+  }
+})
+
+test('projétil no centro de Íris mantém direção de chegada, contato e recuo no sentido do disparo', () => {
+  for (const vel of [v(14), v(0, 0, -14), v(-9, -2, 9)]) {
+    const { battle, tick, body } = fixture()
+    const contact = v(0, 1.12, 0)
+    const start = contact.clone().addScaledVector(vel, -1 / 120)
+    battle.projectiles.push({ pos: start, vel, heavy: true, damage: 21, life: 1 })
+    const hit = tick().find(e => e.type === 'damage')
+    assert.ok(hit?.to && hit.to.distanceTo(contact) < 1e-6)
+    const incoming = contact.clone().sub(hit.pos)
+    assert.ok(incoming.length() > 3 && incoming.normalize().dot(vel.clone().normalize()) > .999)
+    assert.equal(body.mode, 'air')
+    const horizontal = body.vel.clone().setY(0)
+    assert.ok(Math.abs(horizontal.length() - 5.5) < 1e-6)
+    assert.ok(horizontal.normalize().dot(vel.clone().setY(0).normalize()) > .999)
+    assert.equal(body.vel.y, 3)
+  }
 })
 
 test('rooftop boxes and industrial transformers are live only within sight and range', () => {

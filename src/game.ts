@@ -4,9 +4,10 @@ import { Controls, worldMove } from './input.ts'
 import { type Save, writeSave } from './save.ts'
 import type { City, Hero, Landmark, MotionEvent, MotionInput } from './contracts.ts'
 import { AudioEngine } from './audio/index.ts'
-import { Activities, timeString, type Route } from './activities.ts'
+import { Activities, timeString, splitString, type Route } from './activities.ts'
 import { createCity } from './city/index.ts'
 import { createHero } from './hero/index.ts'
+import { RaceGhost } from './ghost/index.ts'
 import { CollisionWorld, MotionController } from './motion/index.ts'
 import { createLife } from './life/index.ts'
 import { createTraffic } from './traffic/index.ts'
@@ -32,6 +33,7 @@ export class Game {
   readonly world = new CollisionWorld(this.city)
   readonly player = new MotionController(this.world)
   readonly hero: Hero = createHero()
+  readonly ghost = new RaceGhost(this.hero)
   readonly camera = new FollowCamera(this.world)
   readonly battle = new Combat(this.world,this.city)
   readonly life = createLife(this.city,this.world)
@@ -43,6 +45,7 @@ export class Game {
   readonly opponents = new Opponents()
   readonly checkpoint = this.city.spawn.clone()
   readonly checkpointLook = new Vector3(0,0,-1)
+  readonly hurtDirection = new Vector3()
   readonly notice: Notice = {title:'',text:'',tone:'gold',expires:0}
   readonly hintsSeen = new Set<MotionEvent>()
   readonly hitNumbers: { pos: Vector3; damage: number; start: number }[] = []
@@ -72,7 +75,7 @@ export class Game {
     this.activities = new Activities(this.city,this.world,save)
     this.hero.setPalette(save.settings.palette)
     this.world.dynamic = this.traffic.colliders
-    graphics.scene.add(this.city.root,this.life.root,this.traffic.root,this.hero.root,this.opponents.root,this.markers.root,this.effects.root)
+    graphics.scene.add(this.city.root,this.life.root,this.traffic.root,this.hero.root,this.ghost.root,this.opponents.root,this.markers.root,this.effects.root)
     this.camera.snap(this.player.pos)
     for (const a of this.battle.arenas) a.distance = a.mark.pos.distanceTo(this.player.pos)
   }
@@ -131,6 +134,7 @@ export class Game {
     this.camera.snap(p,yaw)
     this.spin = -yaw
     this.battle.reset(this.player)
+    this.hurtDirection.set(0,0,0)
     this.effects.clear()
     this.down = this.freeze = this.accumulator = 0
     this.hitNumbers.length = 0
@@ -148,6 +152,7 @@ export class Game {
   }
   travel(p: Landmark) {
     this.activities.cancel()
+    this.ghost.cancel()
     this.activities.waypoint = null
     this.battle.disabled = false
     const arena = this.battle.arenas.find(a => a.mark.id===p.id)
@@ -159,10 +164,12 @@ export class Game {
     const start = this.activities.start(route)
     this.battle.disabled = true
     this.warp(start.pos,start.yaw)
+    this.ghost.start(route,this.save.records[route.id])
     this.message(route.name, 'O tempo começa quando você se mover.','gold',3.1)
   }
   stopChallenge() {
     this.activities.cancel()
+    this.ghost.cancel()
     this.battle.disabled = false
     this.message('Exploração livre','Cronômetro desligado.','blue')
   }
@@ -177,6 +184,7 @@ export class Game {
     const race = this.activities.recover()
     if (race) {
       this.warp(race.pos,race.yaw,false)
+      this.ghost.recover(this.activities,this.player)
       this.message(this.activities.current ? 'De volta ao arco' : 'Nova tentativa', this.activities.current ? 'Penalidade de 2 segundos' : '', 'gold', 1.65)
       return
     }
@@ -201,7 +209,11 @@ export class Game {
     this.audio.combat(e)
     switch(e.type){
       case 'bolt': this.camera.impact(.193); this.rumble(57,.113,.325); break
-      case 'damage': this.camera.impact(.6); this.rumble(227,.58,.31); break
+      case 'damage':
+        this.hurtDirection.subVectors(e.pos,this.player.pos).setY(0)
+        this.camera.impact(.6)
+        this.rumble(227,.58,.31)
+        break
       case 'defeat':
         this.down = 2.25
         this.camera.impact(.68)
@@ -277,11 +289,17 @@ export class Game {
     actions.pulse = c.press('pulse')
     actions.drain = c.held('drain')
     actions.lock = c.press('lock')
+    actions.switchTarget = c.consumeTargetSwitch()
     actions.assist = this.save.settings.assist
     actions.pad = c.device !== 'keys'
     b.step(dt,p,actions)
+    const arena=b.active
+    if(arena) for(const u of arena.units) {
+      if(u.mode==='windup' && u.age===0) this.audio.warning(u.pos,u.kind==='warden')
+    }
     for (const e of b.events) this.battleEvent(e)
     a.step(dt,p.pos)
+    this.ghost.step(a,p)
     for(const e of a.events) {
       if (e.type === 'cell') {
         b.energy = Math.min(100,b.energy+45)
@@ -300,7 +318,9 @@ export class Game {
         b.disabled = false
         this.effects.award(p.pos,true)
         this.audio.award(true)
-        this.message(e.elapsed <= e.route.gold ? 'Tempo de ouro' : 'Prova concluída',timeString(e.elapsed)+(e.personalBest?'   /   Recorde pessoal':''),'gold',5)
+        let result=timeString(e.elapsed)+(e.personalBest?'   /   Recorde pessoal':'')
+        if(this.save.settings.ghost && this.ghost.delta!==null) result+='   /   '+splitString(this.ghost.delta)
+        this.message(e.elapsed <= e.route.gold ? 'Tempo de ouro' : 'Prova concluída',result,'gold',5)
       }
     }
     if(a.waypoint && p.pos.distanceToSquared(a.waypoint.pos) < 3.8**2) {
@@ -326,7 +346,7 @@ export class Game {
     }
     if (c.press('reset')) this.recover()
     this.aiming = !this.down && !b.disabled && c.held('aim')
-    camera.input(c,dt,this.save.settings,this.aiming)
+    camera.input(c,dt,this.save.settings,this.aiming,!!b.locked)
     if (this.down>0) {
       this.down-=dt
       if (this.down<=0) {
@@ -383,6 +403,7 @@ export class Game {
     this.opponents.update(dt,b)
     effects.update(dt,this.time,g.height,cam.position,p,hero,b)
     this.markers.update(a,effects,p.pos,this.time)
+    this.ghost.draw(a,p.pos,cam.position,this.save.settings.ghost)
     if(!reduced) this.storm.draw(effects.lines)
     effects.finish(dt)
     g.state.damage = Math.max(b.flash * 1.95,this.down ? .94 : b.health < 28 ? .19+.10*Math.sin(this.time*4) : 0)
@@ -398,6 +419,7 @@ export class Game {
     this.opponents.dispose()
     this.life.dispose()
     this.traffic.dispose()
+    this.ghost.dispose()
     this.hero.dispose()
     this.city.dispose()
     this.graphics.scene.clear()

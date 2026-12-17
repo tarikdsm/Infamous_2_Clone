@@ -82,6 +82,52 @@ test('sprint via L3 toggles and an idle controller does not steal mouse input', 
   assert(!ctl.held('sprint'))
 })
 
+test('setas e roda escolhem um lado uma vez e descartam a entrada ao pausar', () => {
+  const c = new Controls()
+  c.key('ArrowLeft', true)
+  c.key('ArrowLeft', false)
+  assert.equal(c.consumeTargetSwitch(), -1)
+  assert.equal(c.consumeTargetSwitch(), 0)
+  c.wheel(110, 100)
+  assert.equal(c.consumeTargetSwitch(), 1)
+  c.wheel(12, 135)
+  assert.equal(c.consumeTargetSwitch(), 0)
+  c.wheel(-110, 150)
+  assert.equal(c.consumeTargetSwitch(), -1)
+  c.wheel(110, 270)
+  c.setPlaying(false)
+  c.setPlaying(true)
+  assert.equal(c.consumeTargetSwitch(), 0)
+  c.key('ArrowRight', true)
+  assert.equal(c.consumeTargetSwitch(), 1)
+  c.endTick()
+  assert.equal(c.consumeTargetSwitch(), 0)
+  assert.ok(c.held('east'))
+})
+
+test('analógico direito | movimento lateral deliberado exige retorno ao centro', () => {
+  const c = new Controls(), p = pad()
+  function flick(x: number, y = 0) {
+    const axes = p.axes as number[]
+    axes[2] = x
+    axes[3] = y
+    c.poll([p])
+    return c.consumeTargetSwitch()
+  }
+  assert.equal(flick(.55), 0)
+  assert.equal(flick(.86, -.12), 1)
+  for (const x of [.91, .6, .95, .52, .96]) assert.equal(flick(x), 0)
+  c.clear()
+  assert.equal(flick(.97), 0)
+  assert.equal(flick(.11), 0)
+  assert.equal(flick(.51, -.84), 0)
+  assert.equal(flick(.89, -.2), 0)
+  assert.equal(flick(0), 0)
+  assert.equal(flick(-.93), -1)
+  c.poll([])
+  assert.equal(c.consumeTargetSwitch(), 0)
+})
+
 test('preferences tolerate corrupt, blocked and outdated storage', () => {
   const blocked = { getItem() { throw Error() }, setItem() { throw Error() } }
   assert.doesNotThrow(() => writeSave(readSave(blocked), blocked))

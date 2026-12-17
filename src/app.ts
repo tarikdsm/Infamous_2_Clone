@@ -24,8 +24,8 @@ export async function init(canvas: HTMLCanvasElement) {
   const menu=new Menus(game)
   // Queue optional work once the first interactive menu has reached the display.
   requestAnimationFrame(()=>{
-    menu.hud.prime()
     requestAnimationFrame(()=>{
+      menu.hud.prime()
       void menu.warmStudio()
       if (menu.screen==='home' && !document.hidden) audio.prime()
     })

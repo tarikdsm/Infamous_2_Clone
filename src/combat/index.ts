@@ -11,6 +11,7 @@ export interface BattleInput {
   pulse: boolean
   drain: boolean
   lock: boolean
+  switchTarget?: -1 | 0 | 1
   assist: boolean
   pad: boolean
 }
@@ -132,7 +133,7 @@ export class Combat {
       unit.impulse.subVectors(unit.pos, this.body.pos).setY(0).normalize().multiplyScalar(push * (heavy ? .45 : 1))
     }
   }
-  injure(amount: number, body: MotionState, source: Vector3) {
+  injure(amount: number, body: MotionState, source: Vector3, contact?: Vector3) {
     if (this.disabled || this.health <= 0 || this.invulnerable > 0 || body.mode === 'dash' || body.mode === 'slam') return
     this.health = Math.max(0, this.health - amount)
     this.healDelay = 4.2
@@ -143,7 +144,7 @@ export class Combat {
       this.events.push({ type: 'defeat', pos: body.pos.clone() })
       this.locked = null
     } else {
-      this.events.push({ type: 'damage', pos: source.clone(), value: amount })
+      this.events.push({ type: 'damage', pos: source.clone(), to: contact?.clone(), value: amount })
       if (!this.action || this.action === 'drain') this.start('hit')
       if (amount >= 18 && body.mode === 'ground') {
         body.knockback(F.subVectors(body.pos, source).setY(0).normalize().multiplyScalar(5.5).setY(3))
@@ -181,11 +182,37 @@ export class Combat {
     }
     return choice
   }
+
+  private adjacentTarget(input: BattleInput, current: Unit, side: -1 | 1) {
+    const { origin, direction } = input
+    // Compare horizontal screen angles, not the units' world X or spawn order.
+    // Include the flanks just beyond the viewport when zooming into an arena.
+    const right = B.set(-direction.z, 0, direction.x).normalize()
+    const to = A.subVectors(current.center(), origin)
+    const start = Math.atan2(to.dot(right), to.dot(direction))
+    let best = current
+    let gap = Math.PI
+    for (const unit of current.arena.units) {
+      if (unit === current || unit.hp <= 0) continue
+      const center = unit.center()
+      if (center.distanceToSquared(this.chest) > range * range) continue
+      to.subVectors(center, origin)
+      const angle = Math.atan2(to.dot(right), to.dot(direction))
+      const delta = side * (angle - start)
+      if (delta < .001 || delta >= gap) continue
+      if (!visible(this.world, origin, center) || !visible(this.world, this.chest, center)) continue
+      best = unit
+      gap = delta
+    }
+    return best
+  }
+
   private targetAt(input: BattleInput) {
     if (this.locked && (this.locked.hp <= 0 || !this.locked.arena.units.includes(this.locked)
         || this.locked.target.distanceTo(this.chest) > range
         || !visible(this.world, this.chest, this.locked.center()))) this.locked = null
     if (input.lock) this.locked = this.locked ? null : this.candidate(input, true)
+    else if (this.locked && input.switchTarget) this.locked = this.adjacentTarget(input, this.locked, input.switchTarget)
     this.target = this.locked ?? this.candidate(input, false)
     if (this.target) this.aimPoint.copy(this.target.center())
     this.aimDirection.subVectors(this.aimPoint, this.chest).normalize()
@@ -350,7 +377,10 @@ export class Combat {
         B.subVectors(p.pos, this.body.pos)
         B.y -= Math.max(.32, Math.min(1.43, B.y))
         if (B.lengthSq() < (p.heavy ? .77 : .55) ** 2) {
-          this.injure(p.damage, this.body, p.pos)
+          // Reconstruct the incoming bearing even on a centre hit. Keep the
+          // separate contact for sparks, and use the same bearing for recoil.
+          const source = A.copy(p.vel).normalize().multiplyScalar(-4).add(p.pos)
+          this.injure(p.damage, this.body, source, p.pos)
           p.life = 0
         }
       }

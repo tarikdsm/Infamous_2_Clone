@@ -45,6 +45,7 @@ function encounter(id: string) {
     input.shoot = controls.press('shoot') || controls.held('shoot')
     input.melee = melee && ground
     input.lock = controls.press('lock')
+    input.switchTarget = controls.consumeTargetSwitch()
     input.pad = controls.device !== 'keys'
     input.pulse = controls.press('pulse')
     input.drain = controls.held('drain')
@@ -101,7 +102,7 @@ for (const expected of encounters) {
             buttons[7].value = shoot ? .57 : 0
             controls.poll([pad])
           }
-          camera.input(controls, 1 / hz, defaults, false)
+          camera.input(controls, 1 / hz, defaults, false, !!battle.locked)
         }
         step(1 / hz)
         if ((tick + 1) % ticks === 0) camera.frame(body, 1 / hz, false, battle.locked?.center() ?? null, 0)
@@ -155,6 +156,55 @@ test('Mercado | expirar o confronto solta a mira e o novo disparo atinge uma má
   const hit = battle.events.find(e => e.type === 'hit')
   assert.ok(hit?.unit && arena.units.includes(hit.unit))
 })
+
+for (const hz of [30, 60, 120, 144, 240]) {
+  test(`Mercado | troca lateral única e retorno ao giro livre a ${hz} Hz`, () => {
+    for (const device of ['keys', 'wheel', 'ps']) for (const side of [-1, 1]) {
+      const { controls, battle, arena, camera, body, step } = encounter('mercado')
+      const { buttons, axes, pad } = dualSense()
+      const desired = side > 0 ? 0 : 2
+      let ticks = 0
+      const trace: number[] = []
+      function frame() {
+        if (device === 'ps') controls.poll([pad])
+        camera.input(controls, 1 / hz, defaults, controls.held('aim'), !!battle.locked)
+        ticks += 120
+        while (ticks >= hz) {
+          ticks -= hz
+          step(1 / hz)
+          const selected = battle.locked?.index
+          if (selected !== undefined && trace.at(-1) !== selected) trace.push(selected)
+        }
+        camera.frame(body, 1 / hz, controls.held('aim'), battle.locked?.center() ?? null, 0)
+      }
+      const lock = (down: boolean) => {
+        if (device === 'ps') buttons[11].pressed = down
+        else controls.key('KeyX', down)
+      }
+      if (device === 'ps') buttons[6].value = .45
+      lock(true)
+      frame()
+      lock(false)
+      for (let i = 0; i < hz / 4; i++) frame()
+      assert.equal(battle.locked?.index, 1)
+      if (device === 'keys') controls.key(side > 0 ? 'ArrowRight' : 'ArrowLeft', true)
+      if (device === 'wheel') controls.wheel(side * 100)
+      if (device === 'ps') axes[2] = side * .92
+      for (let i = 0; i < hz / 2; i++) frame()
+      assert.deepEqual(trace, [1, desired], device)
+      const uv = arena.units[desired].center().clone().project(camera.camera)
+      assert.ok(Math.abs(uv.x) < .1, `${device}, lado ${side}, erro horizontal ${uv.x}`)
+      lock(true)
+      frame()
+      lock(false)
+      for (let i = 0; i < 3; i++) frame()
+      assert.equal(battle.locked, null)
+      const yaw = camera.yaw
+      for (let i = 0; i < hz / 8; i++) frame()
+      if (device !== 'wheel') assert.ok((camera.yaw - yaw) * side > .15)
+    }
+  })
+}
 
 test('mira travada continua no centro quando uma parede encurta o braço da câmera', () => {
   const body = { pos: v(), vel: v(), mode: 'ground' as const }

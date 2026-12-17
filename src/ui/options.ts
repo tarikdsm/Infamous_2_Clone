@@ -28,6 +28,7 @@ export const options: Choice[][] = [
     { name:'Inverter eixo vertical', field:'invert',description:'Mover o mouse ou a alavanca para cima aponta a câmera para baixo.' },
     { name:'Assistência de mira', field:'assist',description:'Ajuda a mirar em máquinas visíveis perto do centro da tela.' },
     { name:'Vibração', field:'vibrate',description:'Usa a vibração quando o navegador e o controle permitem.' },
+    { name:'Fantasma nas provas', field:'ghost',description:'Mostra a sua melhor corrida e a diferença de tempo em cada arco. Cada novo recorde grava a trajetória neste dispositivo.' },
   ],
   [
     { name:'Volume geral', field:'volume',description:'Controla todas as fontes de áudio do jogo.',step:.05 },

@@ -14,6 +14,7 @@ Este primeiro distrito é uma área livre para testar a movimentação, a câmer
 - Corra em direção a um prédio ou poste para subir. Mantenha o salto pressionado durante a descida para planar. Para descer sem se prender a novos apoios, segure **C** ou **L1**.
 - Abra o mapa, selecione o Largo do Mercado e experimente o combate. Um ataque do alto tem mais alcance e força. A onda elétrica afasta máquinas próximas. Recupere carga nos fios, nos postes ou em uma das 32 caixas elétricas sinalizadas.
 - Encontre 20 células, complete três provas cronometradas e vença três arenas. As preferências, células, arenas concluídas e melhores tempos ficam no armazenamento local deste navegador.
+- Volte à prova para correr com o fantasma de sua melhor volta. Cada arco mostra a diferença de tempo. Em **Opções → Controles** você pode ocultá-lo. Só ficam gravadas as trajetórias de até três minutos.
 
 ## Como jogar localmente
 
@@ -51,6 +52,7 @@ Conecte um controle compatível com o mapeamento padrão de Gamepad e pressione 
 | Absorver carga | Segurar R | △ | Y |
 | Mirar e disparar | Botões direito e esquerdo | L2 e R2 | LT e RT |
 | Fixar ou liberar alvo | X | R3 | RS |
+| Trocar alvo fixado | Roda do mouse ou ← → | Toque lateral no analógico direito | Toque lateral no analógico direito |
 | Trocar ombro | G | Direcional → | Direcional → |
 | Mapa e provas | M ou Tab | Create ou clique no painel tátil | View |
 | Iniciar ou encerrar prova | T | Direcional ↑ | Direcional ↑ |
@@ -73,6 +75,7 @@ O jogo usa TypeScript, Three.js, WebGL 2 e Web Audio. A simulação avança com 
 - [Projeto](docs/projeto.md) e [plano de entrega](docs/superpowers/plans/2026-12-17-linha-viva.md)
 - [Cidade](docs/cidade.md), [pedestres e aves](docs/vida.md) e [trânsito](docs/transito.md)
 - [Íris](docs/heroina.md), [movimentação](docs/movimento.md) e [máquinas](docs/maquinas.md)
+- [Repetição da melhor volta e tempos parciais](docs/fantasma.md)
 - [Revisão de combate e câmera](docs/revisao-jogavel.md)
 - [Validação dos controles no navegador](docs/qa-controles.md)
 - [Origem das imagens e músicas, créditos e licenças](docs/arte.md)

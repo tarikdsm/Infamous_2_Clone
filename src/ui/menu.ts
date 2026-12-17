@@ -177,7 +177,10 @@ export class Menus {
       const status=target.kind==='arena' ? record?'Melhor tempo  '+timeString(record):'Arena de combate':target.pos.y>1?'Cobertura a '+target.pos.y+' m':'Nível da rua'
       info.textContent=distance+' m   /   '+status
       get('[data-action="pin"] span',this.content).textContent=g.activities.waypoint===target?'Desmarcar':'Marcar'
-    } else if(route) info.textContent=route.gates.length+' arcos   /   '+route.start.name
+    } else if(route) {
+      const rival=g.save.settings.ghost && g.ghost.has(route,g.save.records[route.id])
+      info.textContent=route.gates.length+' arcos   /   '+route.start.name+(rival?'   /   Fantasma':'')
+    }
   }
   private hover(e: PointerEvent) {
     if(e.pointerType!=='mouse' && e.pointerType!=='pen') return
