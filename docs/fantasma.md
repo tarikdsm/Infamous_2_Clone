@@ -29,6 +29,12 @@ Cada aba continua usando o áudio, a qualidade e os controles aplicados pelos pr
 
 Antes de trocar uma gravação, o jogo valida o tempo numérico e o arquivo existente. Um replay válido mais rápido ou empatado tem prioridade. Se a leitura for bloqueada, o jogo evita substituir dados que não conseguiu comparar. Se faltar espaço, as alterações pendentes permanecem na memória e a próxima largada tenta gravá-las novamente. Fechar todas as abas antes que o navegador aceite a gravação pode descartar mudanças ainda pendentes.
 
+### Gravações pendentes
+
+`hasPendingSave(save)` indica que a aba tentou salvar progresso ou preferências e a gravação falhou, inclusive quando o armazenamento permite apenas leitura. `ghost.hasPending(save)` verifica se há uma volta válida na memória, ainda sem confirmação no disco e com o mesmo tempo do recorde atual. As consultas não acessam o armazenamento. Um recorde antigo sem fantasma ou uma chave de replay vazia não gera aviso.
+
+Para repetir a gravação, chame `syncProgress(save)` e depois `ghost.retryPending(save)`. A primeira chamada reúne as melhorias de outras abas e tenta gravar os tempos. A segunda verifica somente as voltas pendentes que ainda correspondem aos recordes. Uma volta que empatou com outra já gravada usa a cópia existente. Uma importação pode resolver a pendência do progresso sem interferir em uma alteração de preferências que a aba ainda precisa salvar. A exportação manual preserva o progresso e as voltas disponíveis, mas não inclui preferências.
+
 O conteúdo é um bloco binário em Base64. O cabeçalho identifica a versão, a planta da prova, a quantidade de arcos, a duração e a última amostra. Os tempos dos arcos usam passos inteiros de 1/120 s. Há uma pose a cada seis passos e uma pose final exata quando a chegada cai entre duas amostras.
 
 | Campo da pose | Tamanho | Representação |

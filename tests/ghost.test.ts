@@ -206,12 +206,26 @@ test('uma escrita simultânea mais lenta é reconciliada pelo evento entre abas'
   try {
     const active = new RaceGhost(hero)
     assert.ok(active.has(fast.route, best))
-    const dispatch = () => {
-      disk.setItem(key, late)
-      page.dispatchEvent(Object.assign(new Event('storage'), { key, storageArea: disk, newValue: late }))
+    const write = disk.setItem
+    const dispatch = (value = late) => {
+      write(key, value)
+      page.dispatchEvent(Object.assign(new Event('storage'), { key, storageArea: disk, newValue: value }))
     }
     dispatch()
     assert.equal(disk.getItem(key), original)
+    assert.ok(!active.hasPending(fast.save))
+    disk.setItem = () => { throw Error('QuotaExceededError') }
+    dispatch()
+    assert.equal(disk.getItem(key), late)
+    assert.ok(active.hasPending(fast.save))
+    dispatch(original)
+    assert.ok(!active.hasPending(fast.save))
+    dispatch()
+    assert.ok(active.hasPending(fast.save))
+    disk.setItem = write
+    active.retryPending(fast.save)
+    assert.equal(disk.getItem(key), original)
+    assert.ok(!active.hasPending(fast.save))
     active.dispose()
     dispatch()
     assert.equal(disk.getItem(key), late)

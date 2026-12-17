@@ -44,6 +44,8 @@ export class Menus {
   private actions=get('#actions')
   private poster=get('#poster')
   private gpu=get('#gpu')
+  private saveWarning=get('#save-pending')
+  private pending=false
   private listeners = new AbortController()
   private get c() { return this.game.input }
 
@@ -91,6 +93,9 @@ export class Menus {
   }
   private chrome() {
     const d=this.device=this.c.device
+    this.pending=this.game.savePending
+    this.menu.toggleAttribute('data-pending',this.pending)
+    this.saveWarning.hidden=!this.pending || (this.screen!=='pause' && this.screen!=='home')
     this.gpu.hidden=!['home','pause','options'].includes(this.screen)
     this.showGpu()
     this.legend.innerHTML=footer(this.screen,this.page,d)
@@ -326,6 +331,7 @@ export class Menus {
       case 'applyZone': this.calibration?.confirm();this.back();return
       case 'testRumble': void this.calibration?.test();return
       case 'defaultZone': this.calibration?.defaults();return
+      case 'goProgress': this.show('options',0,3);return
       case 'exportProgress': downloadProgress(g);return
       case 'importProgress': openProgress(g);return
       case 'repeatHints':
@@ -392,7 +398,7 @@ export class Menus {
       else if(c.press('help')) this.show('guide')
       return
     }
-    if(this.device!==c.device) {
+    if(this.device!==c.device || this.pending!==g.savePending) {
       this.chrome()
       if(this.screen==='guide') get('#command-table').innerHTML=commandTable(this.page,this.device)
     }

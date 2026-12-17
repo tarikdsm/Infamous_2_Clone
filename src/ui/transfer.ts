@@ -11,7 +11,8 @@ function tallies(g: Game) {
 }
 export function transferPanel(g:Game) {
   return `<div class="tallies">${tallies(g)}</div>
-    <p class="progress-note">O progresso fica neste navegador. Use um arquivo para mudar de dispositivo ou levar suas conquistas para a versão portátil.</p>
+    <p class="progress-note local">O progresso fica neste navegador. Use um arquivo para mudar de dispositivo ou levar suas conquistas para a versão portátil.</p>
+    <p class="progress-note unsaved" role="alert">O navegador não conseguiu salvar tudo. Guarde suas conquistas em um arquivo antes de sair. O arquivo não inclui preferências.</p>
     <button data-row="0" class="option row" data-action="exportProgress">Salvar em arquivo ${icon('next')}</button>
     <button data-row="1" class="option row" data-action="importProgress">Carregar arquivo ${icon('next')}</button>
     <input type="file" id="progress-file" accept=".json,application/json" hidden>

@@ -1,12 +1,16 @@
 import type { Group, Vector3 } from 'three'
 import type { Activities, Route } from '../activities.ts'
 import type { Hero, MotionState } from '../contracts.ts'
-import { readSave } from '../save.ts'
+import { hasPendingSave, readSave, type Save } from '../save.ts'
 import { GhostModel } from './model.ts'
 import { Recorder, Tape, type Store } from './tape.ts'
 
 const key = (route: Route) => 'linhaviva.ghost.v1.' + route.id
-type Entry = { record: number; tape: Tape | null; persisted: boolean }
+type Entry = { record: number; tape: Tape | null; persisted: boolean; awaitingRecord?: boolean }
+
+function pending(entry: Entry, record: number) {
+  return !entry.persisted && !!entry.tape && entry.record === record
+}
 
 /** Isolated time-trial recording and presentation. It never moves the player. */
 export class RaceGhost {
@@ -33,8 +37,13 @@ export class RaceGhost {
         const disk = window.localStorage
         if (event.storageArea !== disk || event.newValue !== disk.getItem(event.key)) return
         const incoming = event.newValue && Tape.read(route, null, event.newValue)
-        if (incoming && entry.tape && incoming.end > entry.tape.end) {
-          this.persist(route, entry)
+        if (incoming && entry.tape) {
+          if (incoming.end > entry.tape.end) {
+            entry.persisted = false
+            this.persist(route, entry)
+          } else if (incoming.end === entry.tape.end) {
+            this.cache.set(route, { record: entry.record, tape: incoming, persisted: true })
+          } else this.cache.delete(route)
         } else if (!entry.tape || entry.persisted) this.cache.delete(route)
       } catch { /* The previous local replay remains usable. */ }
       return
@@ -69,7 +78,7 @@ export class RaceGhost {
   // replay wins a tie, including one that has not yet reached storage.
   receiveReplay(route: Route, record: number, tape: Tape, saved: boolean) {
     const current = this.find(route, record)
-    const entry = current ?? { record, tape, persisted: false }
+    const entry = current ?? { record, tape, persisted: false, awaitingRecord: !saved }
     this.cache.set(route, entry)
     // Storage may have been cleared since a cached replay was last used.
     // persist checks the current slot and skips writes for matching tapes.
@@ -81,12 +90,13 @@ export class RaceGhost {
     return { changed: !current && !!accepted?.tape, saved: !!accepted?.persisted }
   }
 
-  private save(route: Route, record: number) {
+  private save(route: Route, save: Save) {
     if (!this.recorder) return
+    const record = save.records[route.id]
     const raw = this.recorder.finish(record)
     const tape = Tape.read(route, record, raw)
     if (!tape) return
-    const entry = { record, tape, persisted: false }
+    const entry = { record, tape, persisted: false, awaitingRecord: hasPendingSave(save, this.storage) }
     this.cache.set(route, entry)
     this.persist(route, entry, raw)
   }
@@ -99,7 +109,9 @@ export class RaceGhost {
       const saved = readSave(disk).records[route.id]
       // A quota failure may have prevented the corresponding numeric record
       // from reaching disk. Leave the old matching tape intact in that case.
-      if ((saved !== undefined || !this.storage) && saved !== record) return
+      // An injected tape-only store may have no numeric slot. A known
+      // profile write failure must still wait for its matching record.
+      if ((saved !== undefined || !this.storage || entry.awaitingRecord) && saved !== record) return
       const value = disk.getItem(key(route))
       const other = value && Tape.read(route, null, value)
       if (other && other.end <= tape.end) {
@@ -114,6 +126,19 @@ export class RaceGhost {
 
   get hasReplay() { return !!this.replay }
   has(route: Route, record?: number) { return !!this.read(route, record) }
+
+  hasPending(save: Pick<Save, 'records'>): boolean {
+    for (const [route, entry] of this.cache) {
+      if (pending(entry, save.records[route.id])) return true
+    }
+    return false
+  }
+
+  retryPending(save: Pick<Save, 'records'>): void {
+    for (const [route, entry] of this.cache) {
+      if (pending(entry, save.records[route.id])) this.persist(route, entry)
+    }
+  }
 
   start(route: Route, record?: number) {
     this.cancel()
@@ -152,7 +177,7 @@ export class RaceGhost {
       // A deterministic run can exactly tie a record from a version without
       // ghosts. Fill that missing replay without changing the saved time.
       if ((event.personalBest || !this.replay) && event.elapsed === activity.save.records[route.id]) {
-        this.save(route, event.elapsed)
+        this.save(route, activity.save)
       }
       this.recorder = null
       this.root.visible = false

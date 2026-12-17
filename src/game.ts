@@ -1,7 +1,7 @@
 import { MathUtils, Vector3 } from 'three'
 import { angleDelta, FollowCamera } from './camera.ts'
 import { Controls, worldMove } from './input.ts'
-import { type Save, watchProgress, writeSave } from './save.ts'
+import { type Save, hasPendingSave, syncProgress, watchProgress, writeSave } from './save.ts'
 import type { City, Hero, Landmark, MotionEvent, MotionInput } from './contracts.ts'
 import { AudioEngine } from './audio/index.ts'
 import { Activities, timeString, splitString, type Route } from './activities.ts'
@@ -140,6 +140,16 @@ export class Game {
     this.battle.clearQueuedAttacks()
     this.input.setPlaying(false)
     this.audio.setPaused(true)
+    this.retrySave()
+  }
+  get savePending() {
+    return hasPendingSave(this.save) || this.ghost.hasPending(this.save)
+  }
+  retrySave() {
+    if (!this.savePending) return
+    // Reconcile records across tabs before persisting their matching replays.
+    syncProgress(this.save)
+    this.ghost.retryPending(this.save)
   }
   private warp(p: Vector3, yaw: number, savePoint = true) {
     this.player.teleport(p)

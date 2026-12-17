@@ -7,7 +7,7 @@ import { Recorder } from '../src/ghost/tape.ts'
 import { createHero } from '../src/hero/index.ts'
 import { CollisionWorld, MotionController } from '../src/motion/index.ts'
 import { exportProgress, importProgress, maxProgressBytes } from '../src/progress.ts'
-import { readSave, writeSave } from '../src/save.ts'
+import { hasPendingSave, readSave, syncProgress, writeSave } from '../src/save.ts'
 import { idle, v } from './motion.fixtures.ts'
 
 const city = createCityLayout(), world = new CollisionWorld(city)
@@ -253,6 +253,8 @@ test('sem acesso, sem cota ou com uma gravação pendente, a sessão é exportá
     if (block === 'save') storage.full = '.save.'
     if (block === 'one replay') storage.full = '.ghost.v1.reta'
     assert.deepEqual(importProgress(to, raw), { changed: true, saved: false, replays: 3 }, block)
+    assert.equal(hasPendingSave(to.save), block !== 'one replay')
+    assert.ok(to.ghost.hasPending(to.save))
     assert.equal(to.save.records.reta, 17)
     assert.ok(to.activities.routes.every(r => to.ghost.has(r, 17)))
     assert.deepEqual(JSON.parse(exportProgress(to)), JSON.parse(raw))
@@ -263,6 +265,8 @@ test('sem acesso, sem cota ou com uma gravação pendente, a sessão é exportá
     } else assert.deepEqual(storage.data, before)
     storage.full = storage.deny = ''
     assert.deepEqual(importProgress(to, raw), { changed: false, saved: true, replays: 0 })
+    assert.ok(!hasPendingSave(to.save))
+    assert.ok(!to.ghost.hasPending(to.save))
     const loaded = profile(storage)
     assert.deepEqual(JSON.parse(exportProgress(loaded)), JSON.parse(raw))
   }
@@ -312,6 +316,20 @@ test('uma volta da Reta feita no primeiro perfil reproduz todas as parciais apó
   const reopened = profile(to.storage)
   race(reopened, true)
   assert.equal(exportProgress(reopened), raw)
+
+  // A first race can fill the profile key even when the replay key is writable.
+  const waiting = profile()
+  waiting.storage.full = '.save.'
+  race(waiting, false)
+  assert.ok(hasPendingSave(waiting.save))
+  assert.ok(waiting.ghost.hasPending(waiting.save))
+  assert.equal(waiting.storage.data.size, 0)
+  assert.equal(exportProgress(waiting), raw)
+  waiting.storage.full = ''
+  syncProgress(waiting.save)
+  waiting.ghost.retryPending(waiting.save)
+  assert.ok(!hasPendingSave(waiting.save) && !waiting.ghost.hasPending(waiting.save))
+  assert.equal(exportProgress(profile(waiting.storage)), raw)
 })
 
 test('reimportar restaura uma chave apagada mesmo se a volta ainda estiver em memória', () => {
@@ -320,5 +338,71 @@ test('reimportar restaura uma chave apagada mesmo se a volta ainda estiver em me
   assert.ok(ghost.has(activities.routes[0], 20))
   storage.data.delete('linhaviva.ghost.v1.reta')
   assert.ok(importProgress(original, raw).saved)
+  assert.equal(exportProgress(profile(storage)), raw)
+})
+
+test('uma importação bem-sucedida não descarta uma preferência pendente nem desfaz a de outra aba', () => {
+  const from = source(), to = profile(), other = profile(to.storage)
+  other.save.settings.volume = 0
+  assert.ok(writeSave(other.save))
+  to.storage.full = '.save.'
+  to.save.settings.weather = 'storm'
+  assert.equal(writeSave(to.save), false)
+  to.storage.full = ''
+  assert.ok(importProgress(to, exportProgress(from)).saved)
+  assert.ok(hasPendingSave(to.save))
+  assert.equal(readSave(to.storage).settings.weather, 'sunset')
+  assert.ok(!to.ghost.hasPending(to.save))
+  syncProgress(to.save)
+  assert.ok(!hasPendingSave(to.save))
+  assert.equal(readSave(to.storage).settings.weather, 'storm')
+  assert.equal(readSave(to.storage).settings.volume, 0)
+})
+
+test('reenvia só fitas pendentes do tempo atual e mantém um empate que outra aba já gravou', () => {
+  const to = profile(), raw = exportProgress(source()), { storage, save, ghost, activities } = to
+  const [reta, circuito] = activities.routes
+  assert.ok(!ghost.has(reta, 20))
+  assert.ok(!ghost.hasPending({ records: { reta: 20 } }))
+  ghost.retryPending({ records: { reta: 20 } })
+  assert.equal(storage.writes, 0)
+  storage.full = '.ghost.'
+  assert.equal(importProgress(to, raw).saved, false)
+  assert.equal(hasPendingSave(save), false)
+  assert.ok(ghost.hasPending(save))
+  assert.ok(!ghost.hasPending({ records: { reta: 20 + 1e-9 } }))
+  storage.full = ''
+  const other = readSave(storage)
+  other.records.reta = 16
+  assert.ok(writeSave(other))
+  const fast = track(reta, 16), tie = track(circuito, 20, -1)
+  storage.setItem('linhaviva.ghost.v1.reta', fast)
+  storage.setItem('linhaviva.ghost.v1.circuito', tie)
+  syncProgress(save)
+  const before = storage.writes
+  ghost.retryPending(save)
+  assert.ok(!ghost.hasPending(save))
+  assert.equal(storage.writes, before + 1)
+  assert.equal(storage.getItem('linhaviva.ghost.v1.reta'), fast)
+  assert.equal(storage.getItem('linhaviva.ghost.v1.circuito'), tie)
+  assert.equal(storage.getItem('linhaviva.ghost.v1.farol'), JSON.parse(raw).replays.farol)
+  ghost.retryPending(save)
+  assert.equal(storage.writes, before + 1)
+})
+
+test('em perfil vazio, reenvio não deixa uma gravação órfã se o tempo ainda não coube no disco', () => {
+  const to = profile(), raw = exportProgress(source())
+  const { storage, save, ghost } = to
+  storage.full = '.save.'
+  assert.ok(!importProgress(to, raw).saved)
+  assert.ok(hasPendingSave(save) && ghost.hasPending(save))
+  syncProgress(save)
+  ghost.retryPending(save)
+  assert.equal(storage.data.size, 0)
+  assert.ok(hasPendingSave(save) && ghost.hasPending(save))
+  storage.full = ''
+  syncProgress(save)
+  ghost.retryPending(save)
+  assert.ok(!hasPendingSave(save) && !ghost.hasPending(save))
   assert.equal(exportProgress(profile(storage)), raw)
 })

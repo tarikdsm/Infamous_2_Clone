@@ -3,7 +3,7 @@ import test from 'node:test'
 import { Activities } from '../src/activities.ts'
 import { createCityLayout } from '../src/city/layout.ts'
 import { CollisionWorld } from '../src/motion/index.ts'
-import { readSave, watchProgress, writeSave } from '../src/save.ts'
+import { hasPendingSave, readSave, syncProgress, watchProgress, writeSave } from '../src/save.ts'
 
 const key = 'linhaviva.save.v1'
 const city = createCityLayout(), world = new CollisionWorld(city)
@@ -16,6 +16,32 @@ function storage() {
     setItem(k: string, value: string) { values.set(k, value) },
   }
 }
+
+test('a consulta de pendências não grava nem lê o disco e distingue acesso só de leitura', () => {
+  const disk = storage()
+  let reads = 0
+  const readOnly: Partial<Storage> & Pick<Storage, 'getItem'> = {
+    getItem(k) { reads++; return disk.getItem(k) },
+  }
+  const save = readSave(readOnly)
+  assert.equal(hasPendingSave(save), false)
+  save.cells.push('porto-3')
+  assert.equal(writeSave(save), false)
+  const count = reads
+  assert.equal(hasPendingSave(save), true)
+  assert.equal(hasPendingSave(save), true)
+  assert.equal(reads, count)
+  const other = readSave(disk)
+  other.settings.volume = 0
+  other.cells.push('rede-1')
+  assert.ok(writeSave(other))
+  assert.equal(hasPendingSave(other), false)
+  readOnly.setItem = disk.setItem
+  syncProgress(save)
+  assert.equal(hasPendingSave(save), false)
+  assert.deepEqual(readSave(disk).cells.sort(), ['porto-3', 'rede-1'])
+  assert.equal(readSave(disk).settings.volume, 0)
+})
 
 test('Farol na aba A, silenciar na B e nova coleta na A preservam conquistas e áudio', () => {
   const disk = storage()
@@ -129,14 +155,17 @@ test('uma falha de leitura não autoriza gravação às cegas e uma falha de cot
   b.settings.weather = 'night'
   b.cells.push('rede-4')
   assert.equal(writeSave(b, flaky), false)
+  assert.ok(hasPendingSave(b))
   assert.deepEqual(readSave(disk).cells, ['porto-2'])
   reads = true
   writes = false
   assert.equal(writeSave(b, flaky), false)
+  assert.ok(hasPendingSave(b))
   assert.deepEqual(b.cells.sort(), ['porto-2', 'rede-4'])
   assert.deepEqual(readSave(disk).cells, ['porto-2'])
   writes = true
   assert.ok(writeSave(b, flaky))
+  assert.ok(!hasPendingSave(b))
   const latest = readSave(disk)
   assert.deepEqual(latest.cells.sort(), ['porto-2', 'rede-4'])
   assert.equal(latest.settings.volume, 0)
@@ -151,8 +180,10 @@ test('um recorde pendente por cota é reenviado antes da próxima largada quando
   for (const gate of a.selected.gates) a.step(2, gate.pos)
   assert.equal(a.save.records.reta, 12)
   assert.equal(disk.getItem(key), null)
+  assert.ok(hasPendingSave(a.save))
   disk.setItem = persist
   a.start()
+  assert.ok(!hasPendingSave(a.save))
   assert.equal(readSave(disk).records.reta, 12)
 })
 
@@ -195,6 +226,7 @@ test('eventos concorrentes reúnem progresso na aba ociosa sem ciclo de gravaç�
     disk.setItem = (k, value) => { count++; persist(k, value) }
     dispatch(incoming)
     assert.equal(count, 1)
+    assert.equal(hasPendingSave(save), false)
     assert.deepEqual(readSave(disk).cells.sort(), ['porto-3', 'rede-0'])
     assert.equal(readSave(disk).records.reta, 11)
     assert.equal(readSave(disk).settings.volume, 0)
@@ -203,6 +235,15 @@ test('eventos concorrentes reúnem progresso na aba ociosa sem ciclo de gravaç�
     dispatch(disk.getItem(key)!)
     dispatch(incoming)
     assert.equal(count, 1)
+    disk.setItem = () => { throw Error('QuotaExceededError') }
+    const partial = JSON.stringify({ cells: ['porto-3'] })
+    persist(key, partial)
+    dispatch(partial)
+    assert.equal(hasPendingSave(save), true)
+    const repaired = JSON.stringify({ cells: ['porto-3', 'rede-0'], records: { reta: 11 } })
+    persist(key, repaired)
+    dispatch(repaired)
+    assert.equal(hasPendingSave(save), false)
     stop()
     dispatch(JSON.stringify({ cells: ['rede-1'] }))
     assert.equal(activities.cells.filter(c => c.collected).length, 2)

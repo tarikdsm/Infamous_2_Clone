@@ -46,6 +46,19 @@ type Writer = Pick<Storage, 'setItem'> & Partial<Pick<Storage, 'getItem'>>
 // successful edits separately from the preferences currently on disk.
 const sessions = new WeakMap<Save, { local: Settings; storage?: Reader; pending?: boolean }>()
 
+/** Safe for the HUD. No storage access or retry occurs during a status check. */
+export function hasPendingSave(save: Save, storage?: Reader): boolean {
+  const session = sessions.get(save)
+  return session?.pending === true && (!storage || session.storage === storage)
+}
+
+function refused(save: Save) {
+  const session = sessions.get(save)
+  if (session) session.pending = true
+  else sessions.set(save, { local: { ...defaults }, pending: true })
+  return false
+}
+
 function clean(raw: Partial<Save>, base: Readonly<Settings> = defaults): Save {
   const result: Save = { settings: { ...base }, records: {}, cells: [], arenas: [] }
   const settings = raw.settings
@@ -121,22 +134,35 @@ export function progressSnapshot(save: Save): Progress {
   return result
 }
 
+// Imports and other tabs can finish saving progress, but they must not
+// silently clear pending preferences or revert settings from the other tab.
+function persistProgress(save: Save, disk: Reader | null, latest: Save | null) {
+  const next = latest ?? clean({ settings: save.settings })
+  if (mergeProgress(next, clean(save))) {
+    try {
+      if (!disk?.setItem) return refused(save)
+      disk.setItem(key, JSON.stringify(next))
+    } catch { return refused(save) }
+  } else if (!latest) return !!disk
+  const session = sessions.get(save)
+  if (session?.pending) {
+    session.pending = false
+    for (const field of fields) {
+      if (save.settings[field] === session.local[field]) continue
+      if (save.settings[field] === next.settings[field]) {
+        Object.assign(session.local, { [field]: save.settings[field] })
+      } else session.pending = true
+    }
+  }
+  return true
+}
+
 /** Apply only a fully validated file, preserving local object identities. */
 export function receiveProgress(save: Save, incoming: Progress) {
   const { disk, latest } = transferStorage(save)
   if (latest) mergeProgress(save, latest)
   const changed = mergeProgress(save, incoming)
-  const next = latest ?? clean({ settings: save.settings })
-  if (!mergeProgress(next, clean(save))) return { changed, saved: !!disk }
-  try {
-    if (disk?.setItem) {
-      disk.setItem(key, JSON.stringify(next))
-      return { changed, saved: true }
-    }
-  } catch { /* Keep the merged in-memory copy for retry or immediate export. */ }
-  const session = sessions.get(save)
-  if (session) session.pending = true
-  return { changed, saved: false }
+  return { changed, saved: persistProgress(save, disk, latest) }
 }
 
 /** Storage is optional. A corrupt or newer save cannot block the title screen. */
@@ -179,7 +205,7 @@ export function watchProgress(save: Save) {
       mergeProgress(save, latest)
       // Only repair missing progress. Keep the latest disk preferences and
       // avoid sending another storage event when both tabs already agree.
-      if (mergeProgress(latest, clean(save))) disk.setItem(key, JSON.stringify(latest))
+      persistProgress(save, disk, latest)
     } catch { /* Keep both tabs playable when storage is denied or full. */ }
   }
   window.addEventListener('storage', changed)
@@ -191,9 +217,9 @@ export function writeSave(save: Save, storage?: Writer): boolean {
   const session = sessions.get(save)
   try {
     const disk = storage ?? session?.storage ?? window.localStorage
-    if (!disk.setItem) return false
     const latest = disk.getItem ? decode(disk.getItem(key), session?.local) : null
     if (latest) mergeProgress(save, latest)
+    if (!disk.setItem) return refused(save)
     const next = clean(save)
     const local = { ...next.settings }
     if (latest && session) {
@@ -206,8 +232,5 @@ export function writeSave(save: Save, storage?: Writer): boolean {
     disk.setItem(key, JSON.stringify(next))
     sessions.set(save, { local, storage: session?.storage })
     return true
-  } catch {
-    if (session) session.pending = true
-    return false
-  }
+  } catch { return refused(save) }
 }

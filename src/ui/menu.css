@@ -65,6 +65,16 @@ kbd.face { border-radius:50%; height:1.81em; padding:.17em; min-width:1.81em }
   color:#f6f7e8; font:600 .87em var(--display); text-shadow:0 1px 5px #00111b,0 1px 8px #000;
 }
 #gpu::before { content:''; width:.42em; height:.42em; background:var(--ice); box-shadow:0 0 .5em #60f6ff9e; transform:skew(-12deg) }
+#save-pending {
+  position:absolute; right:4vw; bottom:11vh; max-width:49vw;
+  font-size:.94em; line-height:1.36; background:#061a23ef;
+  border-left:.24em solid var(--gold); padding:.69em 1.05em .8em;
+}
+#save-pending strong { display:block; text-transform:uppercase; color:var(--gold); font:700 1.14em/1.35 var(--display); letter-spacing:.07em }
+#save-pending:hover { background:#0d3444 }
+@media(max-aspect-ratio:1/1) {
+  #save-pending { bottom:9.5vh; max-width:86vw; font-size:.87em }
+}
 @media(max-aspect-ratio:6/5) {
   #gpu { bottom:auto; top:11vh }
   body[data-screen=options] #gpu { display:none }
@@ -119,6 +129,8 @@ body[data-screen=options] #menu,body[data-screen=guide] #menu,body[data-screen=p
 .tallies .ico { margin-right:.42em; color:var(--ice) }
 .tallies b { display:block; margin-top:.28em; font:700 2em/1 var(--display); font-variant-numeric:tabular-nums }
 .settings .progress-note { margin:.83em .55em; max-width:34em; color:#c5d5da; font-size:.92em; line-height:1.42 }
+.settings .unsaved { color:var(--gold) }
+#menu[data-pending] .progress-note.local, #menu:not([data-pending]) .progress-note.unsaved { display:none }
 @media(max-width:480px) {
   .tallies { gap:.4em; font-size:.9em }
   .settings .tabs { gap:.75em; font-size:.92em }

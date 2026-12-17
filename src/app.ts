@@ -65,9 +65,11 @@ export async function init(canvas: HTMLCanvasElement) {
   }
   window.addEventListener('resize',resize,{signal})
   document.addEventListener('visibilitychange',()=>{
+    if(document.hidden) game.retrySave()
     audio.setHidden(document.hidden)
     last=performance.now()
   },{signal})
+  window.addEventListener('pagehide',()=>game.retrySave(),{signal})
   canvas.addEventListener('webglcontextlost',()=>{
     game.pause()
     audio.setHidden(true)
