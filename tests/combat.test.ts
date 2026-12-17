@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { Combat, type BattleInput } from '../src/combat/index.ts'
 import { CollisionWorld, MotionController } from '../src/motion/index.ts'
 import { box, floor, layout, north, v } from './motion.fixtures.ts'
+import { createCityLayout } from '../src/city/layout.ts'
 
 function fixture(blocked = false) {
   const map = layout(blocked ? [floor, box(1, v(-5, 0, -3.2), v(5, 5, -3))] : [floor])
@@ -89,4 +90,40 @@ test('enemy lock rejects occluded machines', () => {
   const b = fixture(true)
   b.tick({ lock: true })
   assert.equal(b.battle.locked, null)
+})
+
+test('rooftop boxes and industrial transformers are live only within sight and range', () => {
+  const source = { ...box(5,v(-5,0,-.7),v(-3,1.7,.7)), energized:true }
+  function tryDrain(x: number, barrier: boolean) {
+    const blocks = barrier ? [box(6,v(-2,0,-2),v(-1.75,4,2))] : []
+    const map = layout([floor,source,...blocks],v(x,0,0))
+    const world = new CollisionWorld(map)
+    const b = new Combat(world,map)
+    const player = new MotionController(world)
+    b.energy=0
+    b.step(1/120,player,{
+      origin:v(0,1,2),direction:north,aim:false,lock:false,shoot:false,melee:false,
+      pulse:false,drain:true,assist:true,pad:false,
+    })
+    return b
+  }
+  const nearby=tryDrain(0,false)
+  assert(nearby.canDrain)
+  assert.equal(nearby.action,'drain')
+  assert.equal(nearby.drainSource.x,-3)
+  assert(!tryDrain(0,true).canDrain)
+  assert(!tryDrain(14,false).canDrain)
+})
+
+test('the yellow breaker next to the starting arrow also supplies energy', () => {
+  const city = createCityLayout(), world = new CollisionWorld(city)
+  const player = new MotionController(world)
+  player.teleport(v(-12,10,52))
+  const battle = new Combat(world,city)
+  battle.step(1/120,player,{
+    origin:v(-12,11,52),direction:north,aim:false,lock:false,shoot:false,melee:false,
+    pulse:false,drain:true,assist:true,pad:false,
+  })
+  assert.equal(battle.action,'drain')
+  assert(battle.drainSource.x < -13 && battle.drainSource.y>=10)
 })

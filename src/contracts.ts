@@ -9,6 +9,8 @@ export interface Solid {
   max: Vector3
   kind: SolidKind
   climbable: boolean
+  /** Outdoor relay or transformer with the yellow voltage sign. */
+  energized?: boolean
 }
 export interface Pole {
   /** IDs for solids and poles belong to the same namespace. */

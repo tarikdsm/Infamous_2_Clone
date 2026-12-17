@@ -56,7 +56,9 @@ export function planCity(): Plan {
   function fixture(type: Fixture, x: number, z: number, w: number, d: number, h: number, y = 0) {
     const kind: SolidKind = y > 0 ? 'roof' : type === 'tree' || type === 'palm' ? 'tree'
       : ['car', 'bus', 'van'].includes(type) ? 'vehicle' : 'prop'
-    fixtures.push(site(type, kind, x, z, w, d, h, y))
+    const object=site(type, kind, x, z, w, d, h, y)
+    if (type==='relay' || type==='power') object.solid.energized=true
+    fixtures.push(object)
   }
   function building(type: Style, x: number, z: number, w: number, d: number, h: number, y = 0) {
     buildings.push(site(type, 'building', x, z, w, d, h, y))

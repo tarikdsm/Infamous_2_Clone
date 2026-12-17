@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import type { CityLayout, HeroAction, MotionState, Queries } from '../contracts.ts'
+import type { CityLayout, HeroAction, MotionState, Queries, Solid } from '../contracts.ts'
 import { Arena, stepUnit, Unit, visible, type Projectile } from './arena.ts'
 
 export interface BattleInput {
@@ -43,6 +43,7 @@ export class Combat {
   readonly aimDirection = new Vector3(0, 0, -1)
   readonly attackDir = new Vector3(0, 0, -1)
   readonly drainSource = new Vector3()
+  readonly transformers: Solid[]
   locked: Unit | null = null
   target: Unit | null = null
   action?: HeroAction
@@ -70,6 +71,7 @@ export class Combat {
 
   constructor(readonly world: Queries, private map: CityLayout) {
     this.arenas = map.landmarks.filter(l => l.kind === 'arena').map(l => new Arena(l))
+    this.transformers = map.solids.filter(s=>s.energized)
   }
   get progress() { return this.action ? Math.min(1, this.age / durations[this.action]) : 0 }
   get active() { return this.arenas.find(a => a.active) }
@@ -286,6 +288,18 @@ export class Combat {
         best = d
         this.drainSource.copy(A)
         this.canDrain = true
+      }
+    }
+    for (const s of this.transformers) {
+      // Touch the closest face. Keep the contact on this side of walls and roofs.
+      A.copy(this.chest).clamp(s.min,s.max)
+      const d=A.distanceToSquared(this.chest)
+      if (d>best || d>7.5**2) continue
+      const delta=B.subVectors(A,this.chest)
+      if (!this.world.raycast(this.chest,delta,Math.sqrt(d),0,s.id)) {
+        best=d
+        this.drainSource.copy(A)
+        this.canDrain=true
       }
     }
   }
