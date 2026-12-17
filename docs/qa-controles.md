@@ -35,13 +35,15 @@ A cada etapa o terminal mostra o resultado. As capturas numeradas ficam em `outp
 
 Na execução local de 17 de dezembro de 2026, o DualSense simulado registrou **00:12,11** na Reta da Maré e o Xbox simulado registrou **00:06,97** no Largo do Mercado. São tempos do cronômetro do jogo. O teste aceita variações entre execuções e compara o recorde salvo com o resultado da própria partida.
 
-## Zona morta e gatilhos
+## Foco, zona morta e gatilhos
 
 Para verificar apenas a leitura dos controles, sem abrir o navegador, execute os [testes de entrada](../tests/input.test.ts).
 
 ```sh
 node --import tsx --test tests/input.test.ts
 ```
+
+Os testes simulam a perda de foco de uma janela ainda visível e a troca de aba. Nos dois casos, a partida pausa e solta a mira, o disparo e os comandos de movimento. Ao voltar, solte os botões e gatilhos e deixe os analógicos no centro antes de confirmar **Continuar**. O jogo ignora um botão que já estava pressionado fora da janela. Ao abrir o jogo com foco, o primeiro toque já funciona.
 
 A zona morta considera a distância até o centro do analógico, inclusive nas diagonais. O ajuste vai de 5% a 35% em passos de um ponto percentual. O padrão ignora até 15% no analógico esquerdo, usado para movimento e menus, e até 13% no direito, usado para a câmera. O direito mantém dois pontos percentuais a menos. A partir desse limite, a resposta cresce até a inclinação máxima.
 
@@ -58,3 +60,4 @@ A simulação confirma os comandos entregues ao jogo e a solicitação de vibra�
 3. Teste L3 para correr. Aperte L2 devagar para mirar, mantenha a mira e aperte R2 para disparar. Solte primeiro R2 e depois L2. Confira se a mira continua ativa até soltar L2.
 4. Use Create para abrir o mapa, L1 e R1 para trocar de aba e Options para pausar. Desconecte o controle durante a partida e retome pelo teclado.
 5. No painel de calibração, acione o teste de vibração com quadrado no PlayStation, X no Xbox, F no teclado ou um clique. Compare a mensagem na tela com a resposta física dos motores. Em partida, compare o comportamento com Vibração ligada e desligada. Registre navegador, sistema e conexão.
+6. Em partida, mude de aba, segure ✕ ou A e volte sem soltar. A pausa deve continuar até um novo toque após soltar os comandos. Repita alternando para outra janela e mantendo o jogo visível ao fundo. Confira também se trocar de controle fora da janela conserva a pausa.

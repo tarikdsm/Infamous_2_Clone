@@ -266,15 +266,32 @@ async function run(page, url) {
   await visible('#reticle.focus')
   await page.mouse.click(640, 360)
   await page.waitForFunction(() => new DOMMatrix(document.querySelector('#charge').style.transform).a < 1)
+  // Playwright otherwise keeps document.hasFocus() true even on a background tab.
+  const focus=await page.context().newCDPSession(page)
+  await focus.send('Emulation.setFocusEmulationEnabled',{enabled:false})
   const other = await page.context().newPage()
   try {
     await other.bringToFront()
     await screen('pause')
     assert.ok(await page.evaluate(() => !document.pointerLockElement))
+    assert.equal(await page.evaluate(()=>document.hasFocus()),false)
+    await page.evaluate(()=>{
+      window.qaPad.connect('ps')
+      window.qaPad.input({accept:1})
+    })
   } finally {
     await page.bringToFront()
     await other.close()
+    await focus.detach()
   }
+  assert.equal(await page.evaluate(()=>document.hasFocus()),true)
+  await frames(8)
+  await screen('pause')
+  await hold()
+  await tap('accept')
+  await screen('play')
+  await connect(null)
+  await screen('pause')
   await page.mouse.up({ button: 'right' })
   await key('Enter')
   await screen('play')

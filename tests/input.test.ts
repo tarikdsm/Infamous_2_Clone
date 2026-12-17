@@ -1,4 +1,4 @@
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { Controls, padType, stick, worldMove } from '../src/input.ts'
@@ -9,6 +9,34 @@ function pad(id = 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c 
     id, index, connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
     buttons: Array.from({ length: 18 }, () => ({ value: 0, touched: false, pressed: false })),
   } as unknown as Gamepad
+}
+
+function attachControls(t: TestContext, initialFocus = true) {
+  let focused = initialFocus
+  const page = new EventTarget()
+  const doc = Object.assign(new EventTarget(), { hidden: false, hasFocus: () => focused })
+  for (const [name, value] of [['window', page], ['document', doc]] as const) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { value, configurable: true })
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, name, original)
+      else Reflect.deleteProperty(globalThis, name)
+    })
+  }
+  const input = new Controls()
+  input.attach(new EventTarget() as HTMLElement)
+  t.after(() => input.dispose())
+  return {
+    input,
+    focus(value: boolean) {
+      focused = value
+      page.dispatchEvent(new Event(value ? 'focus' : 'blur'))
+    },
+    hide(value: boolean) {
+      doc.hidden = value
+      doc.dispatchEvent(new Event('visibilitychange'))
+    },
+  }
 }
 
 test('a tap between simulation steps is consumed exactly once', () => {
@@ -258,6 +286,123 @@ test('desligar o controle durante uso do teclado mantém o movimento e a tecla d
   assert.equal(c.moveZ, -1)
   assert.ok(c.press('photo'))
   assert.ok(!c.held('aim'))
+})
+
+test('janela visível sem foco não aceita comandos e a pausa exige um novo toque após o repouso', t => {
+  const { input: c, focus } = attachControls(t)
+  const ps = pad()
+  let pauses = 0
+  c.onBlur = () => { pauses++; c.setPlaying(false) }
+  c.setPlaying(true)
+  Object.assign(ps.buttons[7], { value: .6 })
+  c.poll([ps])
+  assert.ok(c.held('shoot'))
+  focus(false)
+  assert.equal(pauses, 1)
+  assert.ok(!c.held('shoot') && !c.press('shoot'))
+  Object.assign(ps.buttons[7], { value: 0 })
+  c.poll([ps]) // Neutral while another window is active must not arm the menu.
+  Object.assign(ps.buttons[0], { pressed: true })
+  Object.assign(ps.axes, [0, -1, .95, 0])
+  c.poll([ps])
+  assert.ok(!c.press('jump') && !c.held('jump'))
+  assert.deepEqual([c.menuY, c.padLookX, c.consumeTargetSwitch()], [0, 0, 0])
+  focus(true)
+  c.poll([ps])
+  assert.ok(!c.press('jump') && !c.held('jump'))
+  Object.assign(ps.buttons[0], { pressed: false })
+  c.poll([ps])
+  assert.equal(c.menuY, 0)
+  Object.assign(ps.axes, [0, 0, 0, 0])
+  c.poll([ps])
+  Object.assign(ps.buttons[0], { pressed: true })
+  c.poll([ps])
+  assert.ok(c.press('jump') && !c.press('jump'))
+})
+
+test('a volta de uma aba oculta ignora confirmação e Options já pressionados fora do jogo', t => {
+  const { input: c, hide, focus } = attachControls(t)
+  const ps = pad()
+  let pauses = 0
+  c.onBlur = () => { pauses++; c.setPlaying(false) }
+  c.setPlaying(true)
+  c.poll([ps])
+  hide(true)
+  focus(false)
+  assert.equal(pauses, 1)
+  Object.assign(ps.buttons[0], { pressed: true })
+  Object.assign(ps.buttons[9], { pressed: true })
+  hide(false)
+  c.poll([ps])
+  assert.ok(!c.press('pause') && !c.press('jump'))
+  focus(true)
+  c.poll([ps])
+  assert.ok(!c.press('pause') && !c.press('jump'))
+  Object.assign(ps.buttons[0], { pressed: false })
+  Object.assign(ps.buttons[9], { pressed: false })
+  c.poll([ps])
+  Object.assign(ps.buttons[9], { pressed: true })
+  c.poll([ps])
+  assert.ok(c.press('pause'))
+})
+
+test('perda do controle com a aba oculta mantém a pausa mesmo ao voltar com outro controle', t => {
+  const { input: c, hide, focus } = attachControls(t)
+  const ps = pad(), xbox = pad('Xbox Wireless Controller', 0)
+  let losses = 0
+  c.onDeviceLost = () => { losses++ }
+  c.onBlur = () => c.setPlaying(false)
+  c.setPlaying(true)
+  Object.assign(ps.buttons[6], { value: .35 })
+  c.poll([null, ps])
+  focus(false)
+  hide(true)
+  Object.assign(xbox.buttons[0], { pressed: true })
+  focus(true)
+  c.poll([xbox, null])
+  assert.ok(!c.press('jump'))
+  hide(false)
+  c.poll([xbox, null])
+  assert.equal(losses, 1)
+  assert.ok(!c.held('aim') && !c.press('jump'))
+  Object.assign(xbox.buttons[0], { pressed: false })
+  c.poll([xbox, null])
+  Object.assign(xbox.buttons[0], { pressed: true })
+  c.poll([xbox, null])
+  assert.equal(c.device, 'pad')
+  assert.ok(c.press('jump'))
+  assert.equal(losses, 1)
+})
+
+test('o primeiro botão funciona ao iniciar com foco e ao voltar com o controle em repouso', t => {
+  const { input: c, focus } = attachControls(t)
+  const ps = pad()
+  Object.assign(ps.buttons[0], { pressed: true })
+  c.poll([ps])
+  assert.ok(c.press('jump'))
+  focus(false)
+  Object.assign(ps.buttons[0], { pressed: false })
+  focus(true)
+  c.poll([ps])
+  Object.assign(ps.buttons[0], { pressed: true })
+  c.poll([ps])
+  assert.ok(c.press('jump'))
+})
+
+test('carregar em segundo plano não inicia uma partida com botão já pressionado', t => {
+  const { input: c, focus } = attachControls(t, false)
+  const ps = pad()
+  Object.assign(ps.buttons[0], { pressed: true })
+  c.poll([ps])
+  assert.ok(!c.press('jump'))
+  focus(true)
+  c.poll([ps])
+  assert.ok(!c.press('jump'))
+  Object.assign(ps.buttons[0], { pressed: false })
+  c.poll([ps])
+  Object.assign(ps.buttons[0], { pressed: true })
+  c.poll([ps])
+  assert.ok(c.press('jump'))
 })
 
 test('sprint via L3 toggles and an idle controller does not steal mouse input', () => {

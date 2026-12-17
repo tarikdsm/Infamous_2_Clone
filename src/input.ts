@@ -61,6 +61,7 @@ export class Controls {
   private edges = new Set<Action>()
   private padBits = 0
   private awaitNeutralPad = false
+  private suspended = false
   private padX = 0
   private padZ = 0
   private deadzonePercent = defaultDeadzonePercent
@@ -143,6 +144,8 @@ export class Controls {
     }
   }
   poll(pads?: readonly (Gamepad | null)[]) {
+    // A visible window can still receive gamepad samples while another app has focus.
+    if (this.suspended) return
     if (!pads) {
       try { pads = navigator.getGamepads?.() ?? [] }
       catch { pads = [] }
@@ -270,10 +273,24 @@ export class Controls {
       if (wasLocked && !this.captured && this.inGame) this.onUnlock()
     }, options)
     document.addEventListener('pointerlockerror', () => { this.requestPending = false }, options)
-    window.addEventListener('blur', () => { this.clear(); this.onBlur() }, options)
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { this.clear(); this.onBlur() }
-    }, options)
+    const suspend = () => {
+      if (this.suspended) return
+      this.suspended = true
+      this.awaitNeutralPad = true
+      this.padBits = 0
+      this.clear()
+      this.onBlur()
+    }
+    // Focus and visibility events may arrive in either order. Only a real
+    // loss of focus should require releasing buttons before the next command.
+    const syncFocus = () => {
+      if (document.hidden || !document.hasFocus()) suspend()
+      else this.suspended = false
+    }
+    window.addEventListener('blur', suspend, options)
+    window.addEventListener('focus', syncFocus, options)
+    document.addEventListener('visibilitychange', syncFocus, options)
+    syncFocus()
   }
   dispose() {
     this.setPlaying(false)
