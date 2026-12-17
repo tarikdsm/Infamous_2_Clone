@@ -44,7 +44,10 @@ export async function init(canvas: HTMLCanvasElement) {
   if(telemetry) Object.assign(window,{lab:debug})
   let last=performance.now(), token=0
   const loop=(now:number)=>{
-    const dt=Math.max(0,Math.min((now-last)/1000,.1))
+    // Don't turn a loading pause into a 100 ms render sample. Cap
+    // the simulation alone so it can catch up within twelve steps.
+    const interval=Math.max(0,(now-last)/1000)
+    const dt=Math.min(.1,interval)
     last=now
     input.poll()
     const needGesture=input.device!=='keys' && !audio.enabled && save.settings.volume>0
@@ -52,10 +55,10 @@ export async function init(canvas: HTMLCanvasElement) {
     const playing=game.active
     menu.frame(dt)
     if(game.active && playing) {
-      gfx.sample(dt)
+      gfx.sample(interval)
       game.frame(dt)
       menu.hud.frame(dt)
-      if(telemetry) telemetry[debug.frames++%telemetry.length]=dt*1000
+      if(telemetry) telemetry[debug.frames++%telemetry.length]=interval*1000
     }
     token=requestAnimationFrame(loop)
   }
