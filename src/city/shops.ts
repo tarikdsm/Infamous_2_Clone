@@ -1,4 +1,5 @@
 import { Tile, type Layers, type Point, type Batch } from './geometry.ts'
+import { canopy } from './facade.ts'
 import type { Site, Style } from './layout.ts'
 
 const iron=0x253c42, white=0xffffff, ivory=0xf4dbab, ochre=0xf39831
@@ -55,21 +56,16 @@ export function details({detail,nearby}: Layers,b: Site<Style>, span: number, nx
   const edge=span*.5-.76
 
   if(street && (main || historic)) {
-    // The projecting sign hangs from the cornice above the 2.94 m awnings.
-    // Its inner edge clears the projecting wall sign on narrow storefronts.
+    // A ceramic trade plaque stays inside the shallow cornice line. The
+    // climber can now move laterally past the shops at the height of the sign.
     if(!mill && (span>=11 || historic)) {
-      const u=edge-1.16
-      bar(detail,u,4.01,.597,.073,.1,1.18,iron)
-      for(const v of [.46,1.02]) bar(detail,u,3.82,v,.052,.24,.052,ochre)
-      bar(detail,u,3.03,.741,.138,.83,.843,iron)
+      const u=edge-.29
+      bar(detail,u,3.038,.102,.925,.91,.149,iron)
+      bar(detail,u,3.881,.157,.973,.046,.09,ochre)
       const panel=market?Tile.Rosette:hotel?Tile.Wreath:office?Tile.TowerSign:
         sign===Tile.MarinaSign || sign===Tile.FishSign ? Tile.Mural :
         sign===Tile.Print?Tile.Studio:sign===Tile.FloristSign?Tile.Bougainvillea:shopWindow(sign,0)
-      for(const side of [-1,1]){
-        const dx=u+side*.071
-        const a=.74+side*.365,k=.74-side*.365
-        detail.quad(p(dx,3.08,a),p(dx,3.08,k),p(dx,3.813,k),p(dx,3.813,a),white,panel)
-      }
+      wall(detail,u,3.09,.191,.793,.76,white,panel)
     }
     if(span>12) {
       const axis=-edge+.58
@@ -122,10 +118,9 @@ export function details({detail,nearby}: Layers,b: Site<Style>, span: number, nx
       }
     }
     if(street){
-      const entrance=nx+nz>0?-1:1
-      const u=entrance*span*.27
-      bar(nearby,u,2.42,.362,span*.325,.16,.74,iron)
-      wall(nearby,u,2.458,.74,span*.322,.071,hotel?0xffc15b:0x81c7e4,Tile.Luminaire)
+      const {center:u,low,depth,width,high}=canopy(b,span,nx,nz)!
+      bar(nearby,u,low,depth/2,width,high-low,depth,iron)
+      wall(nearby,u,low+.038,depth+.006,width-.048,.071,hotel?0xffc15b:0x81c7e4,Tile.Luminaire)
     }
     return
   }

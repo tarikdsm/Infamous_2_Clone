@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
+import { bayRadius } from '../src/city/port.ts'
 import { createCityLayout } from '../src/city/index.ts'
 
 const city = createCityLayout()
@@ -20,8 +21,17 @@ test('city | stable layout, valid volumes, IDs and dry land ending at the sea', 
   assert.ok(city.waterY < 0)
   assert.ok(maxX - minX >= 300 && maxZ - minZ >= 300)
   assert.ok(city.solids.filter(s => s.kind === 'building').length >= 75)
-  for (const { min, max, id } of city.solids) {
+  for (const { min, max, id, kind } of city.solids) {
     assert.ok(min.x < max.x && min.y < max.y && min.z < max.z, 'volume ' + id)
+    if (kind==='water') {
+      assert.ok(min.y < city.waterY && max.y < 0 && max.y > city.waterY)
+      continue
+    }
+    if (kind==='bridge') {
+      const reach=Math.hypot(Math.max(Math.abs(min.x),Math.abs(max.x)),Math.max(Math.abs(min.z),Math.abs(max.z)))
+      assert.ok(reach<=bayRadius, 'harbor reach '+id)
+      continue
+    }
     assert.ok(minX <= min.x && minZ <= min.z && max.x <= maxX && max.z <= maxZ)
   }
   for (const a of city.solids) for (const b of city.solids) {

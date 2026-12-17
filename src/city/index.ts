@@ -1,6 +1,8 @@
 import { Group, Mesh, Vector2 } from 'three'
 import type { City, Quality } from '../contracts.ts'
+import { harborLayer } from '../render/mirror.ts'
 import { ocean, skyline } from './bay.ts'
+import { leafAtlas } from './botany.ts'
 import { architecture } from './buildings.ts'
 import { dress } from './fixtures.ts'
 import { Batch, Tile, type Layers } from './geometry.ts'
@@ -8,6 +10,7 @@ import { blockGrid, planCity, sectorCenter, streetGrid } from './layout.ts'
 import { cityDepth, cityMaterial } from './materials.ts'
 import { blockSurface, drawPole, drawWire, junction } from './network.ts'
 import { cliffs, fishingVillage } from './terrain.ts'
+import { streetTrees } from './trees.ts'
 
 export { createCityLayout } from './layout.ts'
 
@@ -21,11 +24,17 @@ export function createCity(): City {
   root.name = 'Porto Âmbar'
   const weather = { value: new Vector2(0,0) }
   const water = ocean(layout.waterY,weather)
-  const distant = [...skyline(weather),...cliffs(weather),...fishingVillage(weather)]
-  root.add(water,...distant)
   const material = cityMaterial(plan,water.material.uniforms.tick,weather)
+  const distant = [...cliffs(weather),...fishingVillage(weather)]
+  const port = skyline(material)
+  root.add(water,...distant,...port)
+  for (const mesh of [...distant,...port]) mesh.layers.enable(harborLayer)
   const depth = cityDepth(water.material.uniforms.tick)
-  const statics: Mesh[] = []
+  const trees = streetTrees(fixtures, leafAtlas(), water.material.uniforms.tick, weather)
+  trees.update(layout.spawn, 'high')
+  root.add(...trees.meshes)
+  for (const mesh of trees.meshes) mesh.layers.enable(harborLayer)
+  const statics: Mesh[] = port
   function mount(batch: Batch, name: string, shadow = false) {
     const geometry = batch.finish()
     if (!geometry) return null
@@ -46,7 +55,7 @@ export function createCity(): City {
     foundation.floor(0,0,166.2*sign,336,3.6,0xab9c89,Tile.Slab,58,1)
     foundation.floor(166.2*sign,0,0,3.6,328.8,0xab9c89,Tile.Slab,1,58)
   }
-  mount(foundation,'Cais')
+  mount(foundation,'Cais')?.layers.enable(harborLayer)
   const sectors: { x: number; z: number; nearby: Mesh | null; detail: Mesh | null }[] = []
 
   // Flush each region to GPU-ready typed buffers before building the next.
@@ -56,12 +65,18 @@ export function createCity(): City {
     blockSurface(layers,x,z)
     for (const a of streetGrid) for (const b of streetGrid)
       if (inRegion(a,b)) junction(layers,a,b)
-    for (const b of buildings) if (inRegion(b.x,b.z)) architecture(layers,b)
+    // The waterfront hides low inner blocks from the reflected eye.
+    let skylineVisible = Math.max(Math.abs(x),Math.abs(z)) === blockGrid.at(-1)
+    for (const b of buildings) if (inRegion(b.x,b.z)) {
+      architecture(layers,b)
+      if (b.solid.max.y>21) skylineVisible=true
+    }
     for (const f of fixtures) if (inRegion(f.x,f.z)) dress(layers,f)
     for (const p of layout.poles) if (inRegion(p.base.x,p.base.z)) drawPole(layers,p)
     for (const w of layout.wires) if (inRegion(w.a.x,w.a.z)) drawWire(layers,w)
     const region = x + ' ' + z
-    mount(layers.solid, 'Estruturas ' + region,true)
+    const solid = mount(layers.solid, 'Estruturas ' + region,true)
+    if (skylineVisible) solid?.layers.enable(harborLayer)
     sectors.push({x,z, nearby: mount(layers.nearby, 'Rua ' + region),
       detail: mount(layers.detail, 'Detalhes ' + region)})
   }
@@ -74,6 +89,7 @@ export function createCity(): City {
     },
     update(time, eye, quality) {
       water.material.uniforms.tick.value = time
+      trees.update(eye,quality)
       for (const {x,z,nearby,detail} of sectors) {
         const dx = Math.max(0, Math.abs(eye.x - x) - 20)
         const dz = Math.max(0, Math.abs(eye.z - z) - 20)
@@ -86,6 +102,7 @@ export function createCity(): City {
       }
     },
     dispose() {
+      trees.dispose()
       for (const mesh of statics) mesh.geometry.dispose()
       water.geometry.dispose()
       water.material.dispose()

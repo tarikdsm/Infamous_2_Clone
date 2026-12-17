@@ -55,6 +55,9 @@ O primeiro ramal começa em X −8, Y 10,08 e Z 48, pouco acima da borda da laje
 | `shops.ts` | Comércio por bairro, vitrines, placas suspensas, bandeirinhas, jardineiras e arandelas |
 | `terraces.ts` | Pisos metálicos, escotilhas, tubulações, drenos e marcas de manutenção |
 | `fixtures.ts` | 82 veículos, 140 árvores, bancos, lixeiras, luminárias, semáforos, reservatórios e instalações de cobertura |
+| `fronds.ts` | Geometria das palmas, dos ramos bifurcados e das folhas largas |
+| `botany.ts` | Textura de 1.024 × 1.024 pixels para folhas novas e maduras, nervuras e flores |
+| `trees.ts` | Instâncias das copas, vento, sombra e visibilidade da personagem na escalada |
 | `network.ts` | Postes, conectores, fios, cruzamentos, asfalto, calçadas e largos |
 | `atlas.ts` | Folha de 2.048 × 3.072 pixels em 96 células com margem para filtragem, criada com Canvas 2D |
 | `district.ts` | Desenhos das 32 células de vitrines, letreiros, recortes botânicos e acabamento local |
@@ -92,6 +95,23 @@ As casas históricas têm frisos pintados, varandas com flores e bandeirinhas so
 
 A Gráfica Estrela ganhou uma faixa de chapa metálica com luzes laterais que conduz ao primeiro cabo. Escotilhas, tubulações e grelhas ficam rente ao piso. As coberturas do mercado e das docas usam desenhos distintos. Os novos motivos são visuais e entram nas mesmas malhas por quadra dos acabamentos anteriores.
 
+### Árvores de rua
+
+A ilha tem 81 palmeiras e 59 árvores de folhas largas. As palmeiras têm dezoito folhas arqueadas com duas fileiras de folíolos que se curvam para baixo. Os ipês combinam ramos bifurcados, folhas e cachos amarelos. O bairro e a semente da árvore determinam a floração. As cores, a rotação e as proporções variam de um exemplar para outro.
+
+O centro do tronco coincide com o centro da caixa de colisão em X e Z. O ponto de apoio fica em `solid.max.y`. O tronco visual afunila de 62% da largura da caixa na base a 34% no topo, medidos como raios. Na aproximação da câmera ao topo, um recorte abre a linha de visão no centro do quadro. A sombra se mantém inteira. O tronco e o ponto de apoio ficam imóveis.
+
+O vento se propaga em coordenadas globais. A amplitude acompanha o peso da tempestade, com oscilação adicional nas pontas. Os materiais de cor e de profundidade compartilham a mesma textura e a mesma deformação. A caixa e a esfera de visibilidade reservam 62 cm locais para o deslocamento das folhas. As matrizes das instâncias só voltam à GPU quando uma árvore muda de faixa de detalhe.
+
+As copas usam seis grupos de instâncias, um por família e nível de detalhe. A distância considera a altura da câmera em relação ao topo do tronco. A margem de saída é de 4 m na primeira faixa e 6 m na segunda. As duas primeiras projetam sombra. A última conserva as silhuetas ao longe.
+
+| Qualidade | Folíolos e ramos próximos | Copas intermediárias |
+| --- | ---: | ---: |
+| Baixa | 12 m | 54 m |
+| Média | 19 m | 61 m |
+| Alta | 27 m | 76 m |
+| Ultra | 37 m | 89 m |
+
 ## Verificação
 
 Em 17 de dezembro de 2026, `npm run check` e `npm test` passaram na revisão da cidade. Para repetir apenas os testes locais, use o comando abaixo após instalar as dependências do projeto.
@@ -100,7 +120,9 @@ Em 17 de dezembro de 2026, `npm run check` e `npm test` passaram na revisão da 
 npx tsx --test tests/city*.test.ts
 ```
 
-Os treze testes da cidade cobrem a estabilidade da geração, a integridade dos volumes e identificadores, o acesso aos marcos, os centros das arenas, a conectividade da rede, a altura livre em cada curva, a geometria correspondente aos sólidos, o cais e a descida do Mirante Aurora. Também conferem o fechamento dos três planos da paisagem, o limite de triângulos da margem externa e a ligação entre guindastes, fundações e cais. Os dois ensaios de acabamento verificam a variedade das vitrines e os limites das peças de manutenção em cada terraço. Nenhuma ultrapassa a borda da laje ou sobe mais de 18 cm. A comparação integral das plantas antes e depois desta revisão confirmou a igualdade dos dados. Testes de movimento e atividades percorrem a rede em ambos os sentidos e verificam as provas com a planta real.
+Os testes da cidade cobrem a estabilidade da geração, a integridade dos volumes e identificadores, o acesso aos marcos, os centros das arenas, a conectividade da rede, a altura livre em cada curva, a geometria correspondente aos sólidos, o cais e a descida do Mirante Aurora. Também conferem o fechamento dos três planos da paisagem, o limite de triângulos da margem externa e a ligação entre guindastes, fundações e cais. Os dois ensaios de acabamento verificam a variedade das vitrines e os limites das peças de manutenção em cada terraço. Nenhuma ultrapassa a borda da laje ou sobe mais de 18 cm. Testes de movimento e atividades percorrem a rede em ambos os sentidos e verificam as provas com a planta real.
+
+Os três testes em `tests/city.trees.test.ts` verificam os limites das malhas e do vento, os apoios das árvores após viagens rápidas, o espaço livre sobre as calçadas, a estabilidade das matrizes e o descarte dos recursos.
 
 Um teste de leitura de 1.024 pixels por superfície, em RGBA de 8 bits no Chrome, verificou a máscara de poças. No asfalto, a média do alfa passou de 120,01 no entardecer para 58,82 na chuva. O piso da praça sob chuva retornou a mesma média. Tanto uma parede com o material da calçada como um plano sem marcação de piso mantiveram 255 em todos os pixels.
 
@@ -123,6 +145,22 @@ Os vetores de geometria passaram de 26.922.780 para 31.897.876 bytes. As seis te
 Os 35 pares de capturas de 1.600 × 900 pixels cobrem ruas, telhados e praças sob três condições de luz. Na versão final, os totais variaram entre 65 e 167 chamadas e entre 151.620 e 442.214 triângulos por quadro, incluindo sombras e passes de tela. Após o descarte, a contagem do renderizador caiu de 202 para 4 geometrias e de 19 para 13 texturas, com céu, sombras e pós-processamento ainda ativos.
 
 As evidências locais ficam em `output/city/`. Os arquivos `original-rtx.log`, `final-rtx.log` e `alpha-rtx.log` registram os ensaios. Os pares `original_*.png` e `final_*.png` incluem as vistas `start`, `wire`, `market-night`, `shop-storm-ultra`, `clock-night`, `garden` e `roofline`. Os arquivos gerados ficam fora da distribuição do jogo.
+
+### Medição das copas no primeiro fio
+
+As duas versões deste ensaio já incluíam o mesmo porto ampliado. A câmera ficou em (−5,5 m, 11,9 m, 36,8 m), apontada para (−5,55 m, 9,1 m, 26 m). Mantivemos a RTX 3070 Laptop, o Chrome sem janela, a resolução de 1.920 × 1.080 e o protocolo de 45 quadros de aquecimento e 180 intervalos medidos da prévia isolada. A tabela mostra a mudança ao substituir as copas.
+
+| Qualidade e clima | Mediana em ms | Percentil 95 em ms | Chamadas por quadro | Triângulos por quadro |
+| --- | --- | --- | --- | --- |
+| Alta ao entardecer | 6,1 → 6,1 | 6,7 → 6,4 | 142 → 151 | 389.630 → 404.134 |
+| Ultra ao entardecer | 6,1 → 6,1 | 12,8 → 6,5 | 164 → 174 | 459.946 → 492.170 |
+| Ultra em tempestade | 6,1 → 6,1 | 12,7 → 10,4 | 165 → 175 | 459.946 → 492.170 |
+
+Houve uma execução por condição. O percentil 95 é sensível à carga do sistema e a diferença observada não demonstra ganho de desempenho. Os atributos e índices de geometria passaram de 33.885.872 para 31.962.348 bytes. As matrizes das copas ocupam outros 26.880 bytes. A textura de folhas e flores acrescenta cerca de 5,33 MiB com níveis de detalhe.
+
+No teste de sombra, uma câmera externa observou a palmeira de X −8,6 e Z 31,4 em uma imagem de 640 × 360 pixels. Em 2 s e 2,5 s de simulação, tanto na brisa quanto no temporal, a máscara de cor coincidiu com a de profundidade em todos os pixels. Entre os dois instantes mudaram 11.744 pixels da silhueta na brisa e 16.407 no temporal.
+
+Os registros ficam em `output/city/trees-before-rtx.log`, `trees-after-rtx.log` e `trees-wind.log`. Os 14 pares `trees-before_*.png` e `trees-after_*.png` incluem `line`, `palmCenter`, `treeTop`, `palmUp`, `park` e `palmTop-storm-ultra`. Após as capturas, um ajuste da escala vertical em nove árvores baixas garantiu 2,09 m livres sobre a calçada mesmo no limite da oscilação. A validação final dessa margem ocorreu na CPU.
 
 ### Autoria
 

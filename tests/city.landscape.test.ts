@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Vector2, type BufferGeometry } from 'three'
+import { MeshStandardMaterial, type BufferGeometry } from 'three'
 import { skyline, terminals } from '../src/city/bay.ts'
 import { TAU } from '../src/city/geometry.ts'
 import { createCityLayout } from '../src/city/layout.ts'
@@ -56,7 +56,7 @@ test('city | the outer shore has finite, indexed meshes outside the playable isl
 })
 
 test('city | every crane sits on an above-water pier attached to a terminal', () => {
-  const [ships,...piers]=skyline({value:new Vector2(0,0)})
+  const [ships,...piers]=skyline(new MeshStandardMaterial())
   assert.equal(piers.length,terminals.length)
   let count=0
   for(const [i,{dock:[x,z,w,d],cranes}] of terminals.entries()) {

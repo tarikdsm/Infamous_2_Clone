@@ -1,4 +1,6 @@
 import { Vector3 } from 'three'
+import { ledges } from './facade.ts'
+import { extendHarbor } from './port.ts'
 import type { CityLayout, Landmark, Solid, SolidKind } from '../contracts.ts'
 
 export type Style = 'print' | 'hotel' | 'shop' | 'flat' | 'mill' | 'clock' | 'market' | 'office' | 'beacon'
@@ -47,7 +49,7 @@ export function planCity(): Plan {
   function site<T extends string>(type: T, kind: SolidKind, x: number, z: number,
     w: number, d: number, h: number, y = 0): Site<T> {
     const solid: Solid = {
-      id: ++id, kind, climbable: !['ground', 'tree'].includes(kind),
+      id: ++id, kind, climbable: true,
       min: new Vector3(x - w / 2, y, z - d / 2), max: new Vector3(x + w / 2, y + h, z + d / 2)
     }
     solids.push(solid)
@@ -246,6 +248,9 @@ export function planCity(): Plan {
     const z=x===-20?20:100
     for(const side of [-1,1]) fixture('bin',x+side*11.6,z+side*2.65,.63,.63,1.03)
   }
+  // Keep every existing city identifier stable, including the original wire branches.
+  extendHarbor(layout,()=>++id,nodes)
+  ledges(buildings,(x,z,w,d,h,y)=>site('ledge','facade',x,z,w,d,h,y))
   return { layout, buildings, fixtures }
 }
 

@@ -1,6 +1,7 @@
 import { Batch, Tile, type Layers, type Point } from './geometry.ts'
 import { randomStream, type Site, type Style } from './layout.ts'
 import { details, shopWindow, trade } from './shops.ts'
+import { awnings, sides } from './facade.ts'
 import { terraceDetails } from './terraces.ts'
 
 const limestone = 0xf5ddb0, iron = 0x375058, verdigris = 0x288b80, white = 0xffffff
@@ -9,7 +10,6 @@ const coatings = [0xe4c096, 0xe98a52, 0xd7a351, 0x6698a3, 0xe6dcc0, 0xca6b48, 0x
   0xeee3c5, 0x598884, 0xb56b56, 0xf0c06c, 0xe1b8a1]
 const cool = [0xc4d4cd, 0x88a5a7, 0xd5c7b5, 0x89b4b8, 0xf1debf]
 
-const sides = [[0, 1], [1, 0], [0, -1], [-1, 0]] as const
 export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>) {
   const { x, z, w, d, h, type, solid: { id, min, max } } = lot
   const modern = type === 'hotel' || type === 'office', mill = type === 'mill'
@@ -153,17 +153,20 @@ export function architecture({ solid, nearby, detail }: Layers, lot: Site<Style>
             }
           }
         }
-        if (retail && !modern && (id % 2 === 1 || market || original || upper===Tile.Sash)) {
-          for (let i = 0; i < count; i += market ? 1 : 2) {
-            const u = (i + 0.5 - count / 2) * spacing, a = u - spacing * 0.45, b = u + spacing * 0.45
-            const tile = market || original ? Tile.Stripe : Tile.Corrugated
-            const tint = market || original ? white : id%3===0 ? 0xb04d39 : verdigris
-            nearby.quad(p(a, 2.53, 0.7), p(b, 2.53, 0.7), p(b, 2.94, 0.12),
-              p(a, 2.94, 0.12), tint, tile, 6)
-            wall(nearby, u, 2.35, 0.7, b - a, 0.19, tint, tile, 6)
-            for(const v of [a,b])
-              detail.tube(p(v,2.04,.069),p(v,2.49,.67),.029,iron,4)
-          }
+        for (const ledge of awnings(lot,span,nz)) {
+          const {center:u,width,depth,high,low}=ledge
+          const a=u-width/2,b=u+width/2
+          const tile = market || original ? Tile.Stripe : Tile.Corrugated
+          const tint = market || original ? white : id%3===0 ? 0xb04d39 : verdigris
+          // The front lip folds down. A rigid horizontal ridge takes the landing.
+          nearby.quad(p(a,high-.06,depth),p(b,high-.06,depth),
+            p(b,high+.044,.059),p(a,high+.044,.059),tint,tile,6)
+          wall(nearby,u,low,depth,width,high-low-.058,tint,tile,6)
+          bar(nearby,u,high-.083,depth-.018,width,.06,.05,trim)
+          nearby.quad(p(a,high-.105,.059),p(b,high-.105,.059),
+            p(b,high-.105,depth),p(a,high-.105,depth),0x9d866e)
+          for(const v of [a,b])
+            detail.tube(p(v,2.04,.069),p(v,2.49,depth-.04),.029,iron,4)
         }
         bar(nearby, 0, podium - 0.11, 0.06, span + 0.18, 0.17, 0.2, trim)
         if (!modern) wall(nearby, 0, podium + 0.015, 0.022, span, 0.245, white, Tile.Ceramic, span / 3, 0.25)

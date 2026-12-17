@@ -1,14 +1,9 @@
-import { Mesh, MeshLambertMaterial, PlaneGeometry, ShaderMaterial, UniformsLib, UniformsUtils } from 'three'
+import { Mesh, type MeshStandardMaterial, PlaneGeometry, ShaderMaterial, UniformsLib, UniformsUtils } from 'three'
 import { Batch, Tile } from './geometry.ts'
 import { roughNoise, type Weather } from './materials.ts'
 
-type Gantry = [x: number, z: number, span: number, height: number]
-type Dock = [x: number, z: number, width: number, depth: number]
-export const terminals: { dock: Dock; cranes: Gantry[] }[] = [
-  { dock: [84,-207,132,24], cranes: [[52,-194,55,32],[102,-204,65,45]] },
-  { dock: [224,-27,32,134], cranes: [[197,-78,52,37],[210,15,55,40]] },
-  { dock: [-221,100,30,54], cranes: [[-198,99,51,32]] },
-]
+import { terminals, ships, portNames, bayRadius } from './port.ts'
+export { terminals } from './port.ts'
 
 // Both quay and gantry foundations cast colour into the rough water.
 function dockShadows() {
@@ -21,13 +16,19 @@ function dockShadows() {
 export function ocean(level: number, weather: Weather) {
   const noise = roughNoise()
   const material = new ShaderMaterial({
-    uniforms: { ...UniformsUtils.clone(UniformsLib.fog), tick: { value: 0 }, noiseMap: { value: noise }, weather },
+    uniforms: {
+      ...UniformsUtils.clone(UniformsLib.fog), tick: { value: 0 }, noiseMap: { value: noise }, weather,
+      harborWeight: { value: 0 }, harborMap: { value: null }, harborMatrix: { value: new Float32Array(16) },
+    },
     fog: true,
     vertexShader: `
       varying vec3 p;
+      uniform mat4 harborMatrix;
+      varying vec4 harborClip;
       #include <fog_pars_vertex>
       void main() {
         p = (modelMatrix * vec4(position, 1.)).xyz;
+        harborClip = harborMatrix * vec4(p,1.);
         vec4 mvPosition = viewMatrix * vec4(p, 1.);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -35,6 +36,10 @@ export function ocean(level: number, weather: Weather) {
     `,
     fragmentShader: `
       varying vec3 p;
+      uniform mat4 harborMatrix;
+      varying vec4 harborClip;
+      uniform float harborWeight;
+      uniform sampler2D harborMap;
       uniform float tick;
       uniform vec2 weather;
       uniform sampler2D noiseMap;
@@ -87,7 +92,7 @@ export function ocean(level: number, weather: Weather) {
         float docks = min(1., ${dockShadows()});
         float boats = berth(q-vec2(25.,-237.),vec2(33.,6.))
                     + berth(q-vec2(-74.,206.),vec2(33.,6.))
-                    + berth(q-vec2(189.,-137.),vec2(33.,6.));
+                    + berth(q-vec2(202.,-113.),vec2(33.,6.));
         float reflection = clamp(docks + boats,.0,1.);
         float dusk = weather.y + weather.x*.58;
         vec3 glint = mix(vec3(1.,.62,.24),vec3(.09,.15,.27),weather.y+weather.x);
@@ -106,6 +111,57 @@ export function ocean(level: number, weather: Weather) {
         float houses = cos(8.*shoreAngle+.45)+.76*sin(13.*shoreAngle+.61)+.43*cos(21.*shoreAngle);
         float windows = smoothstep(-.67,.26,houses)*smoothstep(.55,.88,cityLights);
         color += vec3(.75,.432,.162)*dusk*coast*flicker*windows;
+        if (harborWeight > .0 && harborClip.w > .0) {
+          float distanceToEye = length(cameraPosition-p);
+          float close = 1.-smoothstep(5.,26.,distanceToEye);
+          // Short wind ripples run across the long swell. Their coordinates
+          // are world anchored, including while the photo camera rolls.
+          vec2 shortWave = texture2D(noiseMap,wind*uv*vec2(.019,.064)+tick*vec2(.017,-.041)).rg-.5;
+          vec2 slope = n.xz*.68 + (capillary.rb-.5)*.097 + shortWave*close*(.11+.08*weather.x);
+          float ring = 0.;
+          if (weather.x > .001 && close > .0) {
+            vec2 cell = wind*uv*1.69;
+            vec3 seed = textureLod(noiseMap,(floor(cell)+.5)/256.,.0).rgb;
+            vec2 drop = (fract(cell)-.5-(seed.xy-.5)*.36)*wind;
+            float age = fract(tick*(1.46+.76*seed.y)+seed.z);
+            float radius = age*(.19+.09*seed.x);
+            float wave = abs(length(drop)+.019*shortWave.r-radius);
+            ring = weather.x*close*(1.-age)*smoothstep(.0,.09,age)*(1.-smoothstep(.007,.027,wave));
+            slope += drop*ring*1.55;
+          }
+          vec3 ripple = normalize(vec3(slope.x,1.,slope.y));
+          vec3 bounced = reflect(-v,ripple);
+          vec3 delta = bounced - vec3(-v.x,v.y,-v.z);
+          float incidence = clamp(v.y,.0,1.);
+          float bend = (.09+.061*weather.x)*(.41+.59*smoothstep(.0,.29,incidence));
+          // Anchor the image to the waterline. Pulling a distorted sample
+          // below the clipped hull would reveal the bright shore behind it.
+          float contact = clamp(reflection+shore,.0,1.);
+          vec3 offset = delta*bend*(1.-.89*contact);
+          offset.y += .0022*contact;
+          vec4 reflectedRay = harborClip/harborClip.w + harborMatrix*vec4(offset,.0);
+          vec2 sampleAt = reflectedRay.xy/reflectedRay.w*.5+.5;
+          float border = max(abs(sampleAt.x-.5),abs(sampleAt.y-.5));
+          float useMirror = harborWeight*(1.-smoothstep(.468,.5,border))
+                            *(1.-smoothstep(96.,185.,distanceToEye));
+          float roughness = .39 + weather.x*.62 + .46*(1.-incidence) + .39*abs(b.g-.5);
+          vec3 image = textureLod(harborMap,sampleAt,roughness*(1.-.52*contact)).rgb;
+          float bright = max(max(image.r,image.g),image.b);
+          float fresnel = .14+.68*pow(1.-incidence,2.2);
+          vec3 body = sea*mix(vec3(1.1,1.02,1.),vec3(.055,.117,.246),dusk);
+          body *= 1.-.48*reflection;
+          body *= 1.+.13*(capillary.r-.5)+.24*shortWave.g*close;
+          image *= vec3(.78,.88,.94) + dusk*.54*smoothstep(.35,1.5,bright);
+          vec3 harbor = mix(body,image,fresnel);
+          harbor += vec3(.04,.068,.09)*ring*(.35+capillary.b);
+          // Keep sun glitter narrow. Buildings between the water and the sun
+          // attenuate the glitter instead of inheriting the open sky highlight.
+          float sunlit = smoothstep(.13,.82,bright);
+          float sparkle = max(0.,dot(bounced,sun));
+          harbor += glint * sunlit*(1.-dusk)*(.44*pow(sparkle,37.)+8.*pow(sparkle,385.));
+          harbor += vec3(.35,.54,.52)*foam*(.3+.5*a.g)*(1.-dusk*.9);
+          color = mix(color,harbor,useMirror);
+        }
         gl_FragColor = vec4(color, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -121,11 +177,21 @@ export function ocean(level: number, weather: Weather) {
   return mesh
 }
 
-function wharf(batch: Batch, x: number, z: number, w: number, d: number) {
+function wharf(batch: Batch, terminal: typeof terminals[number]) {
+  const [x,z,w,d]=terminal.dock
   const iron = 0x3c4444
   batch.box(x,-2,z,w,4.4,d,0x70685f,Tile.Slab,1,1,false,.31)
   batch.box(x,.14,z,w+.4,.45,d+.4,0xa3927e,Tile.Slab)
-  batch.floor(x,.373,z,w,d,0x988a78,Tile.Slab)
+  batch.floor(x,.373,z,w,d,0xb6ac95,Tile.Slab,w/4,d/4)
+  for (const side of [-1,1]) {
+    batch.floor(x,.381,z+side*(d/2-.47),w-.9,.21,0xffe2a9,Tile.Warning,w/1.9)
+    batch.floor(x+side*(w/2-.47),.381,z,d-.9,.21,0xffe2a9,Tile.Warning,d/1.9,1,Math.PI/2)
+    for(let i=0;i<w-5;i+=8.6) {
+      const px=x+i-w*.5+2
+      batch.tube([px,-2.69,z+side*(d*.5+.18)],[px,.26,z+side*(d*.5+.18)],.36,iron,8,.36,true)
+      batch.box(px,.13,z+side*(d*.5+.54),.24,.084,.13,0xffc16b,Tile.Luminaire)
+    }
+  }
   for (const side of [-1,1]) {
     for(let i=0;i<w;i+=6.4)
       batch.box(x+i-w*.5,-1.21,z+side*d*.5,.47,4.05,.77,iron)
@@ -140,6 +206,11 @@ function wharf(batch: Batch, x: number, z: number, w: number, d: number) {
       const paint = [0x9b4935,0xe08c42,0x38737b,0xc6baa5,0x425c69][(i+2*j+rows)%5]
       batch.box(a,h+1.28,b+i*2.53,6.1,2.56,2.42,paint,Tile.Container,1,1,false,.57)
       batch.box(a,h+.08,b+i*2.53,6.14,.22,2.46,iron)
+      if(j===rows-1) batch.floor(a,h+2.565,b+i*2.53,6.06,2.38,paint,Tile.Corrugated,2)
+      for(const side of [-1,1]) {
+        batch.box(a+side*3.068,h+1.25,b+i*2.53,.055,2.34,2.24,paint,Tile.Gate)
+        for(const dx of [-1,1]) batch.box(a+side*3.112,h+1.26,b+i*2.53+dx*.69,.05,2.22,.064,0xc3bfae)
+      }
     }
   }
   const silo = (a: number,b: number,height: number) => {
@@ -150,28 +221,8 @@ function wharf(batch: Batch, x: number, z: number, w: number, d: number) {
       batch.tube([a,y-.37,b],[a,y,b],5.38,y===1.12?iron:0x9f4934,14)
     batch.tube([a,height+1.62,b],[a,height+3,b],.68,iron,6,.68,true)
   }
-  if (w>d) {
-    store(24,-213,3)
-    store(34,-213,2)
-    store(59,-215,3)
-    store(70,-215,1)
-    store(143,-205,2)
-    silo(141,-212,14)
-  } else if(x>0) {
-    for(let i=0;i<4;i++) {
-      store(215,-58+13*i,i%2+2)
-      store(223,-58+13*i,3-i%2)
-    }
-    silo(232,-85,22)
-    silo(232,-73,16)
-    silo(231,31,18)
-  } else {
-    store(-224,78,2)
-    store(-216,78,3)
-    store(-218,115,2)
-    silo(-229,118,17)
-    silo(-229,104,23)
-  }
+  for (const row of terminal.cargo) store(...row)
+  for (const row of terminal.silos) silo(...row)
   for(const side of [-1,1]){
     const a=x+(w*.5-2)*side,b=z+(d*.5-2)*side
     batch.tube([a,.31,b],[a,15,b],.21,iron,5,.13)
@@ -184,47 +235,81 @@ function crane(batch: Batch, x: number, z: number, span: number, h: number) {
   const rust = 0xdf693b, amber = 0xf39436, wire = 0x413e42
   batch.box(x,-2,z,span*0.78,5,19,0x625d59,Tile.Slab,1,1,false,.36)
   batch.box(x,0.52,z,span*0.8,0.48,19.4,0x9f917b,Tile.Slab)
-  batch.floor(x,.77,z,span*.79,19.14,0x716d65,Tile.Slab)
+  batch.floor(x,.77,z,span*.79,19.14,0xafa593,Tile.Slab,span*.185,5)
   for (let i = -4; i <= 4; i++) {
     for (const s of [-1,1]) batch.box(x+i*span*.085,-.77,z+s*9.64,.76,3.7,1.1,wire)
   }
   for (const s of [-1,1]) {
     batch.box(x,.782,z+s*9.29,span*.79,.018,.32,amber,Tile.Stripe)
-    batch.box(x+s*8,.788,z,5,.02,18,0x443e38)
-    batch.box(x+s*8,.834,z,1.52,.14,18.87,0x696157)
-    batch.box(x+s*11,.79,z,.15,.025,18.7,amber)
-    for(let i=-3;i<=3;i++) batch.box(x+s*8,1.25,z+i*1.94,3.32,.86,1.3,wire)
-    for (const a of [-1,1]) {
-      batch.tube([x+a*8,0,z+s*6],[x+a*5,h,z+s*4],1.21,rust,5,0.94)
-      batch.tube([x+a*6,h*0.65,z+s*5],[x-a*7,h*0.13,z+s*5],0.32,amber,4)
+    const px=x+s*6.2
+    batch.box(px,.788,z,5,.02,18,0x443e38)
+    batch.box(px,.834,z,1.52,.14,18.87,0x696157)
+    batch.box(x+s*9,.79,z,.22,.025,18.7,0xffde78,Tile.Warning,1,7)
+    for(let j=-2;j<=2;j++) batch.floor(px,3.138,z+j*2.81,3.37,2.65,0xede3cd,Tile.Grate)
+    for (const side of [-1,1]) {
+      const leg=(z0:number,w:number,d:number,lo:number,hi:number)=>{
+        batch.box(px,(lo+hi)/2,z0,w,hi-lo,d,rust,Tile.Terrace,1,(hi-lo)/4)
+        batch.box(px,(lo+hi)/2,z0+side*d*.5,.74,hi-lo,.094,0xfff2c2,Tile.Ladder,1,(hi-lo)/2.6)
+        for(const t of [.05,.47,.94]) batch.box(px,lo+(hi-lo)*t,z0,w+.078,.23,d+.078,wire,Tile.Plain,1,1,true)
+      }
+      leg(z+side*4.8,1.8,1.8,3.125,h*.67-.6)
+      leg(z+side*3.05,1.77,1.1,h*.67+.6,h-.7)
+      batch.tube([px,h*.67-.61,z+side*4.8],[px-s*12.4,3.17,z+side*4.8],.26,amber,6)
     }
     batch.tube([x-5,h,z+s*4],[x,h+12,z+s*2],0.63,rust,5)
     batch.tube([x+5,h,z+s*4],[x,h+12,z+s*2],0.63,rust,5)
     batch.tube([x,h+12,z+s*2],[x+span*0.52,h+1,z+s*3],0.12,wire,4)
     batch.tube([x,h+12,z+s*2],[x-span*0.31,h+1,z+s*3],0.12,wire,4)
     batch.box(x+span*0.12,h,z+s*3,span,1.4,1.2,amber,Tile.Plain,1,1,true)
-    batch.box(x+span*0.12,h+2.43,z+s*3,span,.37,.43,rust)
-    batch.box(x+span*0.12,h+3.51,z+s*3,span,.09,.09,wire)
+    batch.box(x+span*0.12,h+.72,z+s*3.37,span,.13,.36,0xffcd66,Tile.Warning,span*.5)
     for (let i = 0; i < 16; i++) {
       const start = x + span * (i/16 - .38)
-      batch.tube([start,h+.64,z+s*3],[start,h+3.5,z+s*3],.095,rust,4)
-      batch.tube([start,h+(i%2?2.4:.64),z+s*3],[start+span/16,h+(i%2?.64:2.4),z+s*3],.14,rust,4)
+      batch.box(start,h-.64,z+s*3.35,.39,.31,.57,wire)
+      if(i%2===0) batch.box(start,h+.84,z+s*3.37,.65,.06,.19,0xffe69d,Tile.Luminaire)
     }
-    batch.box(x+s*8,1.98,z,3.54,1.42,14.62,wire)
-    batch.box(x+s*8,2.86,z,3.72,.53,15,amber)
+    batch.box(px,1.98,z,3.54,1.42,14.62,0x929bad,Tile.Grate,2)
+    batch.box(px,1.18,z,3.41,.82,14.7,wire,Tile.Plain)
+    for(let j=-3;j<=3;j++) {
+      const spot=z+j*2.05
+      batch.tube([px-1.77,1.44,spot],[px+1.77,1.44,spot],.57,0x313944,12,.57,true)
+      for(const v of [-1,1]) {
+        const side=px+v*1.78
+        batch.tube([side,1.44,spot],[side+v*.05,1.44,spot],.24,0xaa7654,10,.24,true)
+        batch.box(side,2.27,spot,.13,.13,1.65,0xf9bf62,Tile.Luminaire)
+      }
+    }
+    batch.box(px,2.86,z,3.72,.53,15,amber,Tile.Warning,5)
     batch.box(x+span*0.24,h-1,z+s*2.43,3.15,1.93,.1,0x375057)
     for (const a of [-1,1]) batch.tube([x+span*.38+a*1.93,h,z+s*1.42],
       [x+span*.38+a*1.42,h-12,z+s*1.2],.085,wire,4)
   }
-  batch.box(x,h*0.67,z,14,1.2,12,rust,Tile.Plain,1,1,true)
+  batch.box(x,h*0.67,z,14.3,1.2,12,rust,Tile.Plain,1,1,true)
+  batch.floor(x,h*.67+.607,z,14.24,11.94,0xe1ddd5,Tile.Grate,6,6)
   for(const s of [-1,1]){
     // Maintenance gantries and flash beacons across the upper beams.
     const py=h*.67+.61
-    batch.box(x,py+.99,z+s*5.93,14,.084,.086,wire)
-    for(let i=-4;i<=4;i++) batch.box(x+i*1.68,py+.49,z+s*5.93,.089,1,.089,wire)
-    batch.box(x+s*5.6,h*.69,z,1.43,1.61,9.13,amber)
+    for(const x0 of [-2.4,2.4]){
+      batch.box(x+x0,py+.98,z+s*5.93,4.72,.084,.086,wire)
+      batch.box(x+x0,py+.49,z+s*5.93,4.72,.064,.063,amber)
+      for(let i=-1;i<=1;i++) batch.box(x+x0+i*2.31,py+.49,z+s*5.93,.089,1,.089,wire)
+    }
     batch.box(x,py-.57,z+s*6.02,5.1,.78,.13,0xf5ab49,Tile.Stripe)
     batch.box(x+s*7.1,h*.67,z,.73,.64,2.61,0xf6cc81,Tile.Luminaire)
+  }
+  const mid=x+span*.12
+  batch.box(mid,h+.45,z,span,.625,5.8,0x494b49,Tile.Plain,1,1,true)
+  batch.floor(mid,h+.815,z,span,5.73,0xfff2df,Tile.Grate,span/2,3)
+  for(const s of [-1,1]) {
+    batch.floor(mid,h+.819,z+s*2.22,span,.19,0xfbcd7e,Tile.Warning,span*.6)
+    batch.box(x+s*.43,h+6.51,z,.14,11.5,4.65,rust,Tile.Ladder,5,4)
+  }
+  batch.box(x,h+6.51,z,.94,11.5,4.65,rust,Tile.Terrace,2,4)
+  for(const side of [-1,1]) {
+    batch.box(x,h+6.54,z+side*2.338,.91,11.45,.062,0xdbc8a9,Tile.Ladder,1,4)
+    const edge=x+span*(side<0?-.38:.62)
+    batch.floor(edge-side*2.59,h+.83,z,3.88,3.8,0xfceaca,Tile.Service)
+    batch.floor(edge-side*.41,h+.83,z,.16,5.87,0xfcf4d3,Tile.Warning,1,8)
+    batch.box(x,h+1.6,z+side*2.36,.45,.21,.13,0xfeae49,Tile.Luminaire)
   }
   for(let i=0;i<=8;i++)
     batch.box(x+span*(i/8-.38),h+.49,z,.53,.63,6.52,rust,Tile.Plain,1,1,true)
@@ -261,65 +346,58 @@ function freighter(batch: Batch, x: number, z: number) {
   }
   batch.quad([x+26.5,1.61,z+6],[x+35,1.61,z+.1],[x+35,1.61,z-.1],[x+26.5,1.61,z-6],rail)
   batch.box(x - 21,6,z,10,9,10,0xe0c8a2)
-  batch.box(x - 21,9.6,z,11,1.42,11,0x374549)
+  batch.floor(x-3,1.607,z,58.99,12,0xbb8357,Tile.Terrace,16,3)
+  batch.floor(x+22,1.614,z,7,6.71,0xe4d3b4,Tile.FlightDeck)
+  batch.box(x - 21,9.6,z,11,1.42,11,0x374549,Tile.Glass,4,1,true)
   batch.box(x - 21,10.8,z,11.4,0.83,11.4,0xd4d0b4)
-  batch.box(x - 26,7,z,4,13,4,0xb34323)
+  batch.box(x - 26,7,z,4,13,4,0xb34323,Tile.Slab,1,2)
+  for(const s of [-1,1]){
+    batch.box(x-21,5.94,z+s*5.02,9.9,6.01,.04,0xf5dcc7,Tile.Gate,3,2)
+    batch.box(x-20,8.51,z+s*5.05,6.84,.51,.09,0x1e2f37,Tile.Glass,5)
+    batch.box(x-26,7.2,z+s*2.13,.61,11,.07,0xad9b84,Tile.Ladder,1,4)
+    batch.box(x+22,1.64,z+s*5.57,4.4,.05,.29,0xfacf71,Tile.Warning,2)
+    batch.box(x-21,11.15,z+s*5.5,11.3,.23,.21,0xe6c58e)
+  }
+  batch.box(x-15.94,5.4,z,.12,7.2,.97,0xa89784,Tile.Ladder,1,3)
+  batch.floor(x-21,11.224,z,11.3,11.3,0xc9c1a5,Tile.Grate,5,5)
   batch.box(x - 19,13,z,0.54,10,0.54,0x38373a)
   batch.box(x-26,12.5,z,4.13,1.1,4.13,hull)
   batch.box(x-19,15.3,z,4,.23,.3,rail)
   for (let i = 0; i < 6; i++) for (const s of [-1,1]) {
     const px = x - 11 + i * 6, high = 4.1 + (i % 2) * 2
     batch.box(px,1.61+high/2,z + s*3,5.7,high,4.6,
-      [0x496b71,0xc65732,0xc08a44][(i + 1 + s) % 3])
+      [0x496b71,0xc65732,0xc08a44][(i + 1 + s) % 3],Tile.Container,1,2)
+    batch.floor(px,1.615+high,z+s*3,5.64,4.53,[0x496b71,0xc65732,0xc08a44][(i + 1 + s) % 3],Tile.Corrugated,2)
     for (let j = 0; j < 9; j++) batch.box(px-2.41+j*.6,1.61+high/2,z+s*5.33,.1,high,.1,hull)
     batch.box(px,3.67,z+s*5.37,5.78,.17,.15,rail)
   }
 }
 
-export function skyline(weather: Weather) {
+export function skyline(mat: MeshStandardMaterial) {
   const batch = new Batch()
-  freighter(batch,25,-237)
-  freighter(batch,-74,206)
-  freighter(batch,189,-137)
-  const mat = new MeshLambertMaterial({vertexColors:true})
-  mat.onBeforeCompile = shader => {
-    shader.uniforms.weather = weather
-    shader.vertexShader = 'varying float fixture; varying vec3 loc;\n' + shader.vertexShader.replace('#include <fog_vertex>', `
-      fixture = floor(uv.x/128.);
-      loc = position;
-      #include <fog_vertex>
-      #ifdef USE_FOG
-        vFogDepth *= .79;
-      #endif
-    `)
-    shader.fragmentShader = 'varying float fixture; varying vec3 loc; uniform vec2 weather;\n' + shader.fragmentShader
-      .replace('#include <color_fragment>',`
-        #include <color_fragment>
-        if (abs(fixture - ${Tile.Slab}.) < .5) {
-          vec2 grout = abs(fract(loc.xz*.222)-.5);
-          float panel = smoothstep(.003,.025,min(grout.x,grout.y));
-          float age = fract(sin(dot(floor(loc.xz*.222+.5),vec2(17.1,63.7)))*1771.);
-          diffuseColor.rgb *= (.71+.29*panel) * (.84+.28*age) * smoothstep(-4.,.54,loc.y);
-        } else if (abs(fixture - ${Tile.Container}.) < .5) {
-          diffuseColor.rgb *= .8+.2*cos((loc.x+loc.z)*16.);
-        } else if (abs(fixture - ${Tile.Stripe}.) < .5) {
-          diffuseColor.rgb *= .23+.77*step(.5,fract((loc.x-loc.y)*.73));
-        }
-      `)
-      .replace('#include <emissivemap_fragment>',`
-        if (abs(fixture - ${Tile.Luminaire}.) < .5) {
-          totalEmissiveRadiance += vec3(3.7,.98,.21) * (weather.x*.56+weather.y);
-        }
-      `)
+  for(const ship of ships) freighter(batch,...ship)
+  // Navigation lights just outside the playable water. They remain visible
+  // behind the spray when the camera is down at boot height.
+  for(let i=0;i<112;i++){
+    const angle=i*(Math.PI/56)
+    const x=Math.sin(angle)*(bayRadius+1.6), z=Math.cos(angle)*(bayRadius+1.6)
+    const lamp=i%4===0 ? 0xffad53 : 0xff582c
+    batch.tube([x,-3.26,z],[x,-2.21,z],.62,0xac391e,8,.61,true)
+    batch.tube([x,-2.21,z],[x,-2.05,z],.62,0xf8e4a8,8,.51,true)
+    batch.tube([x,-2.04,z],[x,-1.57,z],.52,0xa4462e,8,.22,true)
+    batch.tube([x,-1.57,z],[x,-.73,z],.096,0x2d4853,5,.08)
+    batch.tube([x,-.78,z],[x,-.47,z],.184,lamp,8,.16,true,Tile.Luminaire)
   }
   const mesh = new Mesh(batch.finish()!,mat)
+  mesh.castShadow=mesh.receiveShadow=true
   mesh.name = 'Cargueiros'
-  return [mesh,...terminals.map(({dock,cranes},index)=>{
+  return [mesh,...terminals.map((terminal,index)=>{
     const sector = new Batch()
-    wharf(sector,...dock)
-    for(const coords of cranes) crane(sector,...coords)
+    wharf(sector,terminal)
+    for(const coords of terminal.cranes) crane(sector,...coords)
     const port = new Mesh(sector.finish()!,mat)
-    port.name = ['Terminal Norte','Terminal Leste','Terminal Oeste'][index]
+    port.castShadow=port.receiveShadow=true
+    port.name = portNames[index]
     return port
   })]
 }

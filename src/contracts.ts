@@ -2,7 +2,7 @@ import type { Group, Object3D, Vector3 } from 'three'
 
 /** Shared between drawing and simulation. Distances in metres, time in seconds, feet at origin. */
 export type Quality = 'low' | 'medium' | 'high' | 'ultra'
-export type SolidKind = 'ground' | 'building' | 'roof' | 'vehicle' | 'prop' | 'tree' | 'bridge'
+export type SolidKind = 'ground' | 'building' | 'roof' | 'vehicle' | 'prop' | 'tree' | 'bridge' | 'water' | 'facade'
 export interface Solid {
   id: number
   min: Vector3
@@ -39,6 +39,7 @@ export interface CityLayout {
   wires: Wire[]
   spawn: Vector3
   waterY: number
+  /** Street grid and its quay. Port structures extend into the navigable bay. */
   bounds: { minX: number; minZ: number; maxX: number; maxZ: number }
   landmarks: Landmark[]
 }
@@ -105,6 +106,8 @@ export interface HeroPose {
   launch?: number
   /** World velocity of the support, kept separate from the walking cadence. */
   rideVelocity?: Vector3
+  /** Boots skim the surface on contact with the bay. */
+  skimming?: boolean
   aim?: Vector3
   action?: HeroAction
   /** Current action phase, otherwise motion phase (mantle/dash). */

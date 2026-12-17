@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import type { CityLayout, Queries, RayHit } from '../contracts.ts'
+import type { CityLayout, Queries, RayHit, SolidKind } from '../contracts.ts'
 import { Grid } from './grid.ts'
 import { WireNetwork } from './wires.ts'
 
@@ -25,6 +25,7 @@ interface LocalBox extends Bounds {
 
 export interface Collider extends Bounds {
   id: number
+  kind?: SolidKind
   climbable: boolean
   local?: LocalBox
 }
@@ -41,12 +42,12 @@ function rotateBack(frame: LocalBox, v: Vector3) {
 export class Contacts {
   wall: Collider | null = null
   floor: Collider | null = null
-  ceiling = false
+  ceiling: Collider | null = null
   readonly normal = new Vector3()
 
   reset() {
     this.wall = this.floor = null
-    this.ceiling = false
+    this.ceiling = null
     this.normal.set(0, 0, 0)
   }
 }
@@ -99,7 +100,9 @@ function sweep(c: Bounds, p: Vector3, d: Vector3, r: number, below: number, abov
       const a = d.x * d.x + d.z * d.z
       const b = dx * d.x + dz * d.z
       const disc = b * b - a * gap
-      if (b >= 0 || disc <= 0) return Infinity
+      // Round-off at a tangent can produce the same zero-time hit on every
+      // slide iteration. A displacement parallel to the corner must be free.
+      if (b >= -EPS * Math.sqrt(a) || disc <= 0) return Infinity
       const dt = Math.max(0, gap / (Math.sqrt(disc) - b))
       if (t + dt > limit || t + dt >= exit) return Infinity
       normal.set(dx + d.x * dt, 0, dz + d.z * dt).normalize()
@@ -242,6 +245,16 @@ export class CollisionWorld implements Queries {
     return true
   }
 
+  /** Follow a horizontal grip probe only to its first contact. Sliding the
+   * unused distance around a corner would artificially accelerate the player. */
+  grip(pos: Vector3, delta: Vector3, radius: number, height: number, normal: Vector3) {
+    const hit = this.cast(pos, delta, 1, radius, 0, height, false)
+    if (!hit || this.normal.y !== 0) return null
+    normal.copy(this.normal)
+    pos.addScaledVector(delta, this.time)
+    return hit
+  }
+
   moveBody(pos: Vector3, delta: Vector3, radius: number, height: number, contacts?: Contacts) {
     contacts?.reset()
     let blocked = false
@@ -272,7 +285,7 @@ export class CollisionWorld implements Queries {
       remaining.addScaledVector(this.normal, -remaining.dot(this.normal))
       if (contacts) {
         if (this.normal.y > 0) contacts.floor = hit
-        else if (this.normal.y < 0) contacts.ceiling = true
+        else if (this.normal.y < 0) contacts.ceiling = hit
         else {
           contacts.wall = hit
           contacts.normal.copy(this.normal)

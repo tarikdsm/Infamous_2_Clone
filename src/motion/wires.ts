@@ -159,25 +159,46 @@ export class Ride {
     let best = Infinity
     const reach = grounded ? 0.62 : 0.58
     for (const line of this.network.query(p.x, p.z, reach)) {
-      const t = line.project(p)
+      let t = line.project(p)
       const dot = line.along.dot(move)
       // Running off a roof must aim onto a cable. Passing below a line, or
       // running back onto the roof, should never pull the player backwards.
       if (grounded && (Math.abs(dot) < 0.08 || (dot > 0 ? t : 1 - t) * line.lengthXZ > 0.5)) continue
       const q = sample(line, t, this.scratch)
+      // Near the base of a steep ramp, the player's closest foothold lies
+      // slightly behind the vertical projection. Respect a clear uphill
+      // command without pulling sideways jumps onto passing lines.
+      const rise = line.vertical(t)
+      const steep = Math.abs(rise) > .25 * line.lengthXZ
+      const aligned = !grounded && Math.abs(dot) > .96 * move.length() &&
+        (steep || Math.min(t, 1 - t) * line.lengthXZ < END_ASSIST)
+      const uphill = aligned && Math.sign(dot) * rise > .25 * line.lengthXZ && p.y < q.y
+      if (uphill) {
+        t += (p.y - q.y) * rise / (line.lengthXZ ** 2 + rise ** 2)
+        t = Math.max(0, Math.min(1, t))
+        sample(line, t, q)
+      }
       // Allow lateral thumbstick drift without grabbing the player further
       // back on the roof. Along the approach the trigger stays one foot away.
       if (grounded && (q.x - p.x) * move.x + (q.z - p.z) * move.z > 0.32 * move.length()) continue
-      if (p.y - q.y < -0.19 || p.y - q.y > 0.21) continue
+      // Measure reach normal to an inclined cable, with a cap on foot travel.
+      const above = aligned ? Math.min(.35, .24 * line.metric(t) / line.lengthXZ) : .21
+      if (p.y - q.y < (uphill ? -.29 : -.19) || p.y - q.y > above) continue
       const d2 = (p.x - q.x) ** 2 + (p.z - q.z) ** 2
       if (d2 > reach * reach) continue
-      const score = d2 + (p.y - q.y) ** 2 - 0.05 * (t === 1 ? -dot : t === 0 ? dot : Math.abs(dot))
+      const score = d2 + (p.y - q.y) ** 2 * (aligned ? .25 : 1) -
+        .05 * (t === 1 ? -dot : t === 0 ? dot : Math.abs(dot))
       if (score >= best) continue
       best = score
       this.track = line
       this.t = t
       this.sign = Math.sign(dot) || (t === 1 ? -1 : 1)
-      this.speed = line.along.dot(velocity)
+      // On the steep harbour descents part of the falling velocity already
+      // points along the line. Preserve that momentum instead of braking.
+      const horizontal = line.along.dot(velocity)
+      const grade = line.vertical(t) / line.lengthXZ
+      this.speed = Math.abs(grade) > .25 && horizontal * grade < 0 ?
+        (horizontal + velocity.y * grade) / Math.hypot(1, grade) : horizontal
     }
     if (!this.track) return false
     this.updatePose(this.track)

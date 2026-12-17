@@ -34,3 +34,40 @@ Foram comparados oito pares no Chrome com a GeForce RTX 3070 em Ultra a 1600 × 
 O recorte do telhado usa x de 90 a 249 e y de 770 a 899, com origem no canto superior esquerdo. O brilho usa a soma dos canais do PNG com pesos 0,2126, 0,7152 e 0,0722 para vermelho, verde e azul. As capturas avaliam a aparência e a contagem de chamadas. O avanço controlado da simulação não mede a taxa de quadros em tempo real.
 
 Para verificar as quatro orientações da parede, a distância, os limites do sólido e a compatibilidade com as sombras no chão, execute `node --import tsx --test tests/contatos.test.ts`.
+
+## Reflexos da baía no Ultra
+
+O reflexo segue a altura da malha de água, hoje 2,6 m abaixo da rua. A câmera virtual reflete a posição e a orientação da câmera de jogo ou de foto. O recorte oblíquo usa o nível da água como plano próximo para excluir a geometria submersa. A captura tem uma pequena margem fora do enquadramento para as ondas poderem desviar os raios nas bordas.
+
+A camada 27 reúne o céu, as luzes, o cais, os navios, os terminais, as árvores, as quadras da orla, os edifícios altos e a encosta oposta. Íris, os veículos em movimento, os pedestres, a espuma e as partículas ficam fora da captura. Prédios baixos do interior e detalhes de rua também são omitidos, portanto alguns elementos vistos entre prédios podem faltar no reflexo.
+
+O renderizador gera uma nova imagem a cada desenho ativo da baía. A textura HDR linear usa 60% de cada dimensão da imagem principal, com limite de 1280 pixels no lado maior. A água combina níveis de detalhe dessa textura segundo a rugosidade, a chuva e o ângulo de visão. A distorção diminui junto à linha do casco e ao cais. A exposição, o brilho e o mapeamento de tons continuam a cargo de `Film`. O espelho reutiliza o mapa de sombras existente, que pode estar um quadro atrás da ação.
+
+A captura começa gradualmente nos 40 m finais antes do cais. O centro da cidade, as câmeras voltadas para o céu, os níveis abaixo de Ultra e a saída direta sem HDR dispensam essa passagem. A partir de 96 m entre a câmera e o ponto observado na água, a superfície passa gradualmente ao modelo distante. Aos 185 m só o modelo distante permanece.
+
+### Comparação no Chrome com GeForce RTX 3070
+
+O teste fixa a câmera e o relógio da cena entre as imagens de cada par. Para medir o desenho de um quadro, alterna o reflexo em blocos de dez quadros e coleta 120 consultas de tempo da GPU por variante depois do aquecimento. A tabela mostra medianas do desenho completo em milissegundos. O efeito fica desligado na primeira coluna de cada resolução.
+
+| Vista | 1080p sem | 1080p com | 4K sem | 4K com |
+| --- | ---: | ---: | ---: | ---: |
+| Cargueiro | 1,421 | 1,692 | 3,757 | 4,108 |
+| Guindaste | 1,312 | 1,496 | 3,526 | 3,701 |
+| Cidade à noite | 1,398 | 1,655 | 3,449 | 3,862 |
+| Tempestade | 0,985 | 1,164 | 2,897 | 3,143 |
+| Mercado | 2,326 | 2,305 | 6,106 | 6,075 |
+
+Na primeira rodada em 4K com reflexo, o percentil 95 do tempo de GPU chegou a 15,24 ms na cidade à noite e 15,65 ms na tempestade. Ao repetir essas cenas, caiu para 4,24 e 5,02 ms. A causa dessa variação ficou indeterminada. As medianas das duas rodadas diferiram em menos de 0,18 ms nessas cenas.
+
+Na arena do Mercado, os JPEGs foram idênticos e as duas variantes usaram 198 chamadas de desenho. Pausa, mapa e foto parada produziram zero capturas em dez quadros cada. Inclinar a câmera de foto em 32° produziu uma captura. A primeira ativação do reflexo e a troca de climas não aumentaram o número de programas WebGL.
+
+Uma segunda verificação fez Íris atravessar a água por 192 quadros, passando da tarde para noite, tempestade e tarde. O teste usa uma atualização de jogo de 1/90 s por chamada de animação, sem HUD nem resolução dinâmica. A cadência média observada foi de 148 FPS em 1080p e 108 FPS em 4K, com intervalos máximos de 18,2 e 24,3 ms. É uma amostra curta de renderização no Chrome sem janela.
+
+Para repetir as medições em uma máquina com Chrome e RTX, use os comandos abaixo. Os pares, o enquadramento inclinado e o relatório `status.json` ficam em `output/mirror/`.
+
+```sh
+node --import tsx --test tests/mirror.test.ts
+node tools/mirror.mjs --timing
+node tools/mirror.mjs --4k --timing
+node tools/mirror.mjs --4k --timing --repeat luzes chuva centro
+```

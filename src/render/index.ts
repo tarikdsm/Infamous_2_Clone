@@ -5,6 +5,7 @@ import {
 import type { Quality, Queries } from '../contracts.ts'
 import type { Settings } from '../save.ts'
 import { Film, type FilmState } from './film.ts'
+import { HarborMirror } from './mirror.ts'
 import { Atmosphere, sunDir } from './sky.ts'
 
 const qualityConfig = {
@@ -40,6 +41,7 @@ export class Graphics {
   readonly scene = new Scene()
   readonly atmosphere: Atmosphere
   readonly film: Film
+  private readonly mirror = new HarborMirror()
   readonly state: FilmState = { damage: 0, speed: 0, time: 0, glare: 0 }
   readonly adapter: string
   readonly gpu: string
@@ -136,9 +138,11 @@ export class Graphics {
     this.state.storm = this.atmosphere.storm
     this.state.night = this.atmosphere.night
     this.state.glare = MathUtils.damp(this.state.glare, world.raycast(camera.position, sunDir, 190) ? 0 : 1-this.atmosphere.storm-this.atmosphere.night, 7, dt)
+    this.mirror.render(this.renderer,this.scene,camera,this.quality==='ultra' && this.film.supportsFocus)
     this.film.draw(this.scene, camera, this.state, this.atmosphere.sun.shadow)
   }
   dispose() {
+    this.mirror.dispose()
     this.atmosphere.dispose()
     this.film.dispose()
     this.renderer.dispose()

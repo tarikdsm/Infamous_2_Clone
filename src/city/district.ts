@@ -211,14 +211,14 @@ export function paintDistrict({c,paint,rect,round,stroke,text,gradient,spots}: W
       for(let i=0;i<13;i++)ellipse(i<4?gold:vermilion,x+Math.sin(i)*7,y+i*4,5,8,i*.69)
     }
   })
-  paint(Tile.Bark,'#817468',()=>{
-    for(let j=0;j<13;j++){
-      const y=j*20
+  paint(Tile.Bark,'#987b5e',()=>{
+    for(let j=0;j<28;j++){
+      const y=j*9.5
       for(let i=0;i<128;i++) {
-        const x=i*2,t=Math.sin(i*TAU/128+j)*3.5
-        rect(j%2?'#d7b57d':'#ad956c',x,y+3+t,2.2,14)
-        rect('#866648',x,y+t,2.2,2.6)
-        rect('#f7d893',x,y+3+t,2.2,1.8)
+        const x=i*2,t=Math.sin(i*TAU/128+j)*1.74+.57*Math.sin(i*TAU/16+.38*j)
+        rect(['#c4a97e','#b39977','#baa17f','#c2a586'][j%4],x,y+1+t,2.2,9)
+        rect('#735438',x,y+t,2.2,.98)
+        rect('#f4d697',x,y+1+t,2.2,.64)
       }
     }
     spots(2700,'#50352373',1.6,10)

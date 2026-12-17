@@ -43,13 +43,24 @@ Os fios são guias de movimento. Não bloqueiam disparos nem a câmera. Os poste
 | Poste | Manter a direção de aproximação para subir, mesmo ao tocar fora do eixo. O comando lateral gira o corpo ao redor do poste. | Saltar, afastar ou alcançar o topo. Na conexão, escolher a linha pela direção. |
 | Fio | Ao passar perto dos pés em descida ou ao sair de uma conexão, verificar distância real à curva e caminho livre. Projetar a intenção na tangente, com zona morta para parar, marcha analógica e deslizamento rápido. | Saltar preserva embalo. Em cruzamentos, escolher a saída alinhada ao comando. Sem saída, manter um apoio válido ou sair com a velocidade atual. |
 | Impulso | Usar a direção desejada ou a frente de referência se estiver parado. No cabo, um comando alinhado segue a curva. | Termina por tempo ou bloqueio frontal. Apontar para o lado permite sair do cabo. |
-| Impacto aéreo | Suspender vínculos, acelerar para baixo e bloquear recaptura e planeio. | O primeiro piso gera um impacto único. A água ou o reaparecimento cancelam a ação. |
+| Impacto aéreo | Suspender vínculos, acelerar para baixo e bloquear recaptura e planeio. | O primeiro piso, inclusive a superfície da baía, gera um impacto único. |
 
 No fio, o avanço de t usa o comprimento da derivada no meio do passo para manter a velocidade em metros por segundo. A rede só conecta cruzamentos com distância **tridimensional** inferior a 8 cm. Linhas sobrepostas em planta com alturas distintas continuam independentes. Nos 3,3 m próximos a um nó, uma direção lateral alinhada com outro cabo conduz Íris à junção. Se ela acabou de passar pelo poste, o controlador freia para retornar. O trecho de chegada fica fora da seleção no instante da troca. Na saída da rede para o telhado, o controlador aguarda 160 ms antes de permitir nova captura.
 
 Para ganhar velocidade, manter a direção do cabo e tocar **Q**, **B** ou **círculo**. O impulso acompanha a subida, a descida e a passagem pelo poste. Antes de uma curva, completar a mudança de fio e só então acelerar outra vez. Apontar para o lado e tocar o impulso lança Íris para fora. Soltar o cabo com **C** ou **Ctrl** durante o impulso elimina a velocidade extra. Sem direção, o impulso segue a vista.
 
-Na física, o incremento segue o fio quando a intensidade direcional supera 20% após a zona morta e o ângulo com a tangente é inferior a cerca de 24° em qualquer dos dois sentidos. Nesse intervalo, `mode` vale `dash`, mas `wireId` e `support` continuam disponíveis. Ao saltar com mais de 14 m/s, desvios pequenos de rumo recebem menos aceleração lateral. Isso preserva o embalo se a câmera ainda estiver acompanhando uma curva. Virar deliberadamente ou planar devolve o controle normal. A captura na descida continua limitada a 58 cm no plano horizontal.
+Na física, o incremento segue o fio quando a intensidade direcional supera 20% após a zona morta e o ângulo com a projeção horizontal da tangente é inferior a cerca de 24° em qualquer dos dois sentidos. Nesse intervalo, `mode` vale `dash`, mas `wireId` e `support` continuam disponíveis. Ao saltar com mais de 14 m/s, desvios pequenos de rumo recebem menos aceleração lateral. Isso preserva o embalo se a câmera ainda estiver acompanhando uma curva. Virar deliberadamente ou planar devolve o controle normal. A captura na descida continua limitada a 58 cm no plano horizontal.
+
+### Escalada contínua e travessia do porto
+
+- **Quinas externas.** Na parede, mantenha a direção lateral para contornar a esquina sem perder altura. Para subir na nova face, aponte para ela. Soltar a direção ou mudar o rumo em mais de 28° encerra a referência da face anterior. Na quina interna, empurrar diretamente contra a segunda parede transfere o apoio. Uma diagonal equilibrada mantém a face atual.
+- **Juntas e frisos.** Continue avançando para passar de uma face à seguinte, inclusive no recuo estreito do hotel. Ao encontrar uma saliência física de até 80 cm, Íris alcança a borda por fora se o caminho estiver livre. O controlador testa os dois trechos antes de começar e repete a varredura a cada passo. É possível saltar ou soltar durante essa passagem. Diante de uma marquise mais profunda, mova-se de lado até uma saída.
+- **Toldos e marquises.** Mantenha a direção da parede para passar pela borda e continuar subindo. Solte a direção quando os pés chegarem à altura da superfície para parar sobre ela. Também é possível saltar no toldo a partir de outro apoio. Sob a cobertura, Íris anda normalmente e um salto encontra o forro.
+- **Troncos e palmeiras.** Mantenha a direção de frente por cerca de 90 ms no contato ou segure o salto durante a aproximação. Raspar o tronco na diagonal permite continuar correndo pela rua. Na subida, o comando mantém a referência da aproximação até o apoio no centro do topo. Os troncos e mastros não fornecem energia.
+- **Baía.** A queda termina sobre a água, 10 cm acima do nível de referência. É possível frear, fazer curvas, saltar e usar impulso. Continue na direção do paredão para voltar à ilha pelo cais. Para escalar um guindaste, alinhe-se com uma das duas bases compridas sob os pilares e avance pelo lado estreito da base. Ao alcançar a passarela, procure o mastro no centro para subir até a antena.
+- **Cabos do porto.** Siga a rampa até o fim. Nos cinco guindastes, Íris sai do isolador e pousa na passarela ou alcança a cabine. No cargueiro Sul, mantém o equilíbrio sobre o mastro. Use **C** ou **Ctrl** para descer ao próprio mastro, salte para o convés ou inverta a direção para voltar. As rampas mais fortes chegam a cerca de 51,35°. Ao entrar em subida com a direção bem alinhada, a captura procura o contato mais próximo na curva em três dimensões. Em descida íngreme, a velocidade de chegada leva em conta a queda.
+
+Um percurso contínuo de teste começa no telhado da Gráfica com a vista voltada para o norte. Mantenha a corrida. Siga para o norte até o último cruzamento antes do mar, vire à direita para cruzar dois vãos e vire novamente para o norte. Continue até sair do cabo, atravessar a passarela do primeiro guindaste e cair no píer. Vire para o sul e mantenha o rumo para cruzar a água e subir de volta à ilha. O teste usa somente direções no espaço do mundo e corrida, sem reposicionamento depois da partida.
 
 ### Ascensão elétrica
 
@@ -65,6 +76,7 @@ A subida usa o modo `air` e as colisões normais do cilindro. Sem direção, Ír
 | --- | --- |
 | Cilindro vertical de Íris | 32 cm de raio e 1,78 m de altura |
 | Velocidade normal e acelerada | 6,5 e 10,8 m/s no chão, 5,5 e 8 m/s na fachada, 8 e 17,5 m/s no cabo |
+| Hidroplanagem | 10,5 e 22 m/s, aceleração de 38 m/s², frenagem de 43 m/s² ao soltar |
 | Salto | 10,7 m/s para cima, gravidade de 26 m/s², tolerâncias de 110 ms depois da borda e 135 ms antes do pouso |
 | Ascensão | 29 m/s para cima. Ganho de 16,05 m em 133 passos, cerca de 1,11 s em espaço livre |
 | Planeio | Limite de 2,65 m/s de queda e até 14 m/s horizontais |
@@ -74,15 +86,46 @@ A subida usa o modo `air` e as colisões normais do cilindro. Sem direção, Ír
 
 ## Validação
 
-Executar `tsx --test tests/motion*.test.ts` com o executável instalado no projeto. São 51 casos. A travessia mantendo a direção norte parte da gráfica, entra no cabo no passo 111 e passa pelos dois primeiros postes nos passos 166 e 767. Com corrida, os mesmos eventos ocorrem nos passos 73, 103 e 378. A bateria cobre desvios laterais de 8% na entrada, o retorno à gráfica, os 120 cabos nos dois sentidos e as 256 aproximações aos 64 postes da planta. O teste do impulso também percorre o centro dos 112 vãos com pelo menos 10 m nos dois sentidos. A sequência de comandos indexada por passo reproduziu a mesma trajetória agrupando o trabalho em quadros de 30, 60 e 144 Hz.
+Executar `node --import tsx --test tests/motion*.test.ts`. São 65 casos. A travessia mantendo a direção norte parte da gráfica, entra no cabo no passo 111 e passa pelos dois primeiros postes nos passos 166 e 767. Com corrida, os mesmos eventos ocorrem nos passos 73, 103 e 378. A bateria cobre desvios laterais de 8% na entrada, o retorno à gráfica, os 158 cabos nos dois sentidos e as 324 aproximações aos 81 postes da planta. O teste do impulso também percorre o centro dos 150 vãos com pelo menos 10 m nos dois sentidos. A sequência de comandos indexada por passo reproduziu a mesma trajetória agrupando o trabalho em quadros de 30, 60 e 144 Hz.
 
-Os 14 casos de `node --import tsx --test tests/motion.launch.test.ts` testam a física após a autorização da Ascensão. Incluem saída por todos os 64 postes, ida e volta nos 120 cabos e nas 32 caixas da planta, liberação do furgão em movimento, teto lateral baixo e colisão com uma viga de 1 mm. Outros casos conferem a prioridade das ações, o bloqueio de reativação no ar, o planeio, o mergulho e a transição para um telhado ou parede.
+Os 14 casos de `node --import tsx --test tests/motion.launch.test.ts` testam a física após a autorização da Ascensão. Incluem saída por todos os 81 postes, ida e volta nos 158 cabos e nas 32 caixas da planta, liberação do furgão em movimento, teto lateral baixo e colisão com uma viga de 1 mm. Outros casos conferem a prioridade das ações, o bloqueio de reativação no ar, o planeio, o mergulho e a transição para um telhado ou parede.
 
 Medição local isolada em Node 26.12.1 com corrida para o norte desde a gráfica. Após 100 lotes de aquecimento, 250 lotes de 1.024 passos custaram 0,756 ms de mediana por lote e 1,159 ms no percentil 95. Esta medição exclui renderização, trânsito, combate, câmera e coleta de entrada.
 
+### Auditoria da cidade e do porto
+
+Execute `node --import tsx tools/motion/climb.ts` para repetir a inspeção por CPU. A planta usada tinha 1.400 volumes, 93 corpos de edifícios, 597 objetos urbanos, 81 postes e 158 vãos. O roteiro mede cada aproximação separadamente. Entre casos, posiciona Íris no início da amostra e então usa comandos de movimento a 120 Hz. A varredura frontal verifica diretamente um deslocamento maior que toda a espessura do objeto. As travessias contínuas estão em `tests/motion.explore.test.ts`, `tests/routes.test.ts` e `tools/motion/cells.ts`.
+
+Foram 14.724 verificações válidas e nenhuma falha. Outras 704 posições de partida propostas não tinham espaço livre ou piso adequado, incluindo 677 pontos de varredura. Essas posições ficam na coluna `noStart` e não entram nas aprovações. Os resultados cobrem as aproximações amostradas. Uma forma diferente de chegar, a câmera e veículos em movimento podem mudar a experiência.
+
+| Verificação | Casos aprovados | Partidas descartadas |
+| --- | ---: | ---: |
+| Varredura frontal dos volumes | 4.903 | 677 |
+| Subida das quatro faces dos edifícios | 372 | 0 |
+| Quinas externas no sentido lateral, acima das vitrines | 744 | 0 |
+| Subida pela quina da rua até 5 m, sete ângulos de aproximação | 2.380 | 0 |
+| Relógio, Mirante, Farol e hotel desde a rua | 16 | 0 |
+| Objetos do telhado | 1.050 | 2 |
+| Árvores e palmeiras | 559 | 1 |
+| Mobiliário urbano e veículos estacionados | 767 | 9 |
+| Toldos e marquises, frente e extremidades | 468 e 931 | 0 e 5 |
+| Andar embaixo, saltar contra o forro e parar em cima | 936, 468 e 468 | 0 |
+| Postes até o fio | 324 | 0 |
+| Água até a ilha e água até os píeres | 166 e 11 | 2 e 1 |
+| Cascos e cabines dos cargueiros | 6 e 6 | 0 |
+| Silos e pilhas de carga | 23 e 32 | 1 e 0 |
+| Passarelas dos guindastes desde a base e desde a água | 20 e 14 | 0 e 6 |
+| Quinas dos pilares e subida dos mastros dos guindastes | 40 e 20 | 0 |
+
+**Contato nas vitrines.** Os 416 toldos de lojas avançam 70 cm sobre a calçada. As 52 marquises de hotéis e escritórios avançam 74 cm. O teste das extremidades posiciona o centro do corpo 15 cm para fora de cada lateral. Antes do ajuste, o ombro encontrava o forro e o centro perdia a borda. O movimento agora procura a extremidade reta mais próxima, com correção lateral de no máximo um raio do corpo e verificação do percurso. As passagens entre parede e toldo cobrem quase o dobro da distância de uma subida plana. A aceleração local compensa o trajeto extra e evita dois ciclos separados de escalada. O corredor central da loja em (−100, −100) fica livre para a chegada do Mirante. Os testes de prova e o trajeto das 20 células usam a planta com o toldo já deslocado.
+
+**Detalhes visuais.** A auditoria mede a maior projeção de vértices além da caixa principal do prédio em cada camada visual. Na planta atual foram 28,2 cm em `solid`, 74,6 cm em `nearby` e 67,8 cm em `detail`. As duas últimas medidas incluem coberturas e seus suportes, agora representados por uma caixa comum. As 104 placas comerciais perpendiculares, antes com haste de até 1,187 m, ficaram paralelas à parede, com moldura de até 20,2 cm.
+
+**Limites.** As folhas, floreiras, grades de janela, bandeirolas, arandelas e aparelhos de ar-condicionado continuam sem apoio individual. Partes do corpo podem cruzar esses detalhes na escalada. Ao subir em linha reta, os pontos de referência da cabeça e do peito do modelo ficam a aproximadamente 35 e 37 cm da parede. Uma floreira de até 39,4 cm pode atingir o tronco. Grades de 24,5 cm e aparelhos de 28 cm afetam principalmente braços e pernas. Essas distâncias vêm da geometria e dos pontos da pose medidos por CPU. O contorno exato das mãos e dos tecidos varia com a animação. Para esses objetos rasos, priorizar ajustes de pose e de profundidade visual evita uma sequência de pequenos obstáculos em cada andar.
+
 ### Revisão no Chrome
 
-Executar `node tools/motion/review.mjs`. O roteiro inicia o Vite em 127.0.0.1 na porta 5251, abre o laboratório sem HUD e mantém W + Shift desde a gráfica. Depois, cada sequência curta começa com uma posição de teste e avança o jogo em quadros de 1/60 s, com tráfego, câmera e animação. As imagens ficam em `tools/motion/output/`. O teste local usou Chrome em 960 × 540 com GeForce RTX 3070 Laptop e um controle virtual. Nesta planta, as ruas são planas. As inclinações verificadas estão nos cabos, cujas tangentes chegam a 8,25°.
+Executar `node tools/motion/review.mjs`. O roteiro inicia o Vite em 127.0.0.1 na porta 5251, abre o laboratório sem HUD e mantém W + Shift desde a gráfica. Depois, cada sequência curta começa com uma posição de teste e avança o jogo em quadros de 1/60 s, com tráfego, câmera e animação. As imagens ficam em `tools/motion/output/`. O teste local anterior à extensão do porto usou Chrome em 960 × 540 com GeForce RTX 3070 Laptop e um controle virtual. Naquela planta, as ruas eram planas e as tangentes dos cabos chegavam a 8,25°.
 
 | Cenário | Resultado observado |
 | --- | --- |

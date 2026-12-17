@@ -16,6 +16,15 @@ const GLIDE_SPEED = 14
 const DASH_TIME = 0.16
 const DASH_SPEED = 25
 const MANTLE_TIME = 0.31
+const TRUNK_HOLD = 0.09
+const LIP_REACH = .8
+
+// Narrow rectangular columns use the same stable input frame as a pole.
+// They remain ordinary climbable surfaces, without electrical connections.
+function column(wall: Collider) {
+  return wall.radius > 0 || wall.kind === 'tree' ||
+    (wall.max.x - wall.min.x <= .8 && wall.max.z - wall.min.z <= .8 && wall.max.y - wall.min.y > 2)
+}
 
 function ease(t: number) {
   return t * t * (3 - 2 * t)
@@ -44,9 +53,15 @@ export class MotionController implements MotionState {
   private readonly mantleOver = new Vector3()
   private readonly mantleTo = new Vector3()
   private readonly poleFrame = new Vector3()
+  private readonly cornerFrame = new Vector3()
+  private readonly cornerInput = new Vector3()
   private readonly dashHeading = new Vector3()
   private vaultSpeed = 0
+  private joint: 0 | 1 | 2 = 0
+  private jointSpeed = 6
   private wall: Collider | null = null
+  private trunk: Collider | null = null
+  private trunkTime = 0
   private coyote = 0
   private buffered = 0
   private avoid = 0
@@ -91,7 +106,10 @@ export class MotionController implements MotionState {
     this.ascending = false
     this.progress = 0
     this.wall = null
+    this.trunk = null
+    this.cornerFrame.set(0, 0, 0)
     this.vaultSpeed = 0
+    this.joint = 0
     this.support.set(0, 0, 0)
     this.ride.reset()
     this.avoid = Math.max(this.avoid, lock)
@@ -164,7 +182,7 @@ export class MotionController implements MotionState {
     } else if (input.dashPressed && this.canDash) {
       this.dashOnFloor = this.mode === 'ground'
       const alongWire = this.mode === 'wire' && this.move.lengthSq() > 0.04 &&
-        Math.abs(this.support.dot(this.move)) > 0.91 * this.move.length()
+        Math.abs(this.support.dot(this.move)) > .91 * this.move.length() * Math.hypot(this.support.x, this.support.z)
       if (alongWire) this.dashHeading.copy(this.move).normalize()
       else this.detach(0.23)
       this.mode = 'dash'
@@ -251,6 +269,11 @@ export class MotionController implements MotionState {
       let speed = glide ? (input.sprint ? GLIDE_SPEED : 10) : (input.sprint ? 10.8 : 6.5)
       const moving = this.move.lengthSq() > 0
       let acceleration = grounded ? (moving ? 64 : 82) : moving ? 27 : glide ? 9 : 5.5
+      const surface = this.pos.y - this.world.layout.waterY
+      if (grounded && surface >= .05 && surface <= .15) {
+        speed = input.sprint ? 22 : 10.5
+        acceleration = moving ? 38 : 43
+      }
       // Keep a fast takeoff stable as the camera finishes following a turn.
       // Apply drag along the velocity, then steer gently for small deviations.
       // A deliberate turn, braking or gliding retains full control.
@@ -273,6 +296,7 @@ export class MotionController implements MotionState {
     this.start.copy(this.pos)
     this.sweep(this.delta.copy(this.vel).multiplyScalar(dt))
     const { wall, normal, ceiling, floor } = this.contacts
+    if (wall !== this.trunk || input.drop) this.trunk = null
     if (ceiling) this.vel.y = Math.min(0, this.vel.y)
     if (this.vel.y <= 0) this.ascending = false
     if (wall && grounded && this.stepUp(wall)) return
@@ -281,9 +305,9 @@ export class MotionController implements MotionState {
 
     if (!slam && !this.avoid && !this.ascending) {
       if (this.vel.y <= 0 && this.catchWire(grounded)) return
-      if (wall?.climbable && this.intendsClimb(wall, normal) && wall.max.y - this.pos.y > 0.04) {
+      if (wall?.climbable && this.intendsClimb(wall, normal, input, dt) && wall.max.y - this.pos.y > 0.04) {
         this.wall = wall
-        if (wall.radius) this.poleFrame.copy(this.move).normalize().negate()
+        if (column(wall)) this.poleFrame.copy(this.move).normalize().negate()
         this.vaultSpeed = grounded && !wall.radius && wall.max.y - this.pos.y < 1.7 ? approach : 0
         this.support.copy(normal)
         this.facing.copy(normal).negate()
@@ -304,8 +328,14 @@ export class MotionController implements MotionState {
     } else if (grounded) this.mode = 'air'
   }
 
-  private intendsClimb(wall: Collider, normal: Vector3) {
+  private intendsClimb(wall: Collider, normal: Vector3, input: MotionInput, dt: number) {
     const strength = this.move.length()
+    if (wall.kind === 'tree') {
+      const frontal = strength >= .07 && -this.move.dot(normal) > strength * (input.jumpHeld ? .64 : .85)
+      this.trunkTime = frontal ? (this.trunk === wall ? this.trunkTime : 0) + dt : 0
+      this.trunk = frontal ? wall : null
+      return frontal && (input.jumpHeld || this.trunkTime >= TRUNK_HOLD)
+    }
     if (strength < 0.07) return false
     const corner = !wall.radius && Math.abs(normal.x * normal.z) > 1e-5
     return -this.move.dot(normal) > strength * (corner ? 0.85 : 0.45)
@@ -378,23 +408,37 @@ export class MotionController implements MotionState {
     if (previous !== this.ride.id) this.events.push('wireSwitch')
     if (!this.ride.atExit) return
     const floor = this.world.supportAt(this.pos.x, this.pos.z, this.pos.y, HERO_RADIUS)
-    if (floor && !floor.radius && this.pos.y - floor.max.y < STEP) {
+    if (floor && !column(floor) && this.pos.y - floor.max.y < STEP) {
       if (boosting) this.vel.multiplyScalar(0.43)
       this.detach(0.16)
       this.pos.y = floor.max.y
       this.ground()
+    } else if (floor?.kind === 'bridge' && !column(floor) && this.pos.y - floor.max.y <= .85) {
+      // Port insulators sit above the catwalk. Step off the line and let a
+      // swept fall cover the gap instead of snapping down or stopping short.
+      this.vel.setY(0).clampLength(0, input.sprint ? 10.8 : 6.5)
+      this.detach(.18)
     } else {
-      // At an unconnected pole, balance until the player turns, drops or jumps.
+      // At a pole or a ship mast, balance until the player turns, drops or jumps.
       this.ride.stop()
       this.vel.set(0, 0, 0)
     }
   }
 
   private climb(input: MotionInput, dt: number) {
+    if (this.joint) {
+      this.crossJoint(dt)
+      return
+    }
     const wall = this.wall!
+    const narrow = column(wall)
+    const strength = this.move.length()
+    // A held lateral command should keep its meaning as the contact normal
+    // turns through 90 degrees. A new command uses the new face immediately.
+    if (strength < .07 || this.cornerInput.dot(this.move) < .88 * strength) this.cornerFrame.set(0, 0, 0)
     // A curved contact rotates around a pole. Use the approach direction as
     // the control frame so that holding forward never spirals off the shaft.
-    const frame = wall.radius ? this.poleFrame : this.support
+    const frame = narrow ? this.poleFrame : this.cornerFrame.lengthSq() ? this.cornerFrame : this.support
     const inward = -this.move.dot(frame)
     if (inward <= 0.05) this.vaultSpeed = 0
     if (inward < -0.32) {
@@ -404,45 +448,159 @@ export class MotionController implements MotionState {
     }
     const remaining = wall.max.y - this.pos.y
     const reach = wall.radius ? 0.95 : 1.12
-    if (inward > 0.05 && remaining <= reach && this.beginMantle(wall)) return
-    const side = this.move.x * frame.z - this.move.z * frame.x
     const speed = input.sprint ? 8 : 5.5
-    const lateral = side * (wall.radius ? 2.4 : speed * 0.78)
+    if (inward > 0.05 && remaining <= reach && this.beginMantle(wall)) {
+      if (this.joint) this.jointSpeed = wall.kind === 'facade' ? Math.max(6, 2 * speed * inward) : 6
+      return
+    }
+    const side = this.move.x * frame.z - this.move.z * frame.x
+    const lateral = side * (narrow ? 2.4 : speed * 0.78)
     const up = Math.min(speed * Math.max(0, inward), Math.max(0, remaining - 0.08) / dt)
     this.start.copy(this.pos)
     this.delta.set(this.support.z * lateral, up, -this.support.x * lateral)
     this.sweep(this.delta.multiplyScalar(dt))
 
-    // Reacquire the actual face, including seams between coplanar boxes and
-    // changes of outward normal as the player moves around a cylindrical pole.
-    this.sweep(this.delta.copy(this.support).multiplyScalar(-0.07))
-    const next = this.contacts.wall
+    if (up && this.contacts.ceiling && this.beginLip(this.contacts.ceiling)) {
+      // Crossing the front and back of an awning nearly doubles the path
+      // length over this short stretch. Keep the vertical cadence intact.
+      this.jointSpeed = this.contacts.ceiling.kind === 'facade' ? Math.max(6, 2 * up) : 6
+      this.vel.subVectors(this.pos, this.start).multiplyScalar(1 / dt)
+      return
+    }
+
+    // Inside a corner a lateral sweep can hit a second face. Prefer that
+    // face when the stick clearly points into it, without oscillating on a
+    // diagonal. Otherwise seek contact again along the old normal.
+    const adjacent = this.contacts.wall
+    const transfer = adjacent?.climbable && adjacent !== wall && adjacent.kind !== 'tree' &&
+      -this.move.dot(this.contacts.normal) > Math.max(.45 * strength, inward + .12 * strength)
+    const next = transfer ? adjacent : this.world.grip(this.pos, this.delta.copy(this.support).multiplyScalar(-.07),
+      HERO_RADIUS, HERO_HEIGHT, this.contacts.normal)
     this.vel.subVectors(this.pos, this.start).multiplyScalar(1 / dt)
     if (!next?.climbable) {
       this.detach(0.1)
       return
     }
-    this.wall = next
-    if (next !== wall) this.vaultSpeed = 0
-    if (next.radius && !wall.radius) this.poleFrame.copy(this.contacts.normal)
+    if (next !== wall) {
+      this.transferGrip(next)
+      return
+    } else if (!narrow && !this.cornerFrame.lengthSq() && Math.abs(side) > .05 &&
+        this.support.dot(this.contacts.normal) < 1 - 1e-8) {
+      this.cornerFrame.copy(this.support)
+      this.cornerInput.copy(this.move).normalize()
+    }
     this.mode = next.radius ? 'pole' : 'climb'
     this.support.copy(this.contacts.normal)
     this.facing.copy(this.support).negate()
+  }
+
+  private transferGrip(next: Collider) {
+    this.wall = next
+    this.vaultSpeed = 0
+    this.cornerFrame.set(0, 0, 0)
+    this.support.copy(this.contacts.normal)
+    this.facing.copy(this.support).negate()
+    if (column(next)) this.poleFrame.copy(this.support)
+    this.mode = next.radius ? 'pole' : 'climb'
+  }
+
+  /** A shallow outward lip is reachable by leaning out, then climbing the
+   * leading edge. A deep canopy, a diagonal gap or a blocked path is not. */
+  private beginLip(ceiling: Collider) {
+    if (!ceiling.climbable || ceiling.radius || ceiling.local || ceiling.kind === 'tree' ||
+      ceiling.min.y > this.wall!.max.y + .08) return false
+    // At a building corner the wall normal is diagonal. A storefront awning
+    // still has a distinct leading edge along its shortest horizontal axis.
+    const awning = ceiling.kind === 'facade'
+    const alongX = awning ? ceiling.max.x - ceiling.min.x < ceiling.max.z - ceiling.min.z
+      : Math.abs(this.support.x) > .99999
+    const axis = alongX ? 'x' : 'z', side = alongX ? 'z' : 'x'
+    if (Math.abs(this.support[axis]) < (awning ? .65 : .99999)) return false
+    const sign = Math.sign(this.support[axis])
+    const edge = sign > 0 ? ceiling.max[axis] : ceiling.min[axis]
+    const reach = (edge - this.pos[axis]) * sign + HERO_RADIUS
+    if (reach <= 0 || reach > LIP_REACH + 1e-6) return false
+    this.mantleOver.copy(this.pos)
+    this.mantleOver[axis] = edge + sign * HERO_RADIUS
+    // A shoulder can touch the underside while the centre is outside its
+    // width. Aim for the nearest end of the straight edge, at most one body
+    // radius sideways. Otherwise the next grip misses the rounded corner.
+    this.mantleOver[side] = Math.max(ceiling.min[side], Math.min(ceiling.max[side], this.pos[side]))
+    this.mantleTo.copy(this.mantleOver).y += .4
+    if (!this.clear(this.pos, this.mantleOver) || !this.clear(this.mantleOver, this.mantleTo)) return false
+    const hit = this.world.grip(this.probe.copy(this.mantleTo), this.delta.copy(this.support).multiplyScalar(-.03),
+      HERO_RADIUS, HERO_HEIGHT, this.contacts.normal)
+    if (hit !== ceiling) return false
+    this.joint = 1
+    return true
+  }
+
+  /** Keep the climbing pose through a lip or a narrow setback. Both legs of
+   * the transition are swept again in case traffic has moved into the gap. */
+  private crossJoint(dt: number) {
+    const target = this.joint === 1 ? this.mantleOver : this.mantleTo
+    this.start.copy(this.pos)
+    this.delta.subVectors(target, this.pos).clampLength(0, this.jointSpeed * dt)
+    const blocked = this.world.moveBody(this.pos, this.delta, HERO_RADIUS, HERO_HEIGHT)
+    this.vel.subVectors(this.pos, this.start).multiplyScalar(1 / dt)
+    if (this.pos.distanceToSquared(target) > 1e-10) {
+      if (blocked) this.detach(.1)
+      return
+    }
+    // Remove sub-millimetre drift before starting the perpendicular leg.
+    this.pos.copy(target)
+    if (this.joint === 1 && this.pos.distanceToSquared(this.mantleTo) > 1e-10) {
+      this.joint = 2
+      return
+    }
+    this.joint = 0
+    if (this.wall?.kind === 'facade' && this.move.dot(this.support) >= -.05 &&
+        this.world.supportAt(this.pos.x, this.pos.z, this.pos.y, HERO_RADIUS) === this.wall) {
+      this.detach()
+      this.ground()
+      return
+    }
+    const next = this.world.grip(this.pos, this.delta.copy(this.support).multiplyScalar(-.07),
+      HERO_RADIUS, HERO_HEIGHT, this.contacts.normal)
+    if (next?.climbable) this.transferGrip(next)
+    else this.detach(.1)
   }
 
   private beginMantle(wall: Collider) {
     this.mantleFrom.copy(this.pos)
     this.mantleOver.copy(this.pos).setY(wall.max.y + (wall.radius ? POLE_GAP : 0))
     this.mantleTo.copy(this.mantleOver)
-    if (wall.radius) {
-      this.mantleTo.x = wall.max.x
-      this.mantleTo.z = wall.max.z
+    if (column(wall)) {
+      this.mantleTo.x = (wall.min.x + wall.max.x) * .5
+      this.mantleTo.z = (wall.min.z + wall.max.z) * .5
     } else {
       this.mantleTo.addScaledVector(this.support, -(HERO_RADIUS + 0.38))
       this.mantleTo.x = Math.max(wall.min.x, Math.min(wall.max.x, this.mantleTo.x))
       this.mantleTo.z = Math.max(wall.min.z, Math.min(wall.max.z, this.mantleTo.z))
     }
-    if (!this.clear(this.mantleFrom, this.mantleOver) || !this.clear(this.mantleOver, this.mantleTo)) return false
+    if (!this.clear(this.mantleFrom, this.mantleOver)) return false
+    if (wall.kind === 'facade') {
+      // A storefront lip is shallow. Reach across to the façade in one
+      // climb, or come to rest on the ledge if the player lets go of forward.
+      const next = this.world.grip(this.probe.copy(this.mantleOver), this.offset.copy(this.support).multiplyScalar(-LIP_REACH),
+        HERO_RADIUS, HERO_HEIGHT, this.contacts.normal)
+      if (next?.kind === 'building' && next.climbable && this.support.dot(this.contacts.normal) > .95) {
+        this.mantleTo.copy(this.probe)
+        this.joint = 1
+        return true
+      }
+    }
+    if (!this.clear(this.mantleOver, this.mantleTo)) {
+      // A wall can continue flush or just inside the lip, leaving less
+      // than a full stride of roof. Move only to the new point of contact.
+      const next = this.world.grip(this.probe.copy(this.mantleOver), this.offset.subVectors(this.mantleTo, this.mantleOver),
+        HERO_RADIUS, HERO_HEIGHT, this.contacts.normal)
+      if (!next?.climbable || next.local || next.radius || next.kind === 'tree' || column(wall) ||
+        this.support.dot(this.contacts.normal) < .95 || next.max.y <= wall.max.y + .04) return false
+      this.mantleTo.copy(this.probe)
+      this.joint = 1
+      return true
+    }
     this.mode = 'mantle'
     this.events.push('mantle')
     this.progress = 0
