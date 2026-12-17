@@ -514,10 +514,7 @@ export class Game {
     }
     if (c.press('hud')) this.hideHud = !this.hideHud
     if (c.press('shoulder')) camera.shoulder *= -1
-    if (!this.down && c.press('trial')) {
-      if (a.running) this.stopChallenge()
-      else this.startChallenge(a.selected)
-    }
+    if (!this.down && a.running && c.press('trial')) this.stopChallenge()
     if (c.press('spar')) this.toggleTraining()
     if (c.press('reset') && !this.down) this.recover()
     this.aiming = !this.down && !b.disabled && c.held('aim')

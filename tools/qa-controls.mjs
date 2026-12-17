@@ -275,6 +275,9 @@ await scenario('qa-controls',5244,async ({
 
   await connect('ps')
   await tap('up')
+  await check('.route.current', /Reta da Maré/)
+  await tap('accept')
+  await screen('play')
   await hold({}, [0, -1, 0, 0])
   await at('#goal').filter({ hasText: /01 · 06/ }).waitFor()
   // A held run direction must not choose a pause option or advance the race clock.

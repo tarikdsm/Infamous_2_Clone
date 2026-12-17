@@ -62,7 +62,7 @@ try {
   await src.locator('#count').filter({hasText:/01/}).waitFor()
   await src.keyboard.up('w')
   await src.keyboard.up('Shift')
-  await key(src,'t')
+  await key(src,'t','Enter')
   await src.keyboard.down('Shift')
   await src.keyboard.down('w')
   await src.locator('#notice').filter({hasText:'Tempo de ouro'}).waitFor({timeout:30000})

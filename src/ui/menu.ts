@@ -512,6 +512,11 @@ export class Menus {
       else if(c.press('photo')) this.show('photo')
       else if(c.press('map')) this.show('map')
       else if(c.press('help')) this.show('guide')
+      else if(!g.isDown && !g.activities.running && c.press('trial')) {
+        // Opening the list leaves the free session intact. Only the selected
+        // race's confirmation can move Íris away from her current footing.
+        this.show('map',g.activities.routes.indexOf(g.activities.selected),1)
+      }
       return
     }
     if(this.device!==c.device || this.pending!==g.savePending) {
