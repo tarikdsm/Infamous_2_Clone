@@ -10,7 +10,8 @@ import { depth, finish } from './finish.ts'
 import { windows } from './windows.ts'
 import type { CityLayout, Quality } from '../contracts.ts'
 import { vehicle } from './models.ts'
-import { models, type Vehicle } from './drivers.ts'
+import { models } from './catalog.ts'
+import type { Vehicle } from './drivers.ts'
 
 const names=['Compactos','Táxis','Entregas','Picapes']
 const close:Record<Quality,number>={low:9,medium:13,high:17,ultra:20}

@@ -20,7 +20,7 @@ for (const name of ['art/ceu.webp','art/porto.webp','art/noite.webp','art/tempes
 // These bundles have no dependencies on the DOM. Loading them here
 // catches reverse imports and access to uninitialized module bindings
 // that would be masked by the single-file (offline) bundle.
-for(const module of ['porto-ambar','iris']){
+for(const module of ['porto-ambar','iris','frota']){
   const filesForModule=[...files].filter(([name])=>name.startsWith('assets/'+module+'-') && name.endsWith('.js'))
   equal(filesForModule.length,1,'Pacote ausente ou repetido • '+module)
   await import(pathToFileURL(filesForModule[0][1].path).href)

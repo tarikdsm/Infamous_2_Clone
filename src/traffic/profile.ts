@@ -1,4 +1,4 @@
-import { models, type Model } from './drivers.ts'
+import { models, type Model } from './catalog.ts'
 import type { Point3 } from './shapes.ts'
 import { clamp, ease, mix, section } from './surface.ts'
 

@@ -1,5 +1,5 @@
 import { twoTone, amber, carbon, glass, gunmetal, paint, piano, Shell, signal, silver, tail, trim, wiper, type Point3 } from './shapes.ts'
-import type { Model } from './drivers.ts'
+import type { Model } from './catalog.ts'
 import { profiles, type Profile } from './profile.ts'
 import { bead, lerp, mix, patch } from './surface.ts'
 import { cargoBody, cargoBed } from './cargo.ts'

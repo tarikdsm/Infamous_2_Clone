@@ -1,5 +1,5 @@
 import type { BufferGeometry } from 'three'
-import type { Model } from './drivers.ts'
+import type { Model } from './catalog.ts'
 
 const step=.0125
 const mix=(x:number,a:number,b:number)=>a+x*(b-a)

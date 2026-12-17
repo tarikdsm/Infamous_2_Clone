@@ -1,4 +1,4 @@
-import type { Model } from './drivers.ts'
+import type { Model } from './catalog.ts'
 import { carbon, gunmetal, paint, piano, rubber, Shell, silver, trim, type Point3 } from './shapes.ts'
 import { mix } from './surface.ts'
 

@@ -1,5 +1,5 @@
 import { amber, carbon, ivory, piano, Shell, trim } from './shapes.ts'
-import { models, type Model } from './drivers.ts'
+import { models, type Model } from './catalog.ts'
 import { chassis } from './body.ts'
 import { cabin } from './cabin.ts'
 import { distant } from './distant.ts'
