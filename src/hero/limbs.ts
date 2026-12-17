@@ -7,7 +7,7 @@ import { pants } from './pants.ts'
 const skin=0x995034, rubber=0x202533
 const steel=0x656f7c, aqua=0x3bf5ff
 
-function arms(m: Sculpt, {s,sleeve,clavicle,cuff}: Limb) {
+function arms(m: Sculpt, {s,sleeve,clavicle,cuff,elbow,fold}: Limb) {
   const sq=(x:number)=>x*x
   const arm=[
     [-43.1,4.24,4.68,.1],[-40.4,4.68,4.83,.06],[-38.41,4.81,4.94,.03],
@@ -18,19 +18,24 @@ function arms(m: Sculpt, {s,sleeve,clavicle,cuff}: Limb) {
   ]
   // The inside of the elbow pinches under flexion. On the opposite side
   // the extensor and triceps form separate ridges around the elbow point.
-  m.on(sleeve,cuff,y=>(-y-23)/13).mat('skin')
+  m.on(elbow,y=>y>0?sleeve:cuff,(y,_x,z)=>{
+    const t=Math.min(1,Math.abs(y)/(6.82-.24*z))
+    const inner=Math.min(1,Math.max(0,(1.12-z)*.215))
+    const crease=1-Math.max(0,1-Math.abs(y)/8.33)**1.86
+    return t*t*(3-2*t)*(1-inner)+inner*crease
+  }).mat('skin')
   m.rings(skin,22,arm.length,(i,a)=>{
     const [y,w,d,z]=arm[i],u=Math.sin(a),v=Math.cos(a)
     const flex=Math.exp(-sq((y+29.43)*.84))*Math.max(0,v)**4
     const tendon=Math.exp(-sq((y+34.64)*.24))*Math.max(0,s*u+.21*v)**3
     const point=Math.exp(-sq((y+30.04)*.69))*Math.max(0,-v)**4
-    const gain=.31*tendon+.43*point-.28*flex+.084*Math.sin(3*a*s+.18*y)
-    return [(w+gain)*u,y,z-(d+gain)*v]
+    const gain=.36*tendon+.29*point-.32*flex+.063*Math.sin(3*a*s+.18*y)
+    return [(w+gain)*u,y+30,z-(d+gain)*v]
   },false,(i,a)=>{
     const y=arm[i][0]
     const shadow=Math.max(0,Math.cos(a))**2*Math.exp(-sq((y+29.42)*.67))
-    return .95+.107*Math.sin(a)*s-.16*shadow-.28*Math.exp(-sq((y+38.57)*.7))
-      -.33*Math.exp(-sq((y+22.55)*.64))
+    return .97+.102*Math.sin(a)*s-.24*shadow-.32*Math.exp(-sq((y+38.57)*.61))
+      -.39*Math.exp(-sq((y+22.55)*.5))
   })
   const sleeveRows=[
     [-23.08,5.19,5.3],[-21.91,6.21,6.66],[-19.42,6.43,6.86],[-18.6,6.61,7.04],
@@ -42,11 +47,15 @@ function arms(m: Sculpt, {s,sleeve,clavicle,cuff}: Limb) {
   ]
   let tone=1
   const cap=(y:number,x:number,z:number)=>{
+    if(y<-10) {
+      const t=Math.min(1,Math.max(0,(-y-13.51)/6.61))
+      return t*t*(3-2*t)
+    }
     const t=Math.min(1,Math.max(0,(y+4.78)/11.36))
     const medial=Math.min(1,Math.max(0,(-s*x+4.61)/11.11))
     return t*t*(3-2*t)*(.25+.58*medial)
   }
-  m.on(sleeve,clavicle,cap).mat('cloth')
+  m.on(sleeve,y=>y<-10?fold:clavicle,cap).mat('cloth')
   const cloth=(i:number,a:number,lift=0):Pt=>{
     const [y,w,d,x=0]=sleeveRows[i],u=Math.sin(a),v=Math.cos(a)
     const f=Math.min(1,(22-i)*.37)
@@ -63,19 +72,27 @@ function arms(m: Sculpt, {s,sleeve,clavicle,cuff}: Limb) {
     return [x*s+(w+crease+lift)*u,y+f*bias,-(d+crease+lift)*v]
   }
   m.rings('jacket',32,sleeveRows.length,(i,a)=>cloth(i,a),false,()=>tone)
-  m.loft('jacket',[[-23.22,4.89,5.39],[-22.96,5.94,6.01],[-22.54,6.62,6.81],
+  const hem=[[-23.22,4.89,5.39],[-22.96,5.94,6.01],[-22.54,6.62,6.81],
     [-21.75,6.99,7.24],[-20.71,7.11,7.21],[-19.34,7.22,7.49],[-18.5,6.86,7.21],
-    [-18.54,5.8,5.84]],24,([x,y,z],a,i)=>[x+.22*Math.sin(a*3+.62*i),y+.72*Math.sin(3*a-.52),z],
-    [.24,.48,.71,1,.86,.96,.67,.4])
+    [-18.54,5.8,5.84]]
+  const roll=(i:number,a:number,lift=0):Pt=>{
+    const [y,w,d]=hem[i]
+    return [(w+lift)*Math.sin(a)+.22*Math.sin(a*3+.62*i),y+.72*Math.sin(3*a-.52),-(d+lift)*Math.cos(a)]
+  }
+  const tones=[.24,.48,.71,1,.86,.96,.67,.4]
+  m.rings('jacket',24,hem.length,(i,a)=>roll(i,a),false,i=>tones[i])
   const seam=(angle:number)=>Array.from({length:17},(_,j)=>cloth(j+5,s*angle,.11))
   m.tube('fold',seam(3*Math.PI/8),.117)
   m.stitch('trim',seam(3*Math.PI/8+.068),1.07,.073)
-  const cuffEdge=Array.from({length:19},(_,i):Pt=>{
-    const a=Math.PI*i/9
-    return [7.04*Math.sin(a),-21.48+.72*Math.sin(3*a-.52),-7.34*Math.cos(a)]
+  // Trace the same faces on the uneven fold so its thread stays on top
+  // through compression. A circular trim disappears under the pleats.
+  const cuffEdge=(t:number,lift:number)=>Array.from({length:25},(_,i):Pt=>{
+    const a=Math.PI*i/12,p=roll(3,a,lift),q=roll(4,a,lift)
+    return [p[0]+t*(q[0]-p[0]),p[1]+t*(q[1]-p[1]),p[2]+t*(q[2]-p[2])]
   })
-  m.tube('fold',cuffEdge,.127,5)
-  m.stitch('trim',cuffEdge.map(([x,y,z])=>[x,y+.42,z]),1.17,.079)
+  m.tube('fold',cuffEdge(.24,.049),.126,4)
+  m.stitch('trim',cuffEdge(.65,.086),1.21,.079)
+  m.on(sleeve)
   if (s === -1) {
     m.loft(rubber,[[-13.51,6.69,7.54],[-13.04,7.44,8.11],[-7.2,7.94,8.46],[-6.86,6.91,7.3]],22,
       ([x,y,z],a)=>[x,y+.46*Math.cos(a),z],[.56,.79,1,.58])

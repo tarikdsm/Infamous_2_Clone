@@ -7,7 +7,7 @@ const sat=(x:number)=>Math.max(0,Math.min(1,x))
 const ridge=(x:number)=>Math.exp(-x*x)-.81*Math.exp(-1.9*(x-1.08)**2)
 
 // Circumferences are taken along the full leg, in thigh space. The two
-// weights meet under the webbing, away from the knee's compression zone.
+// sections join under the strap, fully bound to the thigh on both sides.
 const sections=[
   // y, width, depth, offset, occlusion
   [-74,5.27,6.3,.21,.28],[-70.76,6.11,6.97,.32,.49],[-68.94,6.16,6.92,.51,.57],
@@ -26,7 +26,7 @@ const sections=[
   [-.36,9.21,10.97,.77,.83],[3.86,8.19,9.87,.69,.61],[7.71,4.56,6.14,.61,.44],
 ]
 
-function trousers(m:Sculpt,hip:Joint,{s,thigh,shin}:Limb) {
+function trousers(m:Sculpt,hip:Joint,{s,thigh,shin,knee:patella}:Limb) {
   const divide=29
   let value=1
   const at=(i:number,a:number,d=0):Pt=>{
@@ -41,7 +41,7 @@ function trousers(m:Sculpt,hip:Joint,{s,thigh,shin}:Limb) {
     const straps=1-sat((Math.abs(y+26.33)-1.17)*.74)
     const warp=(2.34*outside+.53*v+1.61*Math.sin(2*a+i*.38))*knee
     const press=delta+1.39*outside+1.33*v-.62*Math.sin(4*a-s*.19*i)
-    const darts=knee*(.31+.51*back)*(ridge((press-5.27)*.59)+.74*ridge((press-1.6)*.71)
+    const darts=knee*(.24+.81*back)*(ridge((press-5.27)*.59)+.74*ridge((press-1.6)*.71)
       +.83*ridge((press+4.3)*.67))
     const creases=load*(.68*ridge((y+18.6-3.08*outside)*.44)
       +.6*ridge((y+12.72-1.16*v+4.22*outside)*.52))
@@ -56,12 +56,26 @@ function trousers(m:Sculpt,hip:Joint,{s,thigh,shin}:Limb) {
   for(const lower of [true,false]) {
     const start=lower?0:divide
     const stop=lower?divide:sections.length-1
-    m.on(thigh,lower?shin:hip,lower ? y=>(-y-35)/15 : (y,x)=>sat((y+13)*.052)*(.47+.42*sat(-s*x*.18)))
-    m.mat('cloth','denim').rings(canvas,28,stop-start+1,(i,a)=>at(i+start,a),false,()=>value)
+    // Keep the outer arc round. The back of the knee gathers earlier
+    // so the crease closes before the calf reaches the thigh.
+    if(lower) m.on(patella,y=>y>0?thigh:shin,(y,_x,z)=>{
+      const t=sat(Math.abs(y)/(9.47-.25*z))
+      const inner=sat((z-.09)*.17)
+      const crease=1-sat(1-Math.abs(y)/13.63)**2.02
+      return t*t*(3-2*t)*(1-inner)+inner*crease
+    })
+    else m.on(thigh,hip,(y,x)=>sat((y+13)*.052)*(.47+.42*sat(-s*x*.18)))
+    const point=(i:number,a:number,d=0)=>{
+      const p=at(start+i,a,d)
+      if(lower)p[1]+=43
+      return p
+    }
+    m.mat('cloth','denim').rings(canvas,28,stop-start+1,(i,a)=>point(i,a),false,()=>value)
     const count=stop-start+1
-    const seam=Array.from({length:count},(_,j)=>at(start+j,s*4*Math.PI/7,.09))
-    m.tube(0x313749,seam,.166,5)
-    m.stitch(0x696b71,Array.from({length:count},(_,j)=>at(start+j,s*1.841,.119)),1.22,.066)
+    const angle=(j:number)=>1.791-.356*sat((15-Math.abs(sections[start+j][0]+43))*.091)
+    const seam=Array.from({length:count},(_,j)=>point(j,s*angle(j),.09))
+    m.tube(0x313749,seam,.166,4)
+    m.stitch(0x696b71,Array.from({length:count},(_,j)=>point(j,s*(angle(j)+.052),.119)),1.22,.066)
   }
 }
 
@@ -110,12 +124,16 @@ function pockets(m:Sculpt,{s,thigh}:Limb) {
   m.mat('hard').oval(steel,[0,-10.12,12.83],[.56,.56,.37],8,4)
 }
 
-function kneecap(m:Sculpt,{thigh,shin}:Limb) {
-  m.on(shin,thigh,y=>(y+6)/15).mat('cloth','leather')
-  m.loft(webbing,[[-7.11,2.29,.83,-6.26],[-5.34,4.72,1.76,-6.36],
-    [-3.11,5.42,2.11,-6.18],[1.04,5.83,2.29,-6.05],[4.08,5.41,2.09,-5.94],
-    [6.56,3.69,1.37,-6.21],[7.16,1.33,.92,-6.37]],14)
-  m.mat('hard').loft(plate,[[-5.84,.13,.27,-7.68],[-5.44,2.36,1.01,-7.17],
+function kneecap(m:Sculpt,{knee,shin,thigh}:Limb) {
+  // Only the inner edges of the leather give. Its outer face and the
+  // metal chevrons sit on the same rigid arc as the plate.
+  m.on(knee,y=>y>0?thigh:shin,(y,_x,z)=>.21*sat((z+7.91)/4.94)*sat((y*y)/42))
+  m.mat('cloth','leather')
+  m.loft(webbing,[[-6.56,2.53,1.02,-4.36],[-5.34,4.96,2.53,-5.28],
+    [-3.11,5.69,2.91,-5.32],[1.04,6.14,2.97,-5.37],[4.08,5.81,2.57,-5.52],
+    [5.86,3.89,2.16,-5.51],[6.87,1.63,1.02,-4.46]],14,
+    ([x,y,z])=>[x,y+.013*x*x,z+.026*x*x],[.29,.59,.88,1,.96,.68,.39])
+  m.on(knee).mat('hard').loft(plate,[[-5.71,.13,.27,-7.61],[-5.35,2.36,1.01,-7.17],
     [-4.34,3.84,1.68,-7],[-1.82,4.81,2.21,-6.94],[1.63,4.93,2.14,-6.98],
     [3.51,4.48,1.81,-7.11],[4.16,3.91,1.31,-7.41],
     [4.88,2.79,1.16,-7.54],[5.46,.16,.24,-7.8]],14,

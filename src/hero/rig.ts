@@ -32,17 +32,20 @@ export function buildRig() {
     const suffix = s === 1 ? '.D' : '.E'
     const thigh = new Joint('coxa' + suffix, bones, hip, 9.2 * s, 0, 0)
     const shin = new Joint('perna' + suffix, bones, thigh, 0, -43, 0)
+    const knee = new Joint('joelho' + suffix, bones, thigh, 0, -43, 0)
     const boot = new Joint('bota' + suffix, bones, shin, 0, -41, 0)
     const sleeve = new Joint('braço' + suffix, bones, back, 20 * s, 35, 0)
     // A parallel shoulder joint only deforms the jacket. It is deliberately
     // outside the arm chain used for hand targets and ledge contacts.
     const clavicle = new Joint('clavícula' + suffix, bones, back, 20 * s, 35, 0)
     const cuff = new Joint('antebraço' + suffix, bones, sleeve, 0, -30, 0)
+    const elbow = new Joint('cotovelo' + suffix, bones, sleeve, 0, -30, 0)
+    const fold = new Joint('manga' + suffix, bones, sleeve, 0, -19.5, 0)
     const hand = new Joint('punho' + suffix, bones, cuff, 0, -26, 0)
     const fingers = new Joint('dedos' + suffix, bones, hand, 0, -8, 0)
     const braid = new Joint('trança' + suffix, bones, head, 8.2 * s, 13, -8.9)
     const brow = new Joint('sobrancelha' + suffix, bones, head, 0, 0, 0)
-    return { s, thigh, shin, boot, sleeve, clavicle, cuff, hand, fingers, braid, brow }
+    return { s, thigh, shin, knee, boot, sleeve, clavicle, cuff, elbow, fold, hand, fingers, braid, brow }
   })
   const [l, r] = limbs
   const sockets = {

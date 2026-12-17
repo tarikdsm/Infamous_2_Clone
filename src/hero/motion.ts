@@ -11,6 +11,7 @@ import { WallStride } from './wallStride.ts'
 import { Approach } from './approach.ts'
 import { Balance } from './balance.ts'
 import { Surf } from './surf.ts'
+import { fitBends } from './flex.ts'
 import type { Rig } from './rig.ts'
 
 const tau = 2*Math.PI
@@ -662,5 +663,6 @@ export function animate(rig: Rig, energy: Color) {
       else joint.rotation.set((.32-.301*wind)*Math.exp(-.37*(i-1)) + (.071+.115*wind)*Math.sin(wave),
         .023+(.088+.093*wind)*Math.cos(wave)+swirl*.11, (.15+.073*wind)*Math.sin(wave+.39))
     }
+    for(const limb of limbs) fitBends(limb)
   }
 }
