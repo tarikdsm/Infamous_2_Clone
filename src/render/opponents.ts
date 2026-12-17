@@ -30,14 +30,14 @@ export class Opponents {
     return model ? model.muzzle.getWorldPosition(muzzle) : unit.center()
   }
   update(dt: number, combat: Combat) {
-    const { disabled, clock, arenas } = combat
+    const { disabled, clock, encounters } = combat
     for (const [unit, model] of this.owners) {
       const { arena } = unit
-      if (disabled || arena.completed || arena.distance > 82 || !arena.units.includes(unit)
+      if (disabled || !encounters.includes(arena) || arena.completed || arena.distance > 82 || !arena.units.includes(unit)
         || (!unit.hp && unit.progress >= 1)) this.release(unit, model)
     }
     if (disabled) return
-    for (const a of arenas) {
+    for (const a of encounters) {
       if (a.completed || a.distance > 78) continue
       for (const u of a.units) {
         if (u.hp <= 0 && u.progress >= 1) continue

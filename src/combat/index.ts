@@ -2,6 +2,7 @@ import { Vector3 } from 'three'
 import type { CityLayout, HeroAction, MotionState, Queries, Solid } from '../contracts.ts'
 import { HERO_HEIGHT, HERO_RADIUS } from '../motion/index.ts'
 import { Arena, stepUnit, Unit, visible, type Projectile } from './arena.ts'
+import { Sparring } from './sparring.ts'
 
 export interface BattleInput {
   origin: Vector3
@@ -46,6 +47,8 @@ const durations: Record<HeroAction, number> = {
 /** Fixed-step arena simulation. Rendering and audio consume snapshots of the tick's events. */
 export class Combat {
   readonly arenas: Arena[]
+  private groups: readonly Arena[]
+  private mobile: Sparring | null = null
   readonly events: BattleEvent[] = []
   readonly projectiles: Projectile[] = []
   readonly chest = new Vector3()
@@ -59,8 +62,10 @@ export class Combat {
   action?: HeroAction
   side: 'left' | 'right' = 'right'
   clock = 0
-  health = 100
-  energy = 100
+  private life = 100
+  private charge = 100
+  unlimitedCharge = false
+  invulnerableTraining = false
   chain = 0
   chainTime = 0
   invulnerable = 0
@@ -84,17 +89,60 @@ export class Combat {
 
   constructor(readonly world: Queries, private map: CityLayout) {
     this.arenas = map.landmarks.filter(l => l.kind === 'arena').map(l => new Arena(l))
+    // Standalone arena simulations can still exercise the whole district. Game
+    // selects an empty list for exploration or one explicit timed challenge.
+    this.groups = this.arenas
     this.transformers = map.solids.filter(s=>s.energized)
   }
   get progress() { return this.action ? Math.min(1, this.age / durations[this.action]) : 0 }
   get active() { return this.arenas.find(a => a.active) }
+  get sparring() { return this.mobile?.arena ?? null }
+  get encounter() { return this.sparring ?? this.active }
+  get encounters() { return this.groups }
+  // Gate on selection, including the frames before a formal arena activates.
+  private get training() { return !this.disabled && (!this.groups.length || !!this.mobile) }
+  get energy() { return this.unlimitedCharge && this.training ? 100 : this.charge }
+  set energy(value: number) { this.charge = this.unlimitedCharge && this.training ? 100 : value }
+  get health() { return this.invulnerableTraining && this.training ? 100 : this.life }
+  set health(value: number) { this.life = this.invulnerableTraining && this.training ? 100 : value }
+
+  selectArena(id: string | null) {
+    if (this.mobile) {
+      this.mobile.arena.reset()
+      this.mobile = null
+    }
+    for (const arena of this.arenas) {
+      if (arena.active || arena.mark.id === id) arena.reset()
+      if (arena.mark.id !== id) arena.distance = Infinity
+    }
+    this.groups = id === null ? [] : this.arenas.filter(a => a.mark.id === id)
+    this.projectiles.length = 0
+    this.locked = this.target = this.lungeTarget = null
+    this.clearQueuedAttacks()
+  }
+
+  startSparring(body: MotionState, yaw: number) {
+    if (this.disabled || this.health <= 0) return false
+    if (this.mobile) return true
+    this.selectArena(null)
+    this.mobile = new Sparring(this.world, this.map)
+    this.groups = [this.mobile.arena]
+    this.chest.copy(body.pos).setY(body.pos.y + 1.12)
+    this.mobile.update(body, this.chest, yaw, 0, null)
+    return true
+  }
+
+  stopSparring() {
+    if (this.mobile) this.selectArena(null)
+  }
+
   canLaunch(mode: MotionState['mode']) {
     return (mode==='ground'||mode==='wire'||mode==='pole') && this.canDrain && !this.disabled &&
       this.energy>=launchCost && this.health>0 && (!this.action || this.action==='drain') && !this.active
   }
   /** Input can arrive on the first tick after travel, before the HUD has seen a source. */
   requestLaunch(body:MotionState) {
-    if(this.disabled || this.arenas.some(a=>!a.completed && Math.abs(body.pos.y-a.mark.pos.y)<5 &&
+    if(this.disabled || this.groups.some(a=>!a.mobile && !a.completed && Math.abs(body.pos.y-a.mark.pos.y)<5 &&
       body.pos.distanceToSquared(a.mark.pos)<=a.mark.radius**2)) return false
     this.body=body
     this.chest.copy(body.pos).setY(body.pos.y+1.12)
@@ -113,6 +161,7 @@ export class Combat {
     this.pulseAfterShot = false
   }
   reset(body: MotionState, resetAll = false) {
+    if (this.groups !== this.arenas) this.selectArena(null)
     for (const arena of this.arenas) if (resetAll || arena.active) arena.reset()
     this.body = body
     this.health = this.energy = 100
@@ -204,7 +253,7 @@ export class Combat {
     const cone = lock ? .88 : !assist ? 0 : aim ? (pad ? .117 : .038) : (pad ? .39 : .235)
     const obstruction = this.world.raycast(origin, direction, range)
     this.aimPoint.copy(origin).addScaledVector(direction, obstruction?.distance ?? range)
-    for (const arena of this.arenas) {
+    for (const arena of this.groups) {
       if (arena.completed || arena.distance > range + 18) continue
       for (const unit of arena.units) {
         if (unit.hp <= 0) continue
@@ -294,8 +343,9 @@ export class Combat {
   /** Brake only the incoming component of a run, leaving sidesteps and retreats free. */
   private blockRun(dt: number) {
     const { pos, vel, mode } = this.body
-    if (mode !== 'ground' || !this.active) return
-    for (const unit of this.active.units) {
+    const arena = this.encounter
+    if (mode !== 'ground' || !arena) return
+    for (const unit of arena.units) {
       if (unit.kind === 'wasp' || unit.hp <= 0 || Math.abs(unit.pos.y - pos.y) > .4) continue
       const normal = A.subVectors(unit.pos, pos).setY(0)
       const radius = HERO_RADIUS + unit.spec.radius
@@ -319,7 +369,7 @@ export class Combat {
     this.attackDir.copy(input.direction).setY(0).normalize()
     let closest = attackRange + .65
     let best: Unit | null = null
-    for (const arena of this.arenas) if (arena.distance < 20) {
+    for (const arena of this.groups) if (arena.distance < 20) {
       for (const unit of arena.units) {
         if (unit.hp <= 0 || !visible(this.world, this.chest, unit.center())) continue
         const d = A.subVectors(unit.target, this.chest).length()
@@ -355,7 +405,7 @@ export class Combat {
   }
   private meleeContact() {
     const kick = this.action === 'kick'
-    for (const arena of this.arenas) if (arena.distance < 20) {
+    for (const arena of this.groups) if (arena.distance < 20) {
       for (const unit of arena.units) {
         if (unit.hp <= 0) continue
         const d = A.subVectors(unit.center(), this.chest).length()
@@ -376,7 +426,7 @@ export class Combat {
     const rad = slam ? 1.25 + 7 * power : 7.2
     const damage = slam ? 90 * power : 62
     this.events.push({ type: slam ? 'slam' : 'pulse', pos: this.body.pos.clone(), value: rad, power })
-    for (const arena of this.arenas) if (arena.distance < 24) {
+    for (const arena of this.groups) if (arena.distance < 24) {
       for (const unit of arena.units) {
         if (unit.hp <= 0 || !visible(this.world, this.chest, unit.center())) continue
         const d = this.chest.distanceTo(unit.target)
@@ -526,37 +576,48 @@ export class Combat {
     // During pulse recovery only hits, draining and riding cables restore charge.
     if (body.mode === 'wire') this.energy = Math.min(100, this.energy + dt * 36)
     else if (!this.spent && !this.cooldown) this.energy = Math.min(100, this.energy + dt * 12)
-    for (const arena of this.arenas) arena.distance = arena.mark.pos.distanceTo(body.pos)
+    for (const arena of this.groups) arena.distance = arena.mark.pos.distanceTo(body.pos)
     if (this.disabled) {
+      this.stopSparring()
       this.clearQueuedAttacks()
       this.lungeTarget = null
       this.target = this.locked = null
       this.action = undefined
       return
     }
+    this.mobile?.update(body, this.chest, Math.atan2(input.direction.x, -input.direction.z), dt, this.locked)
     this.blockRun(dt)
     this.targetAt(input)
     this.handleInput(input, dt)
-    for (const arena of this.arenas) {
+    for (const arena of this.groups) {
       if (arena.completed) continue
       if (!arena.active && arena.distance <= arena.mark.radius && Math.abs(body.pos.y - arena.mark.pos.y) < 5) this.activate(arena)
       if (!arena.active) continue
-      arena.time += dt
-      arena.away = arena.distance > 35 ? arena.away + dt : 0
-      if (arena.away > 5) {
-        if (this.locked?.arena === arena) this.locked = null
-        if (this.target?.arena === arena) this.target = null
-        arena.reset()
-        continue
+      if (!arena.mobile) {
+        arena.time += dt
+        arena.away = arena.distance > 35 ? arena.away + dt : 0
+        if (arena.away > 5) {
+          if (this.groups !== this.arenas) this.selectArena(null)
+          else {
+            if (this.locked?.arena === arena) this.locked = null
+            if (this.target?.arena === arena) this.target = null
+            arena.reset()
+          }
+          continue
+        }
       }
       let live = 0
       for (const unit of arena.units) {
         const prev = this.projectiles.length
-        stepUnit(this, unit, this.chest, dt)
+        if (this.mobile) this.mobile.step(this, unit, this.chest, dt)
+        else stepUnit(this, unit, this.chest, dt)
         if (this.projectiles.length > prev) this.events.push({ type: 'missile', pos: unit.center().clone(), unit })
         if (unit.hp > 0) live++
       }
-      if (!live) this.wave(arena, dt)
+      if (!live && !arena.mobile) {
+        this.wave(arena, dt)
+        if (arena.completed && this.groups !== this.arenas) this.selectArena(null)
+      }
     }
     this.updateShots(dt)
   }

@@ -63,14 +63,16 @@ export class Arena {
   away = 0
   time = 0
   distance = Infinity
-  constructor(readonly mark: Landmark) {
-    this.pattern = waves[mark.id] ?? waves.mercado
-    this.reset()
+  constructor(readonly mark: Landmark, readonly mobile = false) {
+    this.pattern = mobile ? [] : waves[mark.id] ?? waves.mercado
+    if (mobile) this.active = true
+    else this.reset()
   }
   reset() {
     this.completed = this.active = false
     this.away = this.time = this.countdown = 0
-    this.spawn(0)
+    if (this.mobile) this.units.length = 0
+    else this.spawn(0)
   }
   spawn(n: number) {
     this.wave = n
@@ -181,8 +183,10 @@ export function stepUnit(game: EnemyActions, unit: Unit, target: Vector3, dt: nu
     game.world.moveBody(pos, step.set(0, dy, 0), spec.radius, spec.height)
   }
   // Machines patrol their training square and cannot pursue across the seawall.
-  const leash = temp.subVectors(pos, arena.mark.pos).setY(0)
-  const d = leash.length()
-  if (d > 12) game.world.moveBody(pos, leash.multiplyScalar((12 - d) / d), spec.radius, spec.height)
+  if (!arena.mobile) {
+    const leash = temp.subVectors(pos, arena.mark.pos).setY(0)
+    const d = leash.length()
+    if (d > 12) game.world.moveBody(pos, leash.multiplyScalar((12 - d) / d), spec.radius, spec.height)
+  }
   unit.center()
 }

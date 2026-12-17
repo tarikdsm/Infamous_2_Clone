@@ -2,6 +2,20 @@
 
 Em 17 de dezembro de 2026, o roteiro de combate concluiu as sete ondas de Porto Âmbar nas 18 combinações de arena, dispositivo e frequência da câmera. O teste percorre os comandos de entrada, a câmera, o controlador de movimento, a colisão e o combate. O ensaio no Chrome também passou pelas pausas de impacto, pelo reaparecimento e pelo registro da vitória.
 
+## Exploração livre e treino em movimento
+
+Na cidade, use **B** para chamar ou dispensar máquinas. Com teclado ou controle, também é possível abrir **Pausa** e escolher **Chamar máquinas** ou **Dispensar máquinas**. O treino acompanha Íris enquanto ela explora, sem cronômetro, ondas obrigatórias ou registro de vitória. Dispensar o grupo retira os projéteis e a trava de mira e conserva posição, carga e vida.
+
+Na rua ou numa cobertura com espaço há um Rastreador e uma Vespa. Após uma baixa terrestre, o próximo adversário no chão alterna entre o Bastião e o Rastreador. Nos cabos e sobre a água, duas Vespas podem acompanhar Íris. Ao mudar de altura ou bairro, o sistema procura uma nova posição com espaço livre e linha de visão. A reposição conserva a fração de vida restante quando o adversário anterior ainda estava vivo. Se os dois forem destruídos, há pelo menos quatro segundos para se recuperar.
+
+As opções de carga ilimitada e invulnerabilidade são independentes e começam desligadas em cada sessão. A primeira mantém a carga em 100% e conserva a cadência de tiro e o intervalo da onda. A segunda mantém a vida em 100% e conserva a direção do dano, a reação ao impacto e o recuo. Ambas ficam suspensas nas provas e arenas e voltam a valer na exploração.
+
+Os três desafios de arena começam por escolha no mapa. Cruzar uma praça durante a exploração não ativa combate. Vencer, dispensar as máquinas ou ficar a mais de 35 m do centro por mais de 5 s encerra o desafio. Para repeti-lo, escolha a arena no mapa novamente.
+
+### Verificação em CPU
+
+Execute `node --import tsx --test tests/combat.sparring.test.ts`. Foram 15 testes a 120 Hz. As 692 combinações de posição e orientação cobriram os 14 destinos, os pontos médios dos 158 cabos e a baía em quatro direções. Houve dois adversários com espaço e linha de visão em cada configuração. Uma travessia de mais de 100 m nos fios verificou o deslocamento dos mesmos adversários entre passos. Os outros cenários cobriram veículos reais do jogo, paredes, bordas de cobertura, recuperação, troca de alvo, absorção, Ascensão, opções de treino e encerramento das arenas. Esta rodada verificou a simulação e não mediu o desempenho gráfico.
+
 ## Correções verificadas
 
 | Prioridade | Reprodução e efeito | Verificação |
