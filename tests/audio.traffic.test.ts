@@ -55,6 +55,28 @@ test('audio | a stopped car keeps quiet idle, spray requires motion and rain', (
   assert.ok(field.voices.every(ch => ch.id === -1 && !(ch.engine || ch.tyre || ch.spray)))
 })
 
+test('audio | engine load follows acceleration, Doppler stays bounded during a downward slam', () => {
+  const field = new TrafficField()
+  const ear = listener(), car = source(1, 2, 3)
+  const flow = { cars: [car] }
+  field.sample(0, flow, ear, right, 0)
+  car.speed += .125
+  field.sample(.05, flow, ear, right, 0)
+  const voice = field.voices[0], loaded = voice.engine
+  car.brakes = true
+  field.sample(.10, flow, ear, right, 0)
+  assert.ok(loaded > 1.5 * voice.engine)
+  ear.pos.y = 6
+  field.sample(1, flow, ear, right, 0)
+  const still = voice.pitch
+  ear.vel.y = -52
+  field.sample(1, flow, ear, right, 0)
+  assert.ok(voice.pitch > still && voice.pitch < still * 1.07)
+  ear.vel.y = 52
+  field.sample(1, flow, ear, right, 0)
+  assert.ok(voice.pitch < still && voice.pitch > still * .93)
+})
+
 test('audio | three stable slots, hysteresis and a fast travel reset', () => {
   const field = new TrafficField(), ear = listener()
   const flow = { cars: [source(4), source(6), source(8), source(8.1), source(122)] }
