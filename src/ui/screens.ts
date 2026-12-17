@@ -1,6 +1,6 @@
 import type { Game } from '../game.ts'
 import type { Device } from '../input.ts'
-import { timeString } from '../activities.ts'
+import { timeString, type Cell } from '../activities.ts'
 import { icon, titleMark, type Icon } from './art.ts'
 import { topics, key, commandTable } from './bindings.ts'
 import { optionLine, options, settingsTabs } from './options.ts'
@@ -92,7 +92,19 @@ export function settings(g: Game,page: number) {
   </div>`
 }
 
-export function map(g: Game,page: number) {
+function cellList(g:Game,cells:Cell[]) {
+  const column=(n:number)=>Math.min(7,Math.max(0,Math.floor((n+160)/40)))
+  return cells.map((cell,i)=>{
+    const {collected,pos,name}=cell
+    const ref=String.fromCharCode(65+column(pos.x))+(column(pos.z)+1)
+    const distance=Math.round(g.player.pos.distanceTo(pos))
+    return `<button class="row place collectible ${collected?'done':''}" data-row="${i}" aria-disabled="${collected}">
+      <em>${ref}</em><span>${name}</span><small>${collected?'Coletada':distance+' m'}</small>
+      ${icon(collected?'check':cell===g.activities.waypoint?'pin':'cell')}</button>`
+  }).join('')
+}
+
+export function map(g: Game,page: number,cells:Cell[]=[]) {
   const destinations = g.city.landmarks.map((p,i)=>{
     const arena = p.kind==='arena'
     const done = g.save.arenas.includes(p.id)
@@ -112,12 +124,12 @@ export function map(g: Game,page: number) {
     <div class="places">
       <div class="eyebrow">Mapa da cidade</div>
       <h2>Porto Âmbar</h2>
-      ${tabs(['Destinos','Provas'],page)}
-      <div class="place-list">${page?routes:destinations}</div>
+      ${tabs(['Destinos','Provas','Células'],page)}
+      <div class="place-list">${page===2?cellList(g,cells):page?routes:destinations}</div>
       <div class="travel-info"></div>
       <div class="map-actions">
-        <button data-action="take">${icon(page?'run':'next')} ${page?'Iniciar prova':'Viajar'}</button>
-        ${page?'':'<button data-action="pin">'+icon('pin')+' <span>Marcar</span></button>'}
+        ${page===2?'':'<button data-action="take">'+icon(page?'run':'next')+(page?' Iniciar prova':' Viajar')+'</button>'}
+        ${page===1?'':'<button data-action="pin">'+icon('pin')+' <span>Marcar</span></button>'}
       </div>
     </div>
     <div class="cartography">
@@ -147,8 +159,8 @@ export function footer(screen: Screen,page: number,d: Device) {
     case 'gear': hints=switchTab+'<span>'+key(d,'rotate')+' Girar</span>'+button('zoom',key(d,'zoom')+' Zoom')+'<span>'+key(d,'accept')+' Vestir</span>'; break
     case 'options': hints=switchTab+(options[page]?'<span>'+key(d,'adjust')+' Ajustar</span>'+button('restore',key(d,'select')+' Restaurar'):browse+accept); break
     case 'pad': hints='<span>'+key(d,'adjust')+' Ajustar</span>'+button('testRumble',key(d,'select')+' Vibração')+button('applyZone',key(d,'accept')+' Aplicar'); break
-    case 'map': hints=switchTab+(page?'':button('pin',key(d,'select')+' Marcar'))+'<span>'+key(d,'accept')+(page?' Iniciar prova':' Viajar')+'</span>';break
-    case 'guide': hints='<span>'+key(d,'adjust')+' Abas</span>';break
+    case 'map': hints=switchTab+(page?'':button('pin',key(d,'select')+' Marcar'))+'<span>'+key(d,'accept')+([' Viajar',' Iniciar prova',' Marcar célula'][page])+'</span>';break
+    case 'guide': hints='<span>'+key(d,'adjust')+' Abas</span>'+button('repeatHints',key(d,'select')+' <span>Rever dicas no jogo</span>');break
   }
   return back+hints
 }

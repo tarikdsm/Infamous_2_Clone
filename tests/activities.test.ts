@@ -14,6 +14,29 @@ test('personal best split includes direction and ties to a hundredth',()=>{
   assert.equal(splitString(.651),'0,65 s atrás')
   assert.equal(splitString(-1e-11),'No mesmo tempo')
 })
+test('cell view orders remaining rewards first without changing the order of the world',()=>{
+  const a=load()
+  const before=a.cells.map(c=>c.id)
+  assert.equal(new Set(a.cells.map(c=>c.name)).size,20)
+  const first=a.nearby(city.spawn)[0]
+  assert.equal(first.id,'porto-0')
+  assert.notEqual(first,a.cells[0])
+  a.waypoint=first
+  const foot=first.pos.clone().setY(first.pos.y-1.1)
+  a.step(1/120,foot.clone().add(new Vector3(2,0,0)))
+  assert.equal(a.waypoint,first)
+  a.step(1/120,foot)
+  assert.equal(a.waypoint,null)
+  assert.equal(a.nearby(foot).at(-1),first)
+  assert.deepEqual(a.cells.map(c=>c.id),before)
+  a.waypoint=a.cells[0]
+  a.save.cells.push(a.waypoint.id)
+  a.step(1/120,foot)
+  assert.equal(a.waypoint,null)
+  a.waypoint=a.cells[1]
+  a.start()
+  assert.equal(a.waypoint,null)
+})
 test('every cell is reachable at a clear height, pickups and collected state do not repeat', () => {
   const a = load()
   assert(a.cells.length >= 18)

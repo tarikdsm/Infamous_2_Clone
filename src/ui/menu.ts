@@ -1,7 +1,7 @@
 import { defaults, writeSave } from '../save.ts'
 import type { Game } from '../game.ts'
 import type { Device } from '../input.ts'
-import { timeString } from '../activities.ts'
+import { timeString, type Cell } from '../activities.ts'
 import { Hud } from './hud.ts'
 import { Studio, suits } from './studio.ts'
 import { equipped, patterns, patternIndex, patternProgress, type Pattern } from '../wardrobe.ts'
@@ -25,6 +25,7 @@ export class Menus {
   private pattern: Pattern='lisa'
   private photo?: Photography
   private calibration?: Calibration
+  private cells: Cell[]=[]
   private index=0
   private page=0
   private backTo: Screen='home'
@@ -159,7 +160,11 @@ export class Menus {
     switch(next) {
       case 'home': this.content.innerHTML=home(g); break
       case 'pause': this.content.innerHTML=pause(g); break
-      case 'map': this.content.innerHTML=map(g,page); break
+      case 'map':
+        this.hud.mapOpened()
+        this.cells=page===2?g.activities.nearby(g.player.pos):[]
+        this.content.innerHTML=map(g,page,this.cells)
+        break
       case 'guide': this.content.innerHTML=guide(page,this.device); selection=page; break
       case 'options': this.content.innerHTML=settings(g,page); break
       case 'gear': this.content.innerHTML=gear(g,page); break
@@ -210,15 +215,24 @@ export class Menus {
   }
   private chart() {
     const g=this.game
-    const target=this.page?undefined:g.city.landmarks[this.index]
-    const route=this.page?g.activities.routes[this.index]:undefined
+    const target=this.page===2?this.cells[this.index]:this.page===0?g.city.landmarks[this.index]:undefined
+    const route=this.page===1?g.activities.routes[this.index]:undefined
     this.hud.radar.chart(get<HTMLCanvasElement>('.cartography canvas'),target,route)
     const info=get('.travel-info')
-    if(target) {
+    if(target?.kind==='cell') {
+      const h=target.pos.y-1.1
+      const surface=target.id.startsWith('rede-')?'Fio':h<1?'Jardim':'Cobertura'
+      const missing=g.activities.cells.length-g.save.cells.length
+      info.textContent=surface+'   /   '+(h<1?'Nível da rua':h.toLocaleString('pt-BR')+' m de altura')+'   /   '+(missing===1?'1 restante':missing?missing+' restantes':'Rede completa')
+      const button=get<HTMLButtonElement>('[data-action="pin"]',this.content)
+      button.disabled=target.collected
+      get('span',button).textContent=target.collected?'Célula coletada':g.activities.waypoint===target?'Desmarcar':'Marcar célula'
+    } else if(target) {
       const record=g.save.records[target.id]
       const distance=Math.round(g.player.pos.distanceTo(target.pos))
       const status=target.kind==='arena' ? record?'Melhor tempo  '+timeString(record):'Arena de combate':target.pos.y>1?'Cobertura a '+target.pos.y+' m':'Nível da rua'
-      info.textContent=distance+' m   /   '+status
+      const cell=g.activities.cells.some(c=>!c.collected && c.pos.distanceToSquared(target.pos)<2)
+      info.textContent=distance+' m   /   '+status+(cell?'   /   Célula disponível':'')
       get('[data-action="pin"] span',this.content).textContent=g.activities.waypoint===target?'Desmarcar':'Marcar'
     } else if(route) {
       const rival=g.save.settings.ghost && g.ghost.has(route,g.save.records[route.id])
@@ -242,9 +256,9 @@ export class Menus {
     const btn=el.closest<HTMLButtonElement>('button')
     if(!btn) {
       if(el.matches('.cartography canvas')) {
-        const i=this.hud.radar.fromPoint(el as HTMLCanvasElement,e.clientX,e.clientY)
+        const i=this.hud.radar.fromPoint(el as HTMLCanvasElement,e.clientX,e.clientY,this.page===2?this.cells:undefined)
         if(i>=0) {
-          if(this.page) this.show('map',i,0)
+          if(this.page===1) this.show('map',i,0)
           else this.select(i)
         }
       }
@@ -263,7 +277,7 @@ export class Menus {
     this.activate(btn.dataset.action)
   }
   private tab(page: number) {
-    const max=this.screen==='options'?settingsTabs.length:this.screen==='map'||this.screen==='gear'?2:3
+    const max=this.screen==='options'?settingsTabs.length:this.screen==='gear'?2:3
     this.game.audio.ui()
     this.show(this.screen,0,wrap(page,max))
   }
@@ -302,6 +316,7 @@ export class Menus {
   }
   private activate(action?: string) {
     const g=this.game, s=g.save.settings
+    if(!action && this.screen==='map' && this.page===2) action='pin'
     g.audio.ui(true)
     switch(action) {
       case 'home':case 'play':case 'map':case 'gear':case 'guide':case 'options':case 'photo':case 'pad':
@@ -313,6 +328,11 @@ export class Menus {
       case 'defaultZone': this.calibration?.defaults();return
       case 'exportProgress': downloadProgress(g);return
       case 'importProgress': openProgress(g);return
+      case 'repeatHints':
+        if(!s.hints) {s.hints=true;writeSave(g.save)}
+        this.hud.resetHints()
+        get('[data-action="repeatHints"] span').textContent='Dicas reativadas'
+        return
       case 'savePhoto': this.photo?.save(); return
       case 'cleanPhoto': this.photo?.toggle(); return
       case 'restorePhoto': this.photo?.reset(); return
@@ -341,10 +361,12 @@ export class Menus {
         this.show('options',this.index,this.page)
         return
       case 'pin': {
-        const target=g.city.landmarks[this.index]
+        const target=this.page===2?this.cells[this.index]:g.city.landmarks[this.index]
+        if(!target || (target.kind==='cell' && target.collected)) return
         if(g.activities.running) g.stopChallenge()
         g.activities.waypoint=g.activities.waypoint===target?null:target
-        g.message(g.activities.waypoint?target.name:'Marcação removida',g.activities.waypoint?'Destino marcado no mapa':'','blue',1.8)
+        const detail=target.kind==='cell'?'Célula marcada no mapa':'Destino marcado no mapa'
+        g.message(g.activities.waypoint?target.name:'Marcação removida',g.activities.waypoint?detail:'','blue',1.8)
         this.show('play')
         return
       }
@@ -398,7 +420,8 @@ export class Menus {
     else if(c.press('map') && this.screen==='pause') this.show('map')
     else if(c.press('photo') && this.screen==='pause') this.show('photo')
     else if(c.device==='keys' && c.press('help') && (this.screen==='pause'||this.screen==='home')) this.show('guide')
-    else if(this.screen==='map' && !this.page && c.press('melee')) this.activate('pin')
+    else if(this.screen==='map' && this.page!==1 && c.press('melee')) this.activate('pin')
+    else if(this.screen==='guide' && c.press('melee')) this.activate('repeatHints')
     else if(this.screen==='options' && options[this.page] && c.press('melee')) this.activate('restore')
     else if(hasTabs && (c.device==='keys'?c.press('dash'):c.press('drop'))) this.tab(this.page-1)
     else if(hasTabs && c.press('pulse')) this.tab(this.page+1)

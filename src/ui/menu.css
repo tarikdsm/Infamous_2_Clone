@@ -180,6 +180,15 @@ body[data-screen=map] #menu { background:radial-gradient(ellipse at 77% 48%,#164
 .place.done .ico { color:var(--ice) }
 .place.done em { background:var(--ice) }
 .place.current em { background:var(--gold) }
+.collectible em { border-radius:.14em; width:2.04em; height:1.55em; background:var(--gold) }
+.collectible small { margin-left:auto; color:#a7c7cf; font-weight:600; font-variant-numeric:tabular-nums }
+.collectible .ico { margin-left:0; color:var(--gold) }
+.collectible.done:not(.current) { color:#94acb3 }
+.map-actions button:disabled { color:#b4c7ca; background:#193948; cursor:default }
+@media(max-width:950px),(max-height:535px) {
+  .places .collectible { gap:.48em; padding-inline:.5em; font-size:.94em }
+  .places .tabs { gap:1em; font-size:.93em }
+}
 .travel-info { margin:1em 0; color:#bad2db; font-size:.94em; font-weight:600; padding-left:.6em; white-space:pre }
 .map-actions { display:flex; gap:.97em }
 .map-actions button { display:flex; flex:1; padding:.64em .81em; gap:.66em; font:700 1.07em/1 var(--display); text-transform:uppercase; letter-spacing:.08em; background:#e7fbff14; justify-content:center; align-items:center }

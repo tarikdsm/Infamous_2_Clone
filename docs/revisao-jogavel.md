@@ -7,7 +7,7 @@ Em 17 de dezembro de 2026, o roteiro de combate concluiu as sete ondas de Porto 
 | Prioridade | Reprodução e efeito | Verificação |
 | --- | --- | --- |
 | Alta | Girar a câmera e disparar no mesmo quadro combinava a direção nova com a posição antiga. No Mercado, um giro de 0,30 rad sem assistência ou 0,50 rad com assistência consumia 9 de carga e deixava o Rastreador com 66 de vida, a cerca de 1 pixel do centro em 1280 × 720. | `src/camera.ts:76–125` e `Game.advance` calculam o raio do passo atual usando a mesma geometria e colisão do desenho. No Chrome, os giros de 0, 0,16, 0,30 e 0,50 rad acertaram nas duas configurações de assistência. Cada tiro deixou o alvo com 42 de vida. |
-| Alta | Sair da arena por mais de 5 s a mais de 35 m podia conservar a mira em uma máquina removida. Em (−4, 0, 52), travar e atirar no primeiro Rastreador do Mercado iniciava o combate. Após a expiração, o disparo seguinte podia acertar a unidade antiga e deixar as novas com 66, 66 e 45 de vida. | `src/combat/index.ts:211,434` invalida referências descartadas. O teste confirma que a trava cai ao expirar e que o próximo acerto pertence à nova onda. |
+| Alta | Sair da arena por mais de 5 s a mais de 35 m podia conservar a mira em uma máquina removida. Em (−4, 0, 52), travar e atirar no primeiro Rastreador do Mercado iniciava o combate. Após a expiração, o disparo seguinte podia acertar a unidade antiga e deixar as novas com 66, 66 e 45 de vida. | `Combat.targetAt` e `Combat.step` invalidam referências descartadas. O teste confirma que a trava cai ao expirar e que o próximo acerto pertence à nova onda. |
 | Média | Uma parede atrás de Íris reduzia a distância da câmera sem compensar a posição lateral usada pela trava. Com alvo a 4 m, o desvio horizontal chegou a 240, 173 e 76 pixels em 1920 × 1080, para paredes a 0,321, 0,70 e 1,40 m. | `src/camera.ts:144,162` usa o afastamento lateral medido. Após 1 s de estabilização com zoom e sem trepidação, o erro ficou abaixo de 0,1 pixel nos dois ombros. |
 
 O raio de combate usa a orientação escolhida pelo jogador antes da trepidação visual. Vários passos no mesmo quadro consultam o estado previsto sem avançar novamente o zoom e a suavização. Um teste gira de lado para uma parede, consulta quatro raios a 120 Hz e compara o último com a posição exibida a 30 Hz.
@@ -37,11 +37,11 @@ O Playwright abriu `/tools/lab.html` em Chrome sem janela, com área de 1280 × 
 
 Com a mira travada por X ou R3, use as setas horizontais, a roda do mouse ou uma puxada lateral do analógico direito. Rolar para cima escolhe a esquerda e para baixo escolhe a direita. Volte o analógico ao centro para trocar novamente. Ao destravar, o analógico e as setas voltam a girar a câmera.
 
-Em `src/combat/index.ts:186–215`, o jogo escolhe a máquina viva da mesma arena mais próxima na direção horizontal pedida, pela perspectiva da câmera. A seleção inclui as laterais fora do enquadramento, dentro de 58 m e com linha de visão livre desde a câmera e o peito de Íris. Sem candidato, o alvo atual permanece. Se a troca coincidir com um tiro, ele já sai para o novo alvo. Destravar tem prioridade sobre trocar.
+Em `Combat.adjacentTarget`, o jogo escolhe a máquina viva da mesma arena mais próxima na direção horizontal pedida, pela perspectiva da câmera. A seleção inclui as laterais fora do enquadramento, dentro de 58 m e com linha de visão livre desde a câmera e o peito de Íris. Sem candidato, o alvo atual permanece. Se a troca coincidir com um tiro, ele já sai para o novo alvo. Destravar tem prioridade sobre trocar.
 
 O teste do Mercado cobre as duas direções, as três entradas e cinco frequências de imagem simuladas (30, 60, 120, 144 e 240 Hz). As 30 combinações confirmaram uma única troca e a retomada do giro livre. Em Chrome com `/?qa`, X travou o Rastreador à frente, a roda para cima selecionou a Vespa, a seta direita voltou ao Rastreador e a alavanca direita mantida por 40 quadros escolheu o outro Rastreador uma vez. R3 desfez a trava.
 
-Um projétil que chegava exatamente ao centro da personagem podia perder a direção de recuo. Em `src/combat/index.ts:382–383`, o vetor de chegada agora usa um ponto 4 m antes do contato na trajetória. As faíscas permanecem no contato real. O teste em `tests/combat.test.ts` verifica o recuo forte em dois eixos e na diagonal, com 5,5 m/s na horizontal e 3 m/s para cima.
+Um projétil que chegava exatamente ao centro da personagem podia perder a direção de recuo. Em `Combat.updateShots`, o vetor de chegada agora usa um ponto 4 m antes do contato na trajetória. As faíscas permanecem no contato real. O teste em `tests/combat.test.ts` verifica o recuo forte em dois eixos e na diagonal, com 5,5 m/s na horizontal e 3 m/s para cima.
 
 Com Íris parada no Mercado por 5,025 s, os avisos mostraram o Rastreador a 130,6° à direita e a Vespa a 135° à esquerda, medidos a partir do topo da tela. As duas posições coincidiram com os ângulos das máquinas em relação à câmera. Aos 5,942 s o marcador vermelho apontou para o golpe do Rastreador a 130,6°. A leitura veio da posição dos indicadores no navegador, com conferência visual das capturas.
 
@@ -104,6 +104,14 @@ O raio de 7,6 m atingia as Vespas mesmo depois de voltarem à órbita de 7,4 m. 
 | Menor vida nessa última sequência | 100 | 90 | 57,9 |
 
 Os dois estados da assistência deram os mesmos resultados nessa tabela. A combinação conservou o Mercado acessível e exigiu mais ação na Usina, com 12 contatos de golpes e cinco ondas elétricas. Os testes em `tests/battle.integration.test.ts` e `tests/combat.test.ts` cobrem o grupo inicial, a retirada das Vespas, a espera após um tiro e a recuperação por golpe, cabo e absorção.
+
+### Usar a onda durante um disparo
+
+Com o disparo mantido, um toque de 100 ms em E ou R1 durante a animação do tiro se perdia. A 120 Hz, apenas o toque iniciado no 25º passo após o disparo funcionava, embora o indicador da onda mostrasse carga suficiente e a recarga concluída nos 25 passos.
+
+Agora `Combat.handleInput` guarda um único pedido válido até o disparo atual terminar. A onda tem prioridade sobre o próximo tiro e sobre a absorção mantida. O golpe corpo a corpo tem prioridade sobre a onda. A energia só é debitada quando a onda sai. Um toque sem carga ou durante a recarga não fica pendente. Dano leve preserva o disparo em andamento. Pausar, entrar em prova, viajar, perder o confronto, usar um impulso, mergulhar ou transpor uma borda cancela os pedidos pendentes.
+
+Execute `node --import tsx --test tests/combat.pulse.test.ts` para repetir a verificação sem GPU. Nas 25 posições do toque no teclado e nas 25 do DualSense virtual, o primeiro tiro saiu no passo 0, a onda no 25 e o disparo seguinte no 88. O teste com dois toques durante o mesmo disparo confirmou uma única onda mesmo após o fim da recarga.
 
 ### Assistência, avisos e distância
 

@@ -1,6 +1,8 @@
 # As 20 células de Porto Âmbar
 
-A estampa **Mosaico** fica disponível em Personagem ao coletar as 20 células. Faça a busca em exploração livre. Se o cronômetro estiver ativo, encerre a prova com **T**. Use **M → Destinos → Viajar** para voltar ao início de cada trecho. O mapa mostra a contagem.
+A estampa **Mosaico** fica disponível em Personagem ao coletar as 20 células. Faça a busca em exploração livre. Se o cronômetro estiver ativo, encerre a prova com **T**. Use **M → Destinos → Viajar** para voltar ao início de cada trecho.
+
+Em **M → Células**, as que faltam vêm primeiro, da mais próxima à mais distante. A lista indica quadrante, distância e altura do apoio. Selecione uma e pressione **Enter** ou **✕** para marcar o lugar sem se teletransportar. A luz no cenário desaparece com a coleta. Para apagar uma marca antes, selecione a mesma célula outra vez. No mapa de destinos, um losango dourado ao lado do número indica uma célula junto ao ponto de chegada.
 
 As teclas abaixo presumem a câmera que o jogo escolhe ao chegar. Mantenha **Shift** e a direção indicada. Íris sobe paredes automaticamente. Se uma célula ficar logo acima da sua cabeça, procure outro andar ou a parte mais alta do telhado. A distância horizontal de coleta é de 1,55 m, por isso vale desacelerar na chegada.
 

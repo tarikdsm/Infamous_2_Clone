@@ -11,7 +11,13 @@ export interface Route {
   gates: Gate[]
   gold: number
 }
-export interface Cell { id: string; pos: Vector3; readonly collected: boolean }
+export interface Cell {
+  kind: 'cell'
+  id: string
+  name: string
+  pos: Vector3
+  readonly collected: boolean
+}
 export type ActivityEvent =
   | { type: 'cell'; cell: Cell }
   | { type: 'gate'; gate: Gate; index: number }
@@ -38,7 +44,7 @@ export class Activities {
   elapsed = 0
   current = 0
   started = false
-  waypoint: Landmark | null = null
+  waypoint: Landmark | Cell | null = null
   constructor(map: CityLayout, world: Queries, readonly save: Save) {
     const start = map.landmarks.find(p => p.kind === 'start')!
     const lookout = map.landmarks.find(p => p.id === 'mirante')!
@@ -89,21 +95,35 @@ export class Activities {
       },
     ]
     this.selected = this.routes[0]
-    const add = (id: string, p: Vector3) => {
-      this.cells.push({ id, pos:p.clone().setY(p.y+1.1), get collected() { return save.cells.includes(id) } })
+    const add = (id: string, name: string, p: Vector3) => {
+      this.cells.push({ kind:'cell', id, name, pos:p.clone().setY(p.y+1.1), get collected() { return save.cells.includes(id) } })
     }
-    for (const [i, coords] of [[-5.5,5.5],[-5.5,-74.5],[74.5,5.5],[-85.5,-34.5],[114.5,-114.5],[-45.5,125.5]].entries()) {
-      add('rede-'+i,pole(coords[0],coords[1]))
+    const links: [number,number,string][] = [
+      [-5.5,5.5,'Fio do Mercado'], [-5.5,-74.5,'Fio da Maré'], [74.5,5.5,'Linha Leste'],
+      [-85.5,-34.5,'Linha das Colinas'], [114.5,-114.5,'Fio das Docas'], [-45.5,125.5,'Linha Sul'],
+    ]
+    for (const [i,[x,z,name]] of links.entries()) {
+      add('rede-'+i,name,pole(x,z))
     }
-    const caches = [[-28,53], [-24,-20], [-100,-60], [-60,-140], [20,20], [20,-20],
-      [140,100], [-140,20], [-20,100], [100,-60], [-100,100], [140,-140], [60,140],[20,60]]
-    for (const [i,[x,z]] of caches.entries()) {
+    const caches: [number,number,string][] = [
+      [-28,53,'Antena da Gráfica'],[-24,-20,'Torre do Relógio'],[-100,-60,'Mirante Aurora'],
+      [-60,-140,'Farol de Âmbar'],[20,20,'Telhado do Mercado'],[20,-20,'Hotel do Centro'],
+      [140,100,'Torre da Enseada'],[-140,20,'Torre Oeste'],[-20,100,'Terraço dos Jardins'],
+      [100,-60,'Laje do Estaleiro'],[-100,100,'Jardim das Palmeiras'],[140,-140,'Armazém do Cais'],
+      [60,140,'Galpão da Usina'],[20,60,'Laje da Vila'],
+    ]
+    for (const [i,[x,z,name]] of caches.entries()) {
       const p = new Vector3(x,world.groundAt(x,z,120)!.y,z)
-      add('porto-'+i,p)
+      add('porto-'+i,name,p)
     }
   }
 
   get next() { return this.running?.gates[this.current] }
+  /** Sort on opening the chart. Stable row order while the player browses. */
+  nearby(position: Vector3) {
+    return [...this.cells].sort((a,b) => Number(a.collected)-Number(b.collected) ||
+      a.pos.distanceToSquared(position)-b.pos.distanceToSquared(position))
+  }
   start(route = this.selected) {
     syncProgress(this.save)
     this.selected = this.running = route
@@ -123,6 +143,7 @@ export class Activities {
   }
   step(dt: number, feet: Vector3) {
     this.events.length = 0
+    if(this.waypoint?.kind==='cell' && this.waypoint.collected) this.waypoint=null
     const route = this.running
     if (route) {
       if (!this.started && route.start.pos.distanceToSquared(feet) > .16 ** 2) this.started = true
@@ -154,6 +175,7 @@ export class Activities {
       syncProgress(this.save)
       if (cell.collected) continue
       this.save.cells.push(cell.id)
+      if(this.waypoint===cell) this.waypoint=null
       writeSave(this.save)
       this.events.push({type:'cell',cell})
     }

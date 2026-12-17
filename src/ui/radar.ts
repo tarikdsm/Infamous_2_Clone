@@ -1,6 +1,6 @@
 import type { CityLayout, Landmark } from '../contracts.ts'
 import type { Game } from '../game.ts'
-import type { Route } from '../activities.ts'
+import type { Cell, Route } from '../activities.ts'
 import { streetGrid } from '../city/layout.ts'
 
 type Ctx = CanvasRenderingContext2D
@@ -76,17 +76,25 @@ export class Radar {
     canvas.width=canvas.height=384
     this.c = canvas.getContext('2d',{alpha:false})!
   }
-  private cells(c: Ctx,r: number) {
-    for(const {pos,collected} of this.game.activities.cells) {
-      if(collected) continue
+  private cells(c: Ctx,r: number, chart=false, selected?:Cell) {
+    for(const cell of this.game.activities.cells) {
+      const {pos,collected}=cell
+      if(collected && !selected) continue
       c.save()
       c.translate(pos.x,pos.z)
+      if(chart && !selected) {
+        // Keep overlapping rewards legible without shifting their true position in the cell view.
+        const p=this.game.city.landmarks.find(({pos:p})=>Math.hypot(p.x-pos.x,p.z-pos.z)<11)
+        if(p) c.translate(p.pos.x-pos.x+7.1,p.pos.z-pos.z-7.1)
+      }
+      if(selected===cell) dot(c,0,0,12,'#ffcc3635',collected?blue:gold,1.4)
       c.rotate(Math.PI/4)
       c.lineWidth=.81
       c.strokeStyle=ink
-      c.fillStyle=gold
+      c.fillStyle=collected?'#53868d':cell===this.game.activities.waypoint?blue:gold
       c.fillRect(-r,-r,r*2,r*2)
       c.strokeRect(-r,-r,r*2,r*2)
+      if(collected) dot(c,0,0,1.6,blue,ink,.5)
       c.restore()
     }
   }
@@ -154,7 +162,7 @@ export class Radar {
   }
 
   /** The full chart and the live minimap use the same projection and the same layout. */
-  chart(canvas: HTMLCanvasElement, chosen?: Landmark, route?: Route) {
+  chart(canvas: HTMLCanvasElement, chosen?: Landmark | Cell, route?: Route) {
     if (canvas.width!==1280) canvas.width=canvas.height=1280
     const c = canvas.getContext('2d')!
     const g=this.game, scale=canvas.width/extent
@@ -176,8 +184,8 @@ export class Radar {
     c.font='bold 7px Arial'
     c.fillText('N',178,-178)
     if(route) this.trail(c,route,0)
-    else this.cells(c,2.6)
-    const list=g.city.landmarks
+    const selected=chosen?.kind==='cell'?chosen:undefined
+    const list=selected?[]:g.city.landmarks
     for(const [i,p] of list.entries()) {
       const done = g.save.arenas.includes(p.id)
       const fill = done ? blue : p.kind==='arena' ? red : white
@@ -190,13 +198,20 @@ export class Radar {
       c.font='bold 8.5px Arial'
       c.fillText(String(i+1),x,z+.35)
     }
+    if(!route) this.cells(c,selected?4.45:2.65,true,selected)
     c.translate(g.player.pos.x,g.player.pos.z)
     arrow(c,g.camera.yaw,6.2)
   }
-  fromPoint(el: HTMLCanvasElement, x: number,y: number) {
+  fromPoint(el: HTMLCanvasElement, x: number,y: number, items: readonly (Cell|Landmark)[]=this.game.city.landmarks) {
     const box=el.getBoundingClientRect()
     const worldX=((x-box.x)/box.width-.5)*extent
     const worldZ=((y-box.y)/box.height-.5)*extent
-    return this.game.city.landmarks.findIndex(p=>Math.hypot(p.pos.x-worldX,p.pos.z-worldZ)<15)
+    let result=-1,best=15
+    for(let i=0;i<items.length;i++) {
+      const p=items[i].pos
+      const distance=Math.hypot(p.x-worldX,p.z-worldZ)
+      if(distance<best) {best=distance;result=i}
+    }
+    return result
   }
 }

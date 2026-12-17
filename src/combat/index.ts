@@ -30,6 +30,7 @@ export type BattleEvent = {
 const F = new Vector3(), A = new Vector3(), B = new Vector3()
 const range = 58
 const attackRange = 3.1
+const pulseCost = 35
 const durations: Record<HeroAction, number> = {
   punch: .345, kick: .49, shoot: .208, pulse: .52, land: .26, hit: .27, drain: .65,
 }
@@ -63,7 +64,8 @@ export class Combat {
   private age = 0
   private combo = 0
   private comboDelay = 0
-  private queued = 0
+  private queuedMelee = 0
+  private pulseAfterShot = false
   private spent = 0
   private noEnergy = 0
   private healDelay = 0
@@ -77,13 +79,18 @@ export class Combat {
   get progress() { return this.action ? Math.min(1, this.age / durations[this.action]) : 0 }
   get active() { return this.arenas.find(a => a.active) }
 
+  clearQueuedAttacks() {
+    this.queuedMelee = 0
+    this.pulseAfterShot = false
+  }
   reset(body: MotionState, resetAll = false) {
     for (const arena of this.arenas) if (resetAll || arena.active) arena.reset()
     this.body = body
     this.health = this.energy = 100
     this.action = undefined
     this.events.length = this.projectiles.length = 0
-    this.flash = this.lastHit = this.queued = this.cooldown = this.noEnergy = this.spent = this.healDelay = 0
+    this.clearQueuedAttacks()
+    this.flash = this.lastHit = this.cooldown = this.noEnergy = this.spent = this.healDelay = 0
     this.chain = this.chainTime = this.comboDelay = this.combo = this.drainEffect = 0
     this.invulnerable = 1.15
     this.locked = this.target = null
@@ -93,14 +100,16 @@ export class Combat {
     this.action = action
     this.age = 0
   }
-  private pay(cost: number) {
-    if (this.energy < cost) {
-      if (!this.noEnergy) {
-        this.events.push({ type: 'empty', pos: this.chest.clone() })
-        this.noEnergy = 1.35
-      }
-      return false
+  private canPay(cost: number) {
+    if (this.energy >= cost) return true
+    if (!this.noEnergy) {
+      this.events.push({ type: 'empty', pos: this.chest.clone() })
+      this.noEnergy = 1.35
     }
+    return false
+  }
+  private pay(cost: number) {
+    if (!this.canPay(cost)) return false
     this.spent = .62
     this.energy -= cost
     return true
@@ -141,6 +150,7 @@ export class Combat {
     this.invulnerable = .64
     this.flash = .44
     if (this.health <= 0) {
+      this.clearQueuedAttacks()
       this.events.push({ type: 'defeat', pos: body.pos.clone() })
       this.locked = null
     } else {
@@ -239,7 +249,7 @@ export class Combat {
   }
 
   private punch(input: BattleInput) {
-    this.queued = 0
+    this.queuedMelee = 0
     if (!this.comboDelay) this.combo = 0
     this.start(this.combo === 2 ? 'kick' : 'punch')
     this.side = this.combo === 1 ? 'left' : 'right'
@@ -337,7 +347,7 @@ export class Combat {
     this.findSource()
     if (mode === 'dash' || mode === 'slam' || mode === 'mantle' || this.body.events.includes('slam')) {
       this.action = undefined
-      this.queued = 0
+      this.clearQueuedAttacks()
       if (this.body.events.includes('slam')) { this.pulse(true); this.start('land') }
       return
     }
@@ -347,10 +357,16 @@ export class Combat {
       if (prev < .42 && this.progress >= .42 && (this.action === 'punch' || this.action === 'kick')) this.meleeContact()
       if (this.progress >= 1 || (this.action === 'drain' && (!input.drain || !this.canDrain))) this.action = undefined
     }
-    if (input.melee && mode === 'ground') this.queued = .32
+    if (input.melee && mode === 'ground') this.queuedMelee = .32
+    // Keep one eligible tap only until this shot ends. Charge is spent on execution.
+    if (this.action === 'shoot' && input.pulse && !this.cooldown && !this.queuedMelee && this.canPay(pulseCost)) {
+      this.pulseAfterShot = true
+    }
     if (this.action && this.action !== 'drain' && this.action !== 'hit') return
-    if (this.queued && mode === 'ground') this.punch(input)
-    else if (input.pulse && !this.cooldown && this.pay(35)) {
+    const pulse = input.pulse || this.pulseAfterShot
+    this.pulseAfterShot = false
+    if (this.queuedMelee && mode === 'ground') this.punch(input)
+    else if (pulse && !this.cooldown && this.pay(pulseCost)) {
       this.cooldown = 1.9
       this.start('pulse')
       this.pulse(false)
@@ -409,7 +425,7 @@ export class Combat {
     this.body = body
     this.clock += dt
     this.chest.copy(body.pos).setY(body.pos.y + 1.12)
-    this.queued = Math.max(0, this.queued - dt)
+    this.queuedMelee = Math.max(0, this.queuedMelee - dt)
     this.cooldown = Math.max(0, this.cooldown - dt)
     this.comboDelay = Math.max(0, this.comboDelay - dt)
     this.chainTime = Math.max(0, this.chainTime - dt)
@@ -426,7 +442,12 @@ export class Combat {
     if (body.mode === 'wire') this.energy = Math.min(100, this.energy + dt * 36)
     else if (!this.spent && !this.cooldown) this.energy = Math.min(100, this.energy + dt * 12)
     for (const arena of this.arenas) arena.distance = arena.mark.pos.distanceTo(body.pos)
-    if (this.disabled) { this.target = this.locked = null; this.action = undefined; return }
+    if (this.disabled) {
+      this.clearQueuedAttacks()
+      this.target = this.locked = null
+      this.action = undefined
+      return
+    }
     this.targetAt(input)
     this.handleInput(input, dt)
     for (const arena of this.arenas) {

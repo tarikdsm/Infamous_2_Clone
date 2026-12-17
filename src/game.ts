@@ -50,7 +50,6 @@ export class Game {
   readonly checkpointLook = new Vector3(0,0,-1)
   readonly hurtDirection = new Vector3()
   readonly notice: Notice = {title:'',text:'',tone:'gold',expires:0}
-  readonly hintsSeen = new Set<MotionEvent>()
   readonly hitNumbers: { pos: Vector3; damage: number; start: number }[] = []
   time = 0
   realTime = 0
@@ -60,7 +59,6 @@ export class Game {
   aiming = false
   ready = false
   active = false
-  firstWire = -1
   lastPickup = -1
   private freeze = 0
   private accumulator = 0
@@ -138,6 +136,7 @@ export class Game {
   }
   pause() {
     this.active = false
+    this.battle.clearQueuedAttacks()
     this.input.setPlaying(false)
     this.audio.setPaused(true)
   }
@@ -211,11 +210,9 @@ export class Game {
   private motionEvent(event: MotionEvent) {
     this.effects.motion(event,this.player)
     this.audio.motion(event)
-    if (event === 'wire' && this.firstWire < 0) this.firstWire = this.time
     if (event === 'land') this.lastLand = .224
     if (event === 'wire' || event === 'dash') this.rumble(77,.19,.37)
     if (event === 'dash') this.camera.impact(.25)
-    this.hintsSeen.add(event)
   }
   private battleEvent(e: BattleEvent) {
     const b = this.battle
@@ -345,7 +342,7 @@ export class Game {
         this.message(e.elapsed <= e.route.gold ? 'Tempo de ouro' : 'Prova concluída',result,'gold',5)
       }
     }
-    if(a.waypoint && p.pos.distanceToSquared(a.waypoint.pos) < 3.8**2) {
+    if(a.waypoint && a.waypoint.kind!=='cell' && p.pos.distanceToSquared(a.waypoint.pos) < 3.8**2) {
       this.message(a.waypoint.name,'Destino alcançado.','blue')
       a.waypoint = null
     }

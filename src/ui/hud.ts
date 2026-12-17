@@ -2,6 +2,7 @@ import { Vector3 } from 'three'
 import type { Game } from '../game.ts'
 import { splitString, timeString } from '../activities.ts'
 import { key } from './bindings.ts'
+import { Hints } from './hints.ts'
 import { icon } from './art.ts'
 import { Radar } from './radar.ts'
 import { Threats } from './threats.ts'
@@ -25,6 +26,7 @@ const ten = (n: number)=>n.toString().padStart(2,'0')
 
 export class Hud {
   readonly radar: Radar
+  private hints = new Hints()
   private threats: Threats
   private lastDevice = ''
   private lastNotice = 0
@@ -97,7 +99,10 @@ export class Hud {
     this.root.removeAttribute('aria-hidden')
   }
 
-  private shortcut() {
+  resetHints() { this.hints = new Hints() }
+  mapOpened() { this.hints.mapOpened() }
+
+  private shortcut(dt: number) {
     const g=this.game, d=g.input.device, p=this.pieces
     if(d!==this.lastDevice) {
       this.lastDevice=d
@@ -112,37 +117,7 @@ export class Hud {
     p.drain.classList.toggle('live',b.canDrain && (b.energy<95||b.health<85))
     p.wave.classList.toggle('idle',b.cooldown>0 || b.energy<35)
     p.strike.classList.toggle('idle',!g.player.canDash)
-    let hint=''
-    if(g.save.settings.hints && !g.down) {
-      const a=g.activities, t=g.time, mode=g.player.mode
-      if(a.running) {
-        if(a.current<1 && a.elapsed<1.8) hint=key(d,'forward')+' Avançar &nbsp; '+key(d,'sprint')+' Acelerar'
-        else if(a.next && a.next.pos.distanceTo(g.player.pos)>56) hint=key(d,'reset')+' Voltar ao arco'
-      } else if (b.active) {
-        if(b.active.away>1) hint='Volte à arena em '+Math.ceil(5-b.active.away)+' s'
-        else if(b.canDrain && b.energy<40) hint=key(d,'drain')+' Segure para absorver carga'
-        else if(b.locked && b.active.time<8) hint=key(d,'cycle')+' Trocar alvo &nbsp; '+key(d,'shoot')+' Disparar &nbsp; '+key(d,'dash')+' Esquivar'
-        else if(b.active.time<8) hint=key(d,'lock')+' Fixar alvo &nbsp; '+key(d,'shoot')+' Disparar &nbsp; '+key(d,'melee')+' Golpear'
-      } else if(g.traffic.riding) {
-        hint='De carona &nbsp; '+key(d,'jump')+' Saltar &nbsp; '+key(d,'dash')+' Impulso'
-      } else if(a.waypoint) {
-        hint=icon('pin')+' '+a.waypoint.name
-      } else if(b.canDrain && (b.energy<72 || b.health<83)) {
-        hint=key(d,'drain')+' Segure para absorver carga'
-      } else if(g.firstWire < 0 && t<14 && g.city.spawn.distanceToSquared(g.player.pos)<120 && mode==='ground') {
-        hint=key(d,'forward')+' Siga a faixa até o fio'
-      } else if(mode==='wire' && t-g.firstWire<7) {
-        hint=key(d,'sprint')+' Acelerar &nbsp; '+key(d,'jump')+' Saltar &nbsp; '+key(d,'drop')+' Soltar'
-      } else if((mode==='climb'||mode==='pole') && t<60) {
-        hint=key(d,'move')+' Subir &nbsp; '+key(d,'jump')+' Saltar &nbsp; '+key(d,'drop')+' Soltar'
-      } else if(mode==='air' && g.player.vel.y<0 && !g.hintsSeen.has('glide')) {
-        hint=key(d,'jump')+' Segure para planar'
-      } else if(mode==='ground' && t<50 && !g.hintsSeen.has('climb') && g.player.pos.y<.2) {
-        hint='Corra de frente para uma parede ou um poste para subir'
-      } else if(t>12 && t<21) {
-        hint=key(d,'map')+' Escolha uma arena ou uma prova no mapa'
-      }
-    }
+    const hint = this.hints.frame(g, dt)
     show(p.hint,!!hint)
     if(hint) html(p.hint,hint)
   }
@@ -240,7 +215,7 @@ export class Hud {
     p.reticle.classList.toggle('focus',!!g.aiming)
   }
 
-  private paint() {
+  private paint(dt = 0) {
     const g=this.game, p=this.pieces,b=g.battle
     if(this.lastHealth!==b.health) {
       this.lastHealth=b.health
@@ -253,7 +228,7 @@ export class Hud {
     }
     label(p.location,g.location)
     this.radar.update()
-    this.shortcut()
+    this.shortcut(dt)
     this.objective()
     this.combat()
     show(p.stats,g.save.settings.fps)
@@ -264,7 +239,7 @@ export class Hud {
     const g=this.game, p=this.pieces
     show(this.root,!g.hideHud)
     if(g.hideHud) return
-    this.paint()
+    this.paint(dt)
     this.frames++
     this.fpsAge+=dt
     if(this.fpsAge>.45) {
