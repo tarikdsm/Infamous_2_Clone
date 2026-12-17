@@ -23,8 +23,8 @@ Criar uma obra original. O nome do repositório é uma referência de projeto. G
 
 ## Integração revisada
 
-Usar Three.js com WebGL 2, TypeScript estrito e Vite. A simulação avança a 120 Hz. Positivo Y é para cima. Norte aponta para −Z. O ponto de origem do personagem fica no centro dos pés. As caixas que formam a terra acabam na costa, permitindo quedas reais. Uma queda no mar recupera a última posição segura. Os cabos são parábolas compartilhadas entre geometria e movimento.
+Usar Three.js com WebGL 2, TypeScript estrito e Vite. A simulação avança a 120 Hz. Positivo Y é para cima. Norte aponta para −Z. O ponto de origem do personagem fica no centro dos pés. As caixas que formam a terra acabam na costa, permitindo quedas reais. Uma queda na baía inicia o surfe elétrico. A personagem pode voltar à cidade escalando o cais ou atravessar a água até o porto. Os cabos são parábolas compartilhadas entre geometria e movimento.
 
 O mundo fornece dados imutáveis para colisão, radar e pontos de interesse. O controlador produz eventos de movimento. A animação lê esse estado, sem movimentar a raiz do corpo. Os efeitos recebem a posição final das mãos. A câmera calcula intenção antes do passo e resolve a obstrução antes de desenhar. A interface nunca aplica um segundo movimento enquanto o jogo está pausado.
 
-Os três projetos específicos estão em [cidade](cidade.md), [movimentação](movimento.md) e [personagem](heroina.md). A integração seguirá o [plano de entrega](superpowers/plans/2026-12-17-linha-viva.md).
+Os três projetos específicos estão em [cidade](cidade.md), [movimentação](movimento.md) e [personagem](heroina.md). A integração seguiu o [plano de entrega](superpowers/plans/2026-12-17-linha-viva.md). A prioridade da [revisão de exploração](superpowers/plans/2026-12-17-exploracao.md) é a liberdade de movimento.
