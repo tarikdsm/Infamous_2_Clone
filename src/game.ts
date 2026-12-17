@@ -17,6 +17,7 @@ import { createLife } from './life/index.ts'
 import { createTraffic } from './traffic/index.ts'
 import { Combat, type BattleEvent, type BattleInput } from './combat/index.ts'
 import { Effects } from './render/effects.ts'
+import { Current } from './render/current.ts'
 import { Markers } from './render/markers.ts'
 import { Opponents } from './render/opponents.ts'
 import { Graphics } from './render/index.ts'
@@ -48,6 +49,7 @@ export class Game {
   readonly activities: Activities
   readonly effects = new Effects(this.world,this.city.waterY)
   readonly markers = new Markers()
+  readonly current = new Current(this.world)
   readonly storm = new DistantStorm()
   readonly opponents = new Opponents()
   returnPoint?: ReturnPoint
@@ -185,6 +187,8 @@ export class Game {
     this.battle.reset(this.player)
     this.hurtDirection.set(0,0,0)
     this.effects.clear()
+    this.current.clear()
+    this.city.overload(null,this.time,false)
     this.down = this.freeze = this.accumulator = 0
     this.hitNumbers.length = 0
     this.aiming = false
@@ -274,6 +278,11 @@ export class Game {
   private motionEvent(event: MotionEvent) {
     this.effects.motion(event,this.player)
     this.audio.motion(event,this.skimming)
+    const p=this.player
+    if(event==='wire' || event==='dash' && p.wireId!==null) {
+      this.current.emit(this.time,p.pos,p.wireId,.55)
+    }
+    if(event==='launch') this.current.emit(this.time,p.pos,null,11,true)
     if(event==='link'){
       this.battle.launched(linkCost)
       this.camera.followLink()
@@ -299,6 +308,14 @@ export class Game {
     this.audio.combat(e)
     switch(e.type){
       case 'bolt': this.camera.impact(.193); this.rumble(57,.113,.325); break
+      case 'overload': {
+        const origin=e.to!
+        const destination=this.current.emit(this.time,origin,null,23,true,true)
+        if(destination)this.effects.connect(origin,this.current.via,destination)
+        this.city.overload(e.pos,this.time,this.save.settings.reduced)
+        this.rumble(145,.4,.63)
+        break
+      }
       case 'damage':
         this.hurtDirection.subVectors(e.pos,this.player.pos).setY(0)
         this.camera.impact(.6)
@@ -311,6 +328,7 @@ export class Game {
         break
       case 'pulse': case 'slam': {
         const power = e.power ?? 1
+        if (b.training) this.current.emit(this.time,e.pos,null,e.value??6,true)
         this.camera.impact(e.type==='slam' ? .91*power : .73)
         this.rumble(211*power,.67*power,.71*power)
         if (e.type==='slam') this.freeze = .043*power
@@ -551,6 +569,7 @@ export class Game {
     this.opponents.update(dt,b)
     effects.update(dt,this.time,g.height,cam.position,shown,hero,b,launch,p.link.active)
     if(p.link.anchor) effects.link(p.link.anchor,p.link.progress,this.time)
+    this.current.draw(this.time,effects)
     this.markers.update(a,effects,shown.pos,this.time)
     this.ghost.draw(a,shown.pos,cam.position,this.save.settings.ghost)
     if(!reduced) this.storm.draw(effects.lines)

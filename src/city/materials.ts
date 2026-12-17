@@ -194,7 +194,7 @@ export function cityDepth(time: { value: number }) {
   return depth
 }
 
-export function cityMaterial(plan: Plan, time: { value: number }, weather: Weather) {
+export function cityMaterial(plan: Plan, time: { value: number }, weather: Weather, faults:{ value: Float32Array }) {
   const atlas = makeAtlas(), noise = roughNoise(), contacts = makeContacts(plan.layout)
   const lights = makeLightField(plan)
   const material = new MeshStandardMaterial({
@@ -206,15 +206,29 @@ export function cityMaterial(plan: Plan, time: { value: number }, weather: Weath
     shader.uniforms.contacts = { value: contacts }
     shader.uniforms.cityTime = time
     shader.uniforms.lightField = { value: lights }
+    shader.uniforms.localFault = faults
     shader.uniforms.weather = weather
     const fields = 'varying vec3 cityP; varying float cityTile; varying vec2 facadeN; varying float surfaceUp;\n'
     shader.vertexShader = fields + 'uniform float cityTime;\n' + shader.vertexShader
       .replace('#include <uv_vertex>', atlasVertex + 'cityP = position; facadeN = normal.xz; surfaceUp = normal.y;')
       .replace('#include <begin_vertex>',sway)
-    shader.fragmentShader = fields + 'uniform sampler2D grain, contacts, lightField; uniform vec2 weather;\n' +
+    shader.fragmentShader = fields + 'uniform sampler2D grain, contacts, lightField; uniform vec2 weather; uniform float cityTime; uniform vec4 localFault[3];\n' +
       shader.fragmentShader.replace('#include <map_fragment>', atlasSample + `
       vec3 tint = vColor.rgb;
       float switchedOn = weather.x*.53 + weather.y;
+      float powerLoss = 0.;
+      float chargeRing = 0.;
+      if (localFault[0].w > 0.) {
+        for (int i=0; i<3; i++) {
+          vec4 fault = localFault[i];
+          float d = length(fault.xy-cityP.xz);
+          float age = cityTime-fault.z-.015625*d;
+          float strength = fault.w*(1.-smoothstep(18.,33.,d));
+          powerLoss = max(powerLoss,strength*smoothstep(.045,.22,age)*(1.-smoothstep(.91,1.9,age)));
+          chargeRing = max(chargeRing,strength*(1.-smoothstep(.008,.098,abs(age-.041))));
+        }
+        switchedOn *= 1.-powerLoss*.985;
+      }
       bool facade = tile >= ${Tile.Sash}. && tile <= ${Tile.Arcade}.;
       if (facade) {
         float mask = max(0., cell.g - max(cell.r,cell.b));
@@ -254,6 +268,7 @@ export function cityMaterial(plan: Plan, time: { value: number }, weather: Weath
         if (tile==${Tile.Arch}. || tile==${Tile.Shutters}.) inside = inside && abs(q.x-.5)<.213;
         if (inside) {
           float light = max(smoothstep(.83,.98,key),smoothstep(.83,.98,pattern.r+switchedOn*.31)*switchedOn);
+          light *= 1.-powerLoss;
           tint = mix(vec3(.023,.069,.104),vec3(.39,.21,.089),light)
             * (.39 + q.y * .85 + .27*stain.g + .17*key);
           tint += vec3(.026,.042,.06) * step(pane,.37) * (.32 + stain.b);
@@ -298,6 +313,10 @@ export function cityMaterial(plan: Plan, time: { value: number }, weather: Weath
       }
       if (tile == ${Tile.Plain}. && vColor.g > .89 && vColor.b > .85 && vColor.r < .34)
         totalEmissiveRadiance += vColor.rgb * 1.7;
+      if (chargeRing>0.) {
+        float contactGlow=tile == ${Tile.Luminaire}. || tile == ${Tile.Cable}. ? .93 : .082;
+        totalEmissiveRadiance += chargeRing*vec3(.066,.84,1.26)*contactGlow;
+      }
       diffuseColor.rgb *= tint;
     `).replace('#include <color_fragment>', '')
         .replace('#include <roughnessmap_fragment>', `

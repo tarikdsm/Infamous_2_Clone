@@ -121,7 +121,9 @@ export class Hud {
     p.drain.classList.toggle('live',b.canDrain && (b.energy<95||b.health<85))
     p.wave.classList.toggle('idle',b.cooldown>0 || b.energy<35)
     p.strike.classList.toggle('idle',!g.player.canDash)
-    const hint = g.player.link.target ? '' : this.hints.frame(g, dt)
+    const conductor=b.grid.id!==null && g.aiming && !g.player.link.active && !g.isDown && g.save.settings.hints
+    const hint = conductor ? b.grid.remaining>0 ? 'Rede em recuperação' : key(d,'shoot')+' Sobrecarregar a rede' :
+      g.player.link.target ? '' : this.hints.frame(g, dt)
     show(p.hint,!!hint)
     if(hint) html(p.hint,hint)
   }
@@ -227,6 +229,7 @@ export class Hud {
     show(p.reticle,!!(g.aiming || b.action==='shoot' || b.encounter || b.lastHit) && !g.isDown && !g.player.link.active)
     p.reticle.classList.toggle('hit',b.lastHit>0)
     p.reticle.classList.toggle('target',!!b.target)
+    p.reticle.classList.toggle('source',b.grid.id!==null && !b.grid.remaining)
     p.reticle.classList.toggle('focus',!!g.aiming)
     p.reticle.classList.toggle('linking',!!target)
   }

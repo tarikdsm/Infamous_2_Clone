@@ -123,6 +123,8 @@ body:is([data-screen=loading],[data-screen=home]) #hud[hidden][aria-hidden=true]
 #conductor i::before { content:''; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:.31em; height:.31em; background:currentColor }
 #grapple { position:absolute; left:1.96em; top:0; transform:translateY(-50%); display:flex; align-items:center; gap:.52em; font-size:.94em; padding:.33em .65em; white-space:nowrap; border-left:.19em solid currentColor; background:#051f2be3 }
 #grapple em { font-size:.9em; font-style:normal; color:#f3f8f6 }
+#reticle.source { opacity:1; color:var(--gold); filter:drop-shadow(0 0 2px #1a0800) }
+#reticle.source b { width:.58em; height:.58em; background:transparent; border:.15em solid currentColor; transform:translate(-50%,-50%) rotate(45deg); border-radius:0 }
 #reticle.target { opacity:1; color:var(--gold) }
 #reticle.hit { transform:translate(-50%,-50%) rotate(45deg) scale(1.19); opacity:1; color:#fff }
 @media(max-aspect-ratio: 8/5) {

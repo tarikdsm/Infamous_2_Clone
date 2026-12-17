@@ -35,7 +35,7 @@ export const topics = [
   },
   {
     name: 'Combate',
-    tip: 'Encadeie três golpes ou ataque do alto. Absorva carga de postes, fios e caixas elétricas para recuperar energia e vida. A onda elétrica afasta as máquinas próximas.',
+    tip: 'Encadeie três golpes ou ataque do alto. Absorva carga da rede para recuperar vida e energia. No jogo livre, atire num poste ou numa caixa elétrica para atingir o grupo.',
     rows: [
       ['aim','Mirar sobre o ombro'],['shoot','Disparar raios'],['lock','Fixar ou liberar alvo'],
       ['cycle','Trocar alvo fixado'],['shoulder','Trocar ombro da mira'],

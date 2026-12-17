@@ -27,7 +27,10 @@ export function createCity(): City {
   root.name = 'Porto Âmbar'
   const weather = { value: new Vector2(0,0) }
   const water = ocean(layout.waterY,weather)
-  const material = cityMaterial(plan,water.material.uniforms.tick,weather)
+  // Three independent local faults, newest first. The material takes a
+  // fast path when no neighbourhood is recovering.
+  const faults=new Float32Array(12)
+  const material = cityMaterial(plan,water.material.uniforms.tick,weather,{value:faults})
   const distant = [...cliffs(weather),...fishingVillage(weather)]
   const port = skyline(material)
   root.add(water,...distant,...port)
@@ -87,12 +90,21 @@ export function createCity(): City {
   return {
     ...layout,
     root,
+    overload(at,time,reduced) {
+      if (!at) { faults.fill(0); return }
+      faults.copyWithin(4,0,8)
+      faults[0]=at.x
+      faults[1]=at.z
+      faults[2]=time
+      faults[3]=reduced ? .27 : 1
+    },
     setWeather(storm, night) {
       const wet = Math.max(0,storm), dark = Math.max(0,night)
       weather.value.set(wet,dark).divideScalar(Math.max(1,wet+dark))
     },
     update(time, eye, quality) {
       water.material.uniforms.tick.value = time
+      if(faults[3] && time-faults[2]>2.45) faults.fill(0)
       trees.update(eye,quality)
       for (const {x,z,nearby,detail} of sectors) {
         const dx = Math.max(0, Math.abs(eye.x - x) - 20)

@@ -294,6 +294,13 @@ export class AudioEngine {
   combat(e: BattleEvent) {
     switch (e.type) {
       case 'bolt': this.discharge(.98); break
+      case 'overload':
+        this.duck=.28
+        this.thud(.96,e.pos)
+        this.sound('triangle',218,51,.46,.78,.03,.018,e.pos)
+        this.sound('noise',3400,235,.52,.68,0,.027,e.pos)
+        this.sound('sine',1190,83,.16,.34,.05,.018,e.to)
+        break
       case 'chain': this.discharge(.51,e.pos); break
       case 'melee': this.sound('noise',210,1310,.39,.19,0,.045); break
       case 'hit': this.thud(.74,e.pos); this.sound('triangle',788,310,.14,.14,.021,.003,e.pos); break

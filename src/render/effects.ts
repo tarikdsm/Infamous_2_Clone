@@ -131,6 +131,12 @@ export class Effects {
     if(this.arcs.length >= 56) return
     this.arcs.push({ pos: pos.clone(), end: end.clone(), color, width, duration, life: duration, seed: ++this.serial * 93613, hand, incoming })
   }
+  connect(source:Vector3,via:Vector3,to:Vector3) {
+    if(source.distanceToSquared(to)<.12)return
+    if(source.distanceToSquared(via)>.04) this.arc(source,via,ICE,.134,.21)
+    this.arc(via,to,CYAN,.149,.24)
+    this.arc(via,to,ICE,.058,.17)
+  }
   private flash(pos: Vector3, intensity: number, enemy = false) {
     this.light.position.copy(pos)
     this.light.intensity = intensity*this.lines.brightness
@@ -196,6 +202,15 @@ export class Effects {
         this.arc(pos,to!,ICE,.069,.126,1)
         this.motes.burst(to!,21,6.7,ICE,.274,.114)
         this.flash(to!,9)
+        break
+      case 'overload':
+        this.motes.burst(pos,39,9.3,GOLD,.64,.17,16)
+        this.motes.burst(to!,24,4.8,CYAN,.48,.121,12)
+        this.arc(pos,to!,ICE,.195,.33)
+        this.arc(pos,to!,CYAN,.127,.44)
+        this.ripple(pos,value!,CYAN,.62)
+        this.ripple(to!,2.7,ICE,.34)
+        this.flash(pos,14)
         break
       case 'chain':
         this.arc(pos,to!,CYAN)

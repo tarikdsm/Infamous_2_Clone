@@ -3,6 +3,7 @@ import type { CityLayout, HeroAction, MotionState, Queries, Solid } from '../con
 import { HERO_HEIGHT, HERO_RADIUS } from '../motion/index.ts'
 import { Arena, stepUnit, Unit, visible, type Projectile } from './arena.ts'
 import { Sparring } from './sparring.ts'
+import { GridTarget, shockRange } from './grid.ts'
 
 export interface BattleInput {
   origin: Vector3
@@ -19,7 +20,7 @@ export interface BattleInput {
 }
 
 export type BattleEvent = {
-  type: 'bolt' | 'chain' | 'melee' | 'hit' | 'kill' | 'pulse' | 'slam' | 'enemyPulse'
+  type: 'bolt' | 'overload' | 'chain' | 'melee' | 'hit' | 'kill' | 'pulse' | 'slam' | 'enemyPulse'
     | 'damage' | 'defeat' | 'drain' | 'empty' | 'begin' | 'wave' | 'clear' | 'block' | 'missile'
   pos: Vector3
   to?: Vector3
@@ -57,6 +58,7 @@ export class Combat {
   readonly attackDir = new Vector3(0, 0, -1)
   readonly drainSource = new Vector3()
   readonly transformers: Solid[]
+  readonly grid: GridTarget
   locked: Unit | null = null
   target: Unit | null = null
   action?: HeroAction
@@ -88,6 +90,7 @@ export class Combat {
   private body!: MotionState
 
   constructor(readonly world: Queries, private map: CityLayout) {
+    this.grid = new GridTarget(world,map)
     this.arenas = map.landmarks.filter(l => l.kind === 'arena').map(l => new Arena(l))
     // Standalone arena simulations can still exercise the whole district. Game
     // selects an empty list for exploration or one explicit timed challenge.
@@ -107,6 +110,7 @@ export class Combat {
   set health(value: number) { this.life = this.invulnerableTraining && this.training ? 100 : value }
 
   selectArena(id: string | null) {
+    this.grid.id = null
     if (this.mobile) {
       this.mobile.arena.reset()
       this.mobile = null
@@ -174,6 +178,7 @@ export class Combat {
     this.invulnerable = 1.15
     this.locked = this.target = null
     this.canDrain = false
+    this.grid.reset()
   }
   private start(action: HeroAction) {
     this.action = action
@@ -199,7 +204,7 @@ export class Combat {
     arena.away = 0
     this.events.push({ type: 'begin', pos: arena.mark.pos, arena })
   }
-  private hit(unit: Unit, raw: number, stagger: number, push: number) {
+  private hit(unit: Unit, raw: number, stagger: number, push: number, from = this.body.pos) {
     if (unit.hp <= 0) return
     this.activate(unit.arena)
     const damage = Math.min(unit.hp, raw)
@@ -218,7 +223,7 @@ export class Combat {
     } else {
       const heavy = unit.kind === 'warden'
       if (stagger && (!heavy || stagger > .4)) unit.start('stun', stagger * (heavy ? .56 : 1))
-      unit.impulse.subVectors(unit.pos, this.body.pos).setY(0).normalize().multiplyScalar(push * (heavy ? .45 : 1))
+      unit.impulse.subVectors(unit.pos, from).setY(0).normalize().multiplyScalar(push * (heavy ? .45 : 1))
     }
   }
   injure(amount: number, body: MotionState, source: Vector3, contact?: Vector3) {
@@ -252,6 +257,7 @@ export class Combat {
     let score = Infinity
     const cone = lock ? .88 : !assist ? 0 : aim ? (pad ? .117 : .038) : (pad ? .39 : .235)
     const obstruction = this.world.raycast(origin, direction, range)
+    if (aim && !lock && this.training) this.grid.look(obstruction,this.chest,this.clock)
     this.aimPoint.copy(origin).addScaledVector(direction, obstruction?.distance ?? range)
     for (const arena of this.groups) {
       if (arena.completed || arena.distance > range + 18) continue
@@ -264,6 +270,9 @@ export class Combat {
         const lateral = Math.sqrt(Math.max(0, A.lengthSq() - front * front))
         const margin = unit.spec.radius * (aim ? .87 : 1.09)
         if (lateral > margin + front * cone) continue
+        // A deliberate shot at a conductor wins over soft aim assist.
+        // Keep the direct hit if a machine actually covers the reticle.
+        if (this.grid.id!==null && (lateral>margin || front-margin>obstruction!.distance)) continue
         const weight = Math.max(0, lateral - margin * .76) / front + front * .0025
         if (weight >= score || !visible(this.world, origin, center) || !visible(this.world, this.chest, center)) continue
         choice = unit
@@ -304,8 +313,26 @@ export class Combat {
     if (input.lock) this.locked = this.locked ? null : this.candidate(input, true)
     else if (this.locked && input.switchTarget) this.locked = this.adjacentTarget(input, this.locked, input.switchTarget)
     this.target = this.locked ?? this.candidate(input, false)
-    if (this.target) this.aimPoint.copy(this.target.center())
+    if (this.target) {
+      this.grid.id = null
+      this.aimPoint.copy(this.target.center())
+    }
     this.aimDirection.subVectors(this.aimPoint, this.chest).normalize()
+  }
+
+  private overload(at: Vector3, id: number) {
+    const top=this.grid.fire(id)
+    if (!top) return
+    this.events.push({type:'overload',pos:at,to:top,value:shockRange})
+    if (!this.mobile) return
+    for (const unit of this.mobile.arena.units) {
+      if (unit.hp<=0) continue
+      const center=unit.center()
+      const distance=A.subVectors(center,at).length()
+      if (distance>shockRange || this.world.raycast(at,A,distance,.025,id)) continue
+      this.events.push({type:'chain',pos:at,to:center.clone()})
+      this.hit(unit,32,.33,5.2,at)
+    }
   }
 
   private fire() {
@@ -313,10 +340,11 @@ export class Combat {
     this.start('shoot')
     this.side = 'right'
     const end = this.aimPoint.clone()
-    const obstruction = this.world.raycast(this.chest, this.aimDirection, end.distanceTo(this.chest))
+    const obstruction = this.world.raycast(this.chest, this.aimDirection, end.distanceTo(this.chest) + (this.grid.id!==null?.012:0))
     if (obstruction) end.copy(obstruction.point)
     this.events.push({ type: 'bolt', pos: this.chest.clone(), to: end })
     const target = this.target
+    if (obstruction && this.grid.id===obstruction.solidId) this.overload(end,obstruction.solidId)
     if (!target || obstruction) return
     this.hit(target, 24, .085, 1.85)
     for (const other of target.arena.units) {
@@ -447,9 +475,9 @@ export class Combat {
     for (const p of this.map.poles) {
       const height = p.base.y + p.height
       const dx = this.chest.x - p.base.x, dz = this.chest.z - p.base.z
-      const d = dx * dx + dz * dz + Math.max(0, this.chest.y - height) ** 2
+      const d = dx * dx + dz * dz + Math.max(0, p.base.y - this.chest.y, this.chest.y - height) ** 2
       if (d > best) continue
-      A.copy(p.base).setY(Math.min(height, this.chest.y + 1.7))
+      A.copy(p.base).setY(Math.min(height, Math.max(p.base.y, this.chest.y + 1.7)))
       const ray = this.world.raycast(this.chest, B.subVectors(A, this.chest).normalize(), A.distanceTo(this.chest), 0, p.id)
       if (!ray) {
         best = d
@@ -556,6 +584,7 @@ export class Combat {
   }
   step(dt: number, body: MotionState, input: BattleInput) {
     this.events.length = 0
+    this.grid.id = null
     if (this.health <= 0) return
     this.body = body
     this.clock += dt
