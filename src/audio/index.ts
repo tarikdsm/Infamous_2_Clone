@@ -1,0 +1,314 @@
+import type { Vector3 } from 'three'
+import type { MotionEvent, MotionState } from '../contracts.ts'
+import type { BattleEvent } from '../combat/index.ts'
+import type { Settings } from '../save.ts'
+
+export type Track = 'baia' | 'carga' | 'pulso'
+type Voice = OscillatorType | 'noise'
+type Bus = { source: HTMLAudioElement; gain: GainNode }
+const notes = [293.66,349.23,440,659.25]
+const db = (n: number) => Math.pow(10,n/20)
+
+/** Stream the long score. All short sounds are generated in the local mixing graph. */
+export class AudioEngine {
+  private ctx?: AudioContext
+  private main!: GainNode
+  private dry!: GainNode
+  private wet!: GainNode
+  private wind!: GainNode
+  private wire!: GainNode
+  private voltage!: OscillatorNode
+  private noise!: AudioBuffer
+  private tracks = new Map<Track, Bus>()
+  private current: Track = 'baia'
+  private blend = 0
+  private lastFoot = 0
+  private foot = 0
+  private nextGull = 6.2
+  private nextHorn = 12.5
+  private lastZap = 0
+  private nextDrip = 0
+  private position?: Vector3
+  private right?: Vector3
+  private actualGesture = false
+  private paused = false
+  private silent = false
+  private time = 0
+  private duck = 0
+  private trackError = false
+  private settings: Settings
+  constructor(settings: Settings) { this.settings = settings }
+  get enabled() { return !!this.ctx && this.ctx.state === 'running' }
+  get musicBlocked() { return this.trackError || !this.enabled }
+
+  unlock() {
+    if (!window.AudioContext) return
+    this.actualGesture = true
+    if (!this.ctx) this.create()
+    if (this.ctx?.state === 'suspended') void this.ctx.resume().catch(()=>{})
+    this.startTrack(this.current)
+  }
+
+  private create() {
+    const c = this.ctx = new AudioContext({ latencyHint: 'interactive' })
+    const limiter = c.createDynamicsCompressor()
+    limiter.threshold.value = -11
+    limiter.knee.value = 8
+    limiter.ratio.value = 6
+    limiter.attack.value = .002
+    limiter.release.value = .17
+    limiter.connect(c.destination)
+    this.main = c.createGain()
+    this.main.gain.value = this.settings.volume
+    this.main.connect(limiter)
+    this.dry = c.createGain()
+    this.dry.gain.value = .61
+    this.dry.connect(this.main)
+
+    const n = this.noise = c.createBuffer(1,c.sampleRate*2,c.sampleRate)
+    const data = n.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = Math.random()*2-1
+
+    const room = c.createConvolver()
+    const impulse = c.createBuffer(2,Math.ceil(c.sampleRate*.82),c.sampleRate)
+    for (let i = 0; i < 2; i++) {
+      const a = impulse.getChannelData(i)
+      for (let j = 0; j < a.length; j++) {
+        const t = j/c.sampleRate
+        a[j] = t < .033 ? 0 : (Math.random()*2-1) * Math.exp(-t*7)
+      }
+    }
+    room.buffer = impulse
+    this.wet = c.createGain()
+    this.wet.gain.value = .24
+    this.wet.connect(room)
+    room.connect(this.dry)
+
+    const stream = c.createBufferSource()
+    stream.buffer = n
+    stream.loop = true
+    const air = c.createBiquadFilter()
+    air.type = 'bandpass'
+    air.frequency.value = 410
+    air.Q.value = .55
+    this.wind = c.createGain()
+    this.wind.gain.value = 0
+    stream.connect(air).connect(this.wind).connect(this.dry)
+    stream.start()
+
+    this.voltage = c.createOscillator()
+    this.voltage.type = 'triangle'
+    this.voltage.frequency.value = 75
+    this.wire = c.createGain()
+    this.wire.gain.value = 0
+    this.voltage.connect(this.wire).connect(this.dry)
+    this.voltage.start()
+  }
+  private startTrack(which: Track) {
+    const c = this.ctx
+    if (!c || !this.actualGesture || document.hidden || this.settings.music <= 0 || this.settings.volume <= 0) return
+    let bus = this.tracks.get(which)
+    if (!bus) {
+      const source = new Audio('./music/' + which + '.mp3')
+      source.loop = true
+      const gain = c.createGain()
+      gain.gain.value = 0
+      c.createMediaElementSource(source).connect(gain).connect(this.main)
+      bus = { source, gain }
+      this.tracks.set(which,bus)
+    }
+    if (bus.source.paused) {
+      void bus.source.play().then(() => { this.trackError = false }).catch(() => { this.trackError = true })
+    }
+  }
+  /** Noise or pitched source with exponential amplitude envelope and a frequency sweep. */
+  private sound(type: Voice, from: number, to: number, volume: number, duration: number,
+      delay = 0, attack = .005, at?: Vector3, q = .73) {
+    const c = this.ctx
+    if (!c || c.state !== 'running' || this.silent || this.settings.volume === 0) return
+    const t = c.currentTime + delay
+    let node: AudioScheduledSourceNode, pitch: AudioParam, signal: AudioNode
+    if (type === 'noise') {
+      const noise = c.createBufferSource()
+      noise.buffer = this.noise
+      noise.loop = duration > 1.3
+      const filter = c.createBiquadFilter()
+      filter.type = 'bandpass'
+      filter.Q.value = q
+      noise.connect(filter)
+      pitch = filter.frequency
+      signal = filter
+      node = noise
+      noise.start(t, Math.random() * .54)
+    } else {
+      const osc = c.createOscillator()
+      osc.type = type
+      pitch = osc.frequency
+      signal = node = osc
+      osc.start(t)
+    }
+    pitch.setValueAtTime(from,t)
+    pitch.exponentialRampToValueAtTime(Math.max(to,12),t + duration*.9)
+    const amp = c.createGain()
+    if (at && this.position && this.right) {
+      const distance = at.distanceTo(this.position)
+      const dir = (at.x-this.position.x)*this.right.x + (at.z-this.position.z)*this.right.z
+      volume *= 1 / (1+.017*distance**1.5)
+      const pan = c.createStereoPanner()
+      pan.pan.value = Math.max(-.95,Math.min(.95,dir/Math.max(distance,4)))
+      signal.connect(pan)
+      signal = pan
+    }
+    amp.gain.setValueAtTime(.00001,t)
+    amp.gain.exponentialRampToValueAtTime(Math.max(.00002,volume),t + attack)
+    amp.gain.exponentialRampToValueAtTime(.00001,t+duration)
+    signal.connect(amp)
+    amp.connect(this.dry)
+    if (volume > .045) amp.connect(this.wet)
+    node.stop(t+duration+.01)
+  }
+
+  ui(confirm = false) {
+    this.sound('sine',confirm?523:690,confirm?659:670,.115,.125)
+    if (confirm) this.sound('sine',880,903,.072,.26,.07)
+    this.sound('noise',3800,1100,.06,.087)
+  }
+  award(big = false, index = 0) {
+    const count = big ? 4 : 2
+    for(let i=0; i<count;i++) {
+      const f = notes[(i+index)%4]*2
+      this.sound('sine',f*1.003,f,.18,.65,i*.076,.013)
+      this.sound('triangle',f*2.01,f*2,.035,.22,i*.076)
+    }
+    this.sound('noise',540,5600,.076,.46,0,.11)
+  }
+  private discharge(power: number, at?: Vector3) {
+    const f = .87 + Math.random()*.24
+    this.sound('noise',6100*f,510, .59 * power,.225,0,.002,at,.59)
+    this.sound('triangle',540*f,61,.235*power,.223,.008,.002,at)
+    this.sound('sine',173,45,.44*power,.31,.008,.005,at)
+    for (let i=0;i<3;i++) {
+      this.sound('noise',1400+Math.random()*2800,700,.42*power,.044+.05*Math.random(),.015+i*.034,.001,at,2.8)
+    }
+  }
+  private thud(scale: number, at?: Vector3) {
+    this.sound('sine',137,36,.65*scale,.39,0,.003,at)
+    this.sound('noise',880,78,.78*scale,.31,0,.002,at)
+    this.sound('noise',3400,1140,.28*scale,.134,.043,.005,at)
+  }
+  motion(event: MotionEvent) {
+    switch(event) {
+      case 'jump': this.sound('noise',300,1200,.23,.32,.01,.032); this.thud(.31); break
+      case 'land': this.thud(.66); break
+      case 'glide': this.sound('noise',1470,310,.24,.7,0,.08); break
+      case 'pole': case 'climb': case 'mantle': this.thud(.29); break
+      case 'dash':
+        this.sound('noise',540,4600,.48,.28,0,.052)
+        this.sound('sine',170,49,.34,.32)
+        this.sound('noise',2600,220,.37,.47,.077,.025)
+        break
+      case 'wire': case 'wireSwitch':
+        this.discharge(.43)
+        this.sound('sine',720,1610,.16,.27)
+        break
+    }
+  }
+  combat(e: BattleEvent) {
+    switch (e.type) {
+      case 'bolt': this.discharge(.98); break
+      case 'chain': this.discharge(.51,e.pos); break
+      case 'melee': this.sound('noise',210,1310,.39,.19,0,.045); break
+      case 'hit': this.thud(.74,e.pos); this.sound('triangle',788,310,.14,.14,.021,.003,e.pos); break
+      case 'missile': this.sound('triangle',1014,130,.32,.48,0,.021,e.pos); this.discharge(.55,e.pos); break
+      case 'pulse': case 'slam': case 'enemyPulse': case 'kill':
+        this.duck = .52
+        this.thud(1.68,e.pos)
+        this.sound('noise',1210,55,1.15,1.12,.041,.034,e.pos)
+        this.sound('sine',93,27,.64,1.14,.066,.023,e.pos)
+        if(e.type !== 'kill') this.discharge(1.2,e.pos)
+        else this.sound('noise',5100,1630,.62,.76,.06,.029,e.pos)
+        break
+      case 'damage': this.thud(1.29); this.sound('sawtooth',170,40,.088,.26); this.duck=.28; break
+      case 'defeat': this.sound('triangle',367,33,.31,1.7); this.thud(1.5); break
+      case 'drain': this.sound('sine',241,780,.093,.182); this.sound('noise',850,2495,.139,.15); break
+      case 'empty': this.sound('triangle',173,152,.12,.19); break
+      case 'begin': case 'wave': this.sound('triangle',165,242,.159,.45); break
+      case 'clear': this.award(true); break
+    }
+  }
+  setPaused(value: boolean) { this.paused = value }
+  setHidden(hidden: boolean) {
+    this.silent = hidden
+    if (!this.ctx) return
+    if (hidden) {
+      for(const {source} of this.tracks.values()) source.pause()
+      void this.ctx.suspend().catch(()=>{})
+    } else if (this.actualGesture) this.unlock()
+  }
+  update(dt: number, track: Track, player: MotionState, right: Vector3) {
+    const c = this.ctx
+    if (!c || this.silent || c.state !== 'running') return
+    this.position = player.pos
+    this.right = right
+    const settings = this.settings
+    this.duck = Math.max(0,this.duck-dt)
+    const changed = this.current !== track
+    this.current = track
+    this.blend -= dt
+    if(changed || this.blend <= 0) {
+      this.blend = .085
+      const t = c.currentTime
+      this.main.gain.setTargetAtTime(settings.volume,t,.042)
+      if(!this.trackError) this.startTrack(track)
+      for (const [name, {source,gain}] of this.tracks) {
+        const level = (this.paused ? db(-14) : db(-5)) * (1-this.duck) * settings.music
+        const active = name === track && settings.volume > 0 && level > 0
+        gain.gain.setTargetAtTime(active ? level : 0,t,active ? .42 : .29)
+        if (!active && gain.gain.value < .001 && !source.paused) source.pause()
+      }
+      const speed = player.vel.length()
+      const surf = Math.max(0,Math.max(Math.abs(player.pos.x),Math.abs(player.pos.z))-129)/45
+      this.wind.gain.setTargetAtTime(this.paused ? 0 : .035 + speed*.0058 + surf*.096,t,.18)
+      this.voltage.frequency.setTargetAtTime(79 + speed*4.91,t,.07)
+      this.wire.gain.setTargetAtTime(!this.paused && player.mode === 'wire' ? .053 : 0,t,.055)
+    }
+    if (this.paused) return
+    this.time += dt
+    const mode = player.mode
+    const speed = player.vel.length()
+    if (mode==='ground' || mode==='climb' || mode==='pole') {
+      this.lastFoot += dt * speed
+      const step = mode !== 'ground' ? .93 : Math.max(.83,Math.min(2.22,speed*.233))
+      if (this.lastFoot>step && speed>.19) {
+        this.lastFoot = 0
+        const strength = Math.min(1,speed*.16) * (this.foot++ % 2 ? .85 : 1)
+        this.sound('noise',310,86,.45*strength,.157)
+        this.sound('noise',1900,700,.13*strength,.134,.021)
+        this.sound('sine',109,52,.111*strength,.143)
+      }
+    }
+    if(mode==='wire' && this.time>this.lastZap) {
+      this.lastZap = this.time + .07 + Math.random()*.22
+      this.sound('noise',3100,1600,.058+speed*.007,.087)
+    }
+    if(this.time>this.nextDrip) {
+      this.nextDrip = this.time + 1 + Math.random()*5
+      const pitch = 1110+Math.random()*700
+      this.sound('sine',pitch,pitch*1.08,.016,.139)
+    }
+    if(this.time>this.nextHorn) {
+      this.nextHorn=this.time+29+Math.random()*35
+      for (const pitch of [92,139,185]) this.sound('triangle',pitch,pitch*.985,.027,3.9,0,.42)
+    }
+    if(this.time>this.nextGull) {
+      this.nextGull=this.time+14+Math.random()*18
+      this.sound('triangle',1250,810,.021,.64,0,.124)
+      this.sound('triangle',1190,877,.015,.54,.42,.082)
+    }
+  }
+  dispose() {
+    for (const {source} of this.tracks.values()) { source.pause(); source.removeAttribute('src'); source.load() }
+    this.tracks.clear()
+    if (this.ctx) void this.ctx.close()
+  }
+}

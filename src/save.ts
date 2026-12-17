@@ -2,6 +2,7 @@ import type { Palette, Quality } from './contracts.ts'
 
 export type Settings = {
   quality: Quality | 'auto'
+  weather: 'sunset' | 'storm' | 'night'
   palette: Palette
   music: number
   volume: number
@@ -23,7 +24,7 @@ export type Save = {
 }
 
 export const defaults: Readonly<Settings> = {
-  quality: 'auto', palette: 'ambar', music: .48, volume: .8,
+  quality: 'auto', weather: 'sunset', palette: 'ambar', music: .48, volume: .8,
   camera: 1, padCamera: 1, shake: .65, invert: false, assist: true,
   vibrate: true, hints: true, dynamic: true, fps: false,
 }
@@ -36,7 +37,7 @@ const array = (x: unknown) => Array.isArray(x) ? [...new Set(x.filter(valid))].s
 export function readSave(storage?: Pick<Storage, 'getItem'>): Save {
   const result: Save = { settings: { ...defaults }, records: {}, cells: [], arenas: [] }
   try {
-    const raw = JSON.parse((storage ?? localStorage).getItem(key) ?? '{}')
+    const raw = JSON.parse((storage ?? window.localStorage).getItem(key) ?? '{}')
     const settings = raw.settings ?? {}
     for (const field of Object.keys(defaults) as (keyof Settings)[]) {
       const value = settings[field]
@@ -50,6 +51,7 @@ export function readSave(storage?: Pick<Storage, 'getItem'>): Save {
       }
     }
     if (['auto', 'low', 'medium', 'high', 'ultra'].includes(settings.quality)) result.settings.quality = settings.quality
+    if (['sunset', 'storm', 'night'].includes(settings.weather)) result.settings.weather = settings.weather
     if (['ambar', 'mare', 'brasa', 'nevoa'].includes(settings.palette)) result.settings.palette = settings.palette
     for (const [name, time] of Object.entries(raw.records ?? {})) {
       if (valid(name) && typeof time === 'number' && time > 0 && time < 86400) result.records[name] = time
@@ -62,7 +64,7 @@ export function readSave(storage?: Pick<Storage, 'getItem'>): Save {
 
 export function writeSave(save: Save, storage?: Pick<Storage, 'setItem'>): boolean {
   try {
-    ;(storage ?? localStorage).setItem(key, JSON.stringify(save))
+    ;(storage ?? window.localStorage).setItem(key, JSON.stringify(save))
     return true
   } catch { return false }
 }

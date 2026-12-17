@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
-import { Controls, stick, worldMove } from '../src/input.ts'
+import { Controls, padType, stick, worldMove } from '../src/input.ts'
 import { readSave, writeSave } from '../src/save.ts'
 
 function pad(id = 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)') {
@@ -55,6 +55,15 @@ test('DualSense standard layout, edge, hot swap and release on disconnect', () =
   ctl.key('KeyD', true)
   assert.equal(ctl.device, 'keys')
   assert.equal(ctl.moveX, 1)
+})
+
+test('wireless is not a brand and only Sony layouts receive PlayStation glyphs', () => {
+  assert.equal(padType(pad('Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)')), 'pad')
+  assert.equal(padType(pad('8BitDo Wireless Controller')), 'pad')
+  assert.equal(padType(pad('DualSense Edge')), 'ps')
+  assert.equal(padType(pad('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)')), 'ps')
+  assert.equal(padType(pad('Wireless Controller (Vendor: 054C Product: 09cc)')), 'ps')
+  assert.equal(padType(pad('Wireless Controller')), 'ps')
 })
 
 test('sprint via L3 toggles and an idle controller does not steal mouse input', () => {

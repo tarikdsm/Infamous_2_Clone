@@ -22,6 +22,22 @@ test('spring arm pulls in immediately, then eases out after clearing the wall', 
   for (let i=0;i<90;i++) rig.frame({ ...body, pos: v(4) }, 1/60, false, null, 1)
   assert(rig.distance > 3.2)
 })
+
+test('moving the shoulder along an oblique wall keeps the camera clear without a lateral jump', () => {
+  const obstacle = box(1, v(-12, 0, 1.2), v(12, 8, 1.5))
+  const scene = new CollisionWorld(layout([obstacle]))
+  const rig = new FollowCamera(scene)
+  rig.snap(body.pos)
+  const previous = rig.camera.position.clone()
+  for (let n = 0; n < 80; n++) {
+    rig.yaw = n * .01
+    rig.frame(body, 1 / 60, false, null, 0)
+    const arm = rig.camera.position.clone().sub(rig.focus)
+    assert.equal(scene.raycast(rig.focus, arm, arm.length(), .205), null)
+    assert.ok(previous.distanceTo(rig.camera.position) < .1)
+    previous.copy(rig.camera.position)
+  }
+})
 test('lock targets in world space, including after a shoulder change', () => {
   const rig = new FollowCamera(new CollisionWorld(layout()))
   const target = v(-5, 4, -7)

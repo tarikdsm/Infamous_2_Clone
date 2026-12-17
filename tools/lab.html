@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <title>Laboratório • Linha Viva</title>
+  <meta charset="utf-8">
+  <base href="../">
+  <link rel="icon" href="./marca.svg">
+  <style>body{margin:0;background:#07191f;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>
+</head>
+<body><canvas></canvas>
+<script type="module">
+  import { Game } from '/src/game.ts'
+  import { AudioEngine } from '/src/audio/index.ts'
+  import { Controls } from '/src/input.ts'
+  import { Graphics } from '/src/render/index.ts'
+  import { readSave } from '/src/save.ts'
+  const canvas = document.querySelector('canvas')
+  const save = readSave()
+  save.settings.dynamic=false
+  const gfx = new Graphics(canvas,save.settings)
+  const input = new Controls()
+  const audio = new AudioEngine(save.settings)
+  const game = new Game(gfx,save,input,audio)
+  input.attach(canvas)
+  input.onGesture=()=>audio.unlock()
+  input.onUnlock=()=>game.pause()
+  input.onBlur=()=>game.pause()
+  window.addEventListener('resize',()=>gfx.resize())
+  await game.prepare()
+  game.resume()
+  const times=[]
+  window.lab={game,gfx,input,audio,times}
+  let last=performance.now()
+  function frame(t) {
+    let dt = Math.max(.0001,Math.min(.1,(t-last)/1000))
+    last=t
+    times.push(dt*1000)
+    if (times.length>1400)times.shift()
+    input.poll()
+    if(input.press('pause')) game.active ? game.pause() : game.resume()
+    if(game.active) game.frame(dt)
+    requestAnimationFrame(frame)
+  }
+  requestAnimationFrame(frame)
+</script></body></html>

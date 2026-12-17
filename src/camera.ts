@@ -7,7 +7,7 @@ const { clamp, damp } = MathUtils
 export function angleDelta(a: number, b: number) {
   return Math.atan2(Math.sin(b - a), Math.cos(b - a))
 }
-const initialPitch = -.205
+const initialPitch = -.156
 type Body = Pick<MotionState, 'mode' | 'pos' | 'vel'>
 
 /** Clockwise yaw starting at north (-Z). Independent of the player's turn animation. */
@@ -22,7 +22,9 @@ export class FollowCamera {
   distance = 3.85
   zoom = 0
   private offset = .49
+  private lateral = .49
   private arm = new Vector3()
+  private view = { focus: new Vector3(), y: 0, zoom: 0, boost: 0, offset: 0, length: 0, climb: false, speed: 0 }
   private temp = new Vector3()
   private trauma = 0
   private clock = 0
@@ -69,26 +71,79 @@ export class FollowCamera {
     this.trauma = Math.min(this.trauma + amount, 1)
   }
 
-  frame(body: Body, dt: number, aiming: boolean, lock: Vector3 | null, shake: number) {
+  // Simulation may request several aim rays before one draw. Predict from the last
+  // rendered state each time, so only frame() advances smoothing, tracking and shake.
+  private projectView(body: Body, dt: number, aiming: boolean) {
     const { pos, vel, mode } = body
-    const camera = this.camera
-    const climb = mode === 'climb' || mode === 'pole'
-    const speed = Math.hypot(vel.x, vel.z)
-    this.clock += dt
-    this.zoom = damp(this.zoom, +aiming, 17, dt)
-    this.boost = damp(this.boost, mode === 'dash' ? 1 : clamp((speed - 7) / 15, 0, 1), 8, dt)
-    this.y = clamp(damp(this.y, pos.y, aiming ? 32 : 16, dt), pos.y - .4, pos.y + .34)
-    const lift = 1.34 + this.zoom * .16 + (climb ? .12 : 0)
-    this.focus.set(pos.x, this.y + lift, pos.z)
+    const view = this.view
+    view.climb = mode === 'climb' || mode === 'pole'
+    view.speed = Math.hypot(vel.x, vel.z)
+    view.zoom = damp(this.zoom, +aiming, 17, dt)
+    view.boost = damp(this.boost, mode === 'dash' ? 1 : clamp((view.speed - 7) / 15, 0, 1), 8, dt)
+    view.y = clamp(damp(this.y, pos.y, aiming ? 32 : 16, dt), pos.y - .4, pos.y + .34)
+    const lift = 1.34 + view.zoom * .16 + (view.climb ? .12 : 0)
     // Never let vertical smoothing lift the ray origin through a low ceiling.
-    this.focus.y = Math.min(this.focus.y, pos.y + 1.56)
-    this.offset = damp(this.offset, this.shoulder * (.49 + this.zoom * .24), 15, dt)
+    view.focus.set(pos.x, Math.min(view.y + lift, pos.y + 1.56), pos.z)
+    view.offset = damp(this.offset, this.shoulder * (.49 + view.zoom * .24), 15, dt)
+    view.length = 3.82 + .55 * view.boost - view.zoom * 1.72
+    return view
+  }
+
+  private placeEye(eye: Vector3, direction: Vector3, view: typeof this.view, dt: number) {
+    this.direction(direction)
+    this.arm.set(Math.cos(this.yaw), 0, Math.sin(this.yaw)).multiplyScalar(view.offset)
+      .addScaledVector(direction, -view.length)
+    const desired = this.arm.length()
+    this.arm.multiplyScalar(1 / desired)
+    const collision = this.world.raycast(view.focus, this.arm, desired, .205)
+    const free = collision ? Math.max(0, collision.distance - .035) : desired
+    const distance = Math.min(free, damp(this.distance, free, 11, dt))
+    eye.copy(view.focus).addScaledVector(this.arm, distance)
+    // Preserve the shoulder gap when a rear wall shortens the arm. Swing the
+    // eye sideways at constant distance, leaving the original safe pose as
+    // fallback near a corner. A very short arm cannot swing past the player.
+    const side = clamp(view.offset, -.55 * distance, .55 * distance)
+    if (Math.abs(side - view.offset * distance / desired) > .001) {
+      this.arm.set(Math.cos(this.yaw), 0, Math.sin(this.yaw)).multiplyScalar(side)
+        .addScaledVector(direction, -Math.sqrt(distance * distance - side * side))
+        .add(view.focus).sub(eye)
+      // Slide up to an oblique wall instead of popping between two eye positions.
+      const travel = this.arm.length()
+      const wall = this.world.raycast(eye, this.arm, travel, .205)
+      if (wall) this.arm.multiplyScalar(Math.max(0, wall.distance - .005) / travel)
+      this.arm.add(eye).sub(view.focus)
+      const adjusted = this.arm.length()
+      if (!this.world.raycast(view.focus, this.arm, adjusted, .205)) {
+        eye.copy(view.focus).add(this.arm)
+        return adjusted
+      }
+    }
+    return distance
+  }
+
+  aimRay(body: Body, frameDt: number, aiming: boolean, origin: Vector3, direction: Vector3) {
+    this.placeEye(origin, direction, this.projectView(body, frameDt, aiming), frameDt)
+  }
+
+  frame(body: Body, dt: number, aiming: boolean, lock: Vector3 | null, shake: number) {
+    const { vel, mode } = body
+    const camera = this.camera
+    const view = this.projectView(body, dt, aiming)
+    const { climb, speed } = view
+    this.clock += dt
+    this.zoom = view.zoom
+    this.boost = view.boost
+    this.y = view.y
+    this.focus.copy(view.focus)
+    this.offset = view.offset
     if (lock) {
       const to = this.temp.subVectors(lock, this.focus)
       const d = Math.max(.1, Math.hypot(to.x, to.z))
-      const targetYaw = Math.atan2(to.x, -to.z) - Math.asin(clamp(this.offset / d, -.74, .74))
+      // Use the actual lateral clearance of the last swept arm, including corners.
+      const offset = this.lateral
+      const targetYaw = Math.atan2(to.x, -to.z) - Math.asin(clamp(offset / d, -.74, .74))
       this.yaw += angleDelta(this.yaw, targetYaw) * (1 - Math.exp(-12 * dt))
-      this.pitch = damp(this.pitch, Math.atan2(to.y, Math.sqrt(Math.max(.25, d*d - this.offset**2))), 13, dt)
+      this.pitch = damp(this.pitch, Math.atan2(to.y, Math.sqrt(Math.max(.25, d*d - offset**2))), 13, dt)
     } else if (this.idle > .65 && !aiming) {
       if (climb && vel.y > 1) this.pitch = damp(this.pitch, .19, 2.7, dt)
       else if (mode === 'slam') this.pitch = damp(this.pitch, -.89, 4, dt)
@@ -101,16 +156,9 @@ export class FollowCamera {
       }
     }
 
-    this.direction(this.front)
     this.right.set(Math.cos(this.yaw), 0, Math.sin(this.yaw))
-    const length = 3.82 + .55 * this.boost - this.zoom * 1.72
-    this.arm.copy(this.front).multiplyScalar(-length).addScaledVector(this.right, this.offset)
-    const desired = this.arm.length()
-    this.arm.multiplyScalar(1 / desired)
-    const collision = this.world.raycast(this.focus, this.arm, desired, .205)
-    const free = collision ? Math.max(0, collision.distance - .035) : desired
-    this.distance = Math.min(free, damp(this.distance, free, 11, dt))
-    camera.position.copy(this.focus).addScaledVector(this.arm, this.distance)
+    this.distance = this.placeEye(camera.position, this.front, view, dt)
+    this.lateral = this.temp.subVectors(camera.position, this.focus).dot(this.right)
     const amplitude = this.trauma ** 2 * shake * .028
     const t = this.clock
     const yawKick = amplitude * (Math.sin(t * 115) + .55 * Math.sin(t * 57))

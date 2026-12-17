@@ -1,0 +1,393 @@
+import { MathUtils, Vector3 } from 'three'
+import { angleDelta, FollowCamera } from './camera.ts'
+import { Controls, worldMove } from './input.ts'
+import { type Save, writeSave } from './save.ts'
+import type { City, Hero, Landmark, MotionEvent, MotionInput } from './contracts.ts'
+import { AudioEngine } from './audio/index.ts'
+import { Activities, timeString, type Route } from './activities.ts'
+import { createCity } from './city/index.ts'
+import { createHero } from './hero/index.ts'
+import { CollisionWorld, MotionController } from './motion/index.ts'
+import { createLife } from './life/index.ts'
+import { createTraffic } from './traffic/index.ts'
+import { Combat, type BattleEvent, type BattleInput } from './combat/index.ts'
+import { Effects } from './render/effects.ts'
+import { Markers } from './render/markers.ts'
+import { Opponents } from './render/opponents.ts'
+import { Graphics } from './render/index.ts'
+
+const step = 1/120
+export interface Notice {
+  title: string
+  text: string
+  tone: 'gold' | 'danger' | 'blue'
+  expires: number
+}
+const dir = new Vector3()
+const blank = { jumpPressed:false,jumpHeld:false,dashPressed:false,slamPressed:false,sprint:false,drop:false }
+
+export class Game {
+  readonly city: City = createCity()
+  readonly world = new CollisionWorld(this.city)
+  readonly player = new MotionController(this.world)
+  readonly hero: Hero = createHero()
+  readonly camera = new FollowCamera(this.world)
+  readonly battle = new Combat(this.world,this.city)
+  readonly life = createLife(this.city,this.world)
+  readonly traffic = createTraffic(this.city,this.world)
+  readonly activities: Activities
+  readonly effects = new Effects(this.world)
+  readonly markers = new Markers()
+  readonly opponents = new Opponents()
+  readonly checkpoint = this.city.spawn.clone()
+  readonly checkpointLook = new Vector3(0,0,-1)
+  readonly notice: Notice = {title:'',text:'',tone:'gold',expires:0}
+  readonly hintsSeen = new Set<MotionEvent>()
+  readonly hitNumbers: { pos: Vector3; damage: number; start: number }[] = []
+  time = 0
+  realTime = 0
+  visits = 0
+  down = 0
+  hideHud = false
+  aiming = false
+  ready = false
+  active = false
+  firstWire = -1
+  lastPickup = -1
+  private freeze = 0
+  private accumulator = 0
+  private spin = 0
+  private grounded = .5
+  private lastMode = this.player.mode
+  private lastLand = 0
+  private turn = 0
+  private moveInput: MotionInput = { ...blank, move:new Vector3(),look:new Vector3() }
+  private battleInput: BattleInput = {
+    origin:new Vector3(), direction:new Vector3(), aim:false, shoot:false, melee:false,
+    pulse:false, drain:false, lock:false, assist:true, pad:false,
+  }
+  constructor(readonly graphics: Graphics, readonly save: Save, readonly input: Controls, readonly audio: AudioEngine) {
+    this.activities = new Activities(this.city,this.world,save)
+    this.hero.setPalette(save.settings.palette)
+    this.world.dynamic = this.traffic.colliders
+    graphics.scene.add(this.city.root,this.life.root,this.traffic.root,this.hero.root,this.opponents.root,this.markers.root,this.effects.root)
+    this.camera.snap(this.player.pos)
+    for (const a of this.battle.arenas) a.distance = a.mark.pos.distanceTo(this.player.pos)
+  }
+
+  async prepare() {
+    await this.graphics.atmosphere.ready
+    this.draw(0)
+    this.ready = true
+  }
+  message(title: string, text = '', tone: Notice['tone'] = 'gold', duration = 2.6) {
+    Object.assign(this.notice,{title,text,tone,expires:this.realTime+duration})
+  }
+  get location() {
+    const {x,z} = this.player.pos
+    let closest = Infinity
+    let name = x >= 88 && z < 22 ? 'Distrito das Docas' : z < -108 ? 'Ponta do Farol'
+      : z > 77 ? (x < 0 ? 'Jardins do Sul' : 'Vila da Usina')
+      : x < -53 ? 'Colinas de Aurora' : Math.abs(x) < 7 ? 'Avenida da Maré' : 'Centro Histórico'
+    for (const p of this.city.landmarks) {
+      const d = (x-p.pos.x)**2 + (z-p.pos.z)**2
+      if (d < closest && d < Math.max(15,p.radius+5)**2) {
+        closest = d
+        name = p.name
+      }
+    }
+    return name
+  }
+  get currentTrack() {
+    return this.activities.running ? 'pulso' : this.battle.active ? 'carga' : 'baia'
+  }
+  get isDown() { return this.down > 0 }
+  private rumble(ms: number, low = .3, high = .45) {
+    if (this.save.settings.vibrate) this.input.vibrate(ms,low,high)
+  }
+  resume() {
+    this.active = true
+    this.accumulator = 0
+    this.visits++
+    this.audio.setPaused(false)
+    this.input.setPlaying(true)
+    this.graphics.configure()
+  }
+  pause() {
+    this.active = false
+    this.input.setPlaying(false)
+    this.audio.setPaused(true)
+  }
+  private warp(p: Vector3, yaw: number, savePoint = true) {
+    this.player.teleport(p)
+    const g=this.graphics
+    this.traffic.update(0,this.time,p,this.player,g.quality,g.atmosphere.storm,g.atmosphere.night)
+    this.camera.snap(p,yaw)
+    this.spin = -yaw
+    this.battle.reset(this.player)
+    this.effects.clear()
+    this.down = this.freeze = this.accumulator = 0
+    this.hitNumbers.length = 0
+    this.aiming = false
+    this.lastLand = this.turn = 0
+    this.lastMode = this.player.mode
+    this.grounded = 0
+    this.input.clear()
+    this.notice.expires = 0
+    if (savePoint) {
+      this.checkpoint.copy(p)
+      worldMove(this.checkpointLook,0,-1,yaw)
+    }
+    for(const a of this.battle.arenas) a.distance = a.mark.pos.distanceTo(this.player.pos)
+  }
+  travel(p: Landmark) {
+    this.activities.cancel()
+    this.activities.waypoint = null
+    this.battle.disabled = false
+    const arena = this.battle.arenas.find(a => a.mark.id===p.id)
+    if (arena) arena.reset()
+    this.warp(p.pos,arena ? .52 : p.id === 'mirante' ? 2.05 : 0)
+    this.message(p.name,arena ? 'Arena de treinamento' : 'Porto Âmbar')
+  }
+  startChallenge(route: Route) {
+    const start = this.activities.start(route)
+    this.battle.disabled = true
+    this.warp(start.pos,start.yaw)
+    this.message(route.name, 'O tempo começa quando você se mover.','gold',3.1)
+  }
+  stopChallenge() {
+    this.activities.cancel()
+    this.battle.disabled = false
+    this.message('Exploração livre','Cronômetro desligado.','blue')
+  }
+  retry() {
+    if (this.activities.running) {
+      this.startChallenge(this.activities.running)
+      return
+    }
+    this.travel(this.battle.active?.mark ?? this.city.landmarks.find(p=>p.kind==='start')!)
+  }
+  recover(water = false) {
+    const race = this.activities.recover()
+    if (race) {
+      this.warp(race.pos,race.yaw,false)
+      this.message(this.activities.current ? 'De volta ao arco' : 'Nova tentativa', this.activities.current ? 'Penalidade de 2 segundos' : '', 'gold', 1.65)
+      return
+    }
+    let at = this.checkpoint
+    if (!this.world.canStand(at,.32,1.78)) at = this.city.spawn
+    this.warp(at,Math.atan2(this.checkpointLook.x,-this.checkpointLook.z),false)
+    this.message(water ? 'Resgate na baía' : 'Posição recuperada','Você voltou ao último apoio seguro.','blue',1.95)
+  }
+  private motionEvent(event: MotionEvent) {
+    this.effects.motion(event,this.player)
+    this.audio.motion(event)
+    if (event === 'wire' && this.firstWire < 0) this.firstWire = this.time
+    if (event === 'land') this.lastLand = .224
+    if (event === 'wire' || event === 'dash') this.rumble(77,.19,.37)
+    if (event === 'dash') this.camera.impact(.25)
+    this.hintsSeen.add(event)
+  }
+  private battleEvent(e: BattleEvent) {
+    const b = this.battle
+    if (e.type==='missile' && e.unit) e.pos.copy(this.opponents.getMuzzle(e.unit))
+    this.effects.combat(e)
+    this.audio.combat(e)
+    switch(e.type){
+      case 'bolt': this.camera.impact(.193); this.rumble(57,.113,.325); break
+      case 'damage': this.camera.impact(.6); this.rumble(227,.58,.31); break
+      case 'defeat':
+        this.down = 2.25
+        this.camera.impact(.68)
+        this.rumble(310,.72,.85)
+        break
+      case 'pulse': case 'slam': {
+        const power = e.power ?? 1
+        this.camera.impact(e.type==='slam' ? .91*power : .73)
+        this.rumble(211*power,.67*power,.71*power)
+        if (e.type==='slam') this.freeze = .043*power
+        break
+      }
+      case 'hit':
+        this.hitNumbers.push({pos:e.pos.clone(),damage:e.value!,start:this.time})
+        if (b.action==='kick'||b.action==='punch') {
+          this.freeze = b.action==='kick' ? .061 : .033
+          this.camera.impact(.4)
+          this.rumble(103,.56,.18)
+        }
+        break
+      case 'kill': this.camera.impact(.28); break
+      case 'empty': this.message('Pouca carga', 'Use golpes ou absorva energia perto de um poste.','danger',1.21); break
+      case 'begin': this.message(e.arena!.mark.name, 'Derrote as máquinas de treino.', 'danger',2); break
+      case 'wave': this.message('Onda ' + (e.arena!.wave+1), 'Reforços na arena', 'danger',1.4); break
+      case 'clear': {
+        const id = e.arena!.mark.id
+        const last = this.save.records[id]
+        const time = e.value!
+        if (!last || time < last) this.save.records[id] = time
+        if (!this.save.arenas.includes(id)) this.save.arenas.push(id)
+        writeSave(this.save)
+        this.message('Arena concluída', e.arena!.mark.name+'   /   '+timeString(time),'gold',4.1)
+        break
+      }
+    }
+  }
+  private advance(dt: number, frameDt: number) {
+    const { input:c, camera, player:p, battle:b, activities:a, moveInput:m, battleInput:actions } = this
+    const melee = c.press('melee')
+    const ground = p.mode === 'ground'
+    worldMove(m.move,c.moveX,c.moveZ,camera.yaw)
+    worldMove(m.look,0,-1,camera.yaw)
+    m.jumpPressed=c.press('jump')
+    m.jumpHeld=c.held('jump')
+    m.dashPressed=c.press('dash')
+    m.slamPressed=melee && !ground
+    m.sprint=c.held('sprint')
+    m.drop=c.held('drop')
+    if (this.aiming && ground) m.move.multiplyScalar(.7)
+    if ((b.action==='punch' || b.action==='kick') && ground) m.move.multiplyScalar(.38)
+    p.step(m,dt)
+    for (const event of p.events) this.motionEvent(event)
+    if (p.pos.y < this.city.waterY+.06 || !Number.isFinite(p.pos.lengthSq())) {
+      this.recover(true)
+      return
+    }
+    if (ground && p.mode === 'ground' && !b.active && !a.running) {
+      this.grounded+=dt
+      if (this.grounded > .36 && this.checkpoint.distanceToSquared(p.pos)>4 &&
+          this.world.canStand(p.pos,.34,1.78) && Math.abs(p.pos.x)<165 && Math.abs(p.pos.z)<165) {
+        const safe = this.world.groundAt(p.pos.x,p.pos.z,p.pos.y+.08)
+        if (safe && safe.solidId >= 0 && Math.abs(safe.y-p.pos.y)<.09) {
+          this.checkpoint.copy(p.pos)
+          this.checkpointLook.copy(m.look)
+        }
+        this.grounded = 0
+      }
+    } else this.grounded = 0
+    camera.aimRay(p, frameDt, this.aiming, actions.origin, actions.direction)
+    actions.aim = this.aiming
+    actions.shoot = c.press('shoot') || c.held('shoot')
+    actions.melee = melee && ground
+    actions.pulse = c.press('pulse')
+    actions.drain = c.held('drain')
+    actions.lock = c.press('lock')
+    actions.assist = this.save.settings.assist
+    actions.pad = c.device !== 'keys'
+    b.step(dt,p,actions)
+    for (const e of b.events) this.battleEvent(e)
+    a.step(dt,p.pos)
+    for(const e of a.events) {
+      if (e.type === 'cell') {
+        b.energy = Math.min(100,b.energy+45)
+        b.health = Math.min(100,b.health+21)
+        this.effects.award(e.cell.pos)
+        this.audio.award()
+        this.rumble(130,.18,.56)
+        this.lastPickup = this.time
+        const n = this.save.cells.length
+        this.message(n===a.cells.length ? 'Rede completa' : 'Célula coletada',n+' de '+a.cells.length+' em Porto Âmbar', 'gold',2.18)
+      } else if(e.type==='gate') {
+        this.effects.award(e.gate.pos)
+        this.audio.award(false,e.index)
+        this.rumble(78,.16,.4)
+      } else {
+        b.disabled = false
+        this.effects.award(p.pos,true)
+        this.audio.award(true)
+        this.message(e.elapsed <= e.route.gold ? 'Tempo de ouro' : 'Prova concluída',timeString(e.elapsed)+(e.personalBest?'   /   Recorde pessoal':''),'gold',5)
+      }
+    }
+    if(a.waypoint && p.pos.distanceToSquared(a.waypoint.pos) < 3.8**2) {
+      this.message(a.waypoint.name,'Destino alcançado.','blue')
+      a.waypoint = null
+    }
+    c.endTick()
+    this.time += dt
+  }
+
+  frame(dt: number) {
+    this.realTime+=dt
+    const { input:c, player:p, battle:b, camera, activities:a } = this
+    if (c.press('stats')) {
+      this.save.settings.fps = !this.save.settings.fps
+      writeSave(this.save)
+    }
+    if (c.press('hud')) this.hideHud = !this.hideHud
+    if (c.press('shoulder')) camera.shoulder *= -1
+    if (!this.down && c.press('trial')) {
+      if (a.running) this.stopChallenge()
+      else this.startChallenge(a.selected)
+    }
+    if (c.press('reset')) this.recover()
+    this.aiming = !this.down && !b.disabled && c.held('aim')
+    camera.input(c,dt,this.save.settings,this.aiming)
+    if (this.down>0) {
+      this.down-=dt
+      if (this.down<=0) {
+        const mark = b.active?.mark
+        if (mark) this.travel(mark)
+        else this.recover()
+      }
+    } else {
+      const freeze = Math.min(dt,this.freeze)
+      this.freeze -= freeze
+      this.accumulator = Math.min(.1,this.accumulator + dt - freeze)
+      while (this.accumulator >= step && !this.down) {
+        this.accumulator -= step
+        this.advance(step,dt)
+      }
+    }
+    for (let i=this.hitNumbers.length-1; i>=0; i--) if (this.time-this.hitNumbers[i].start>.6) this.hitNumbers.splice(i,1)
+    camera.frame(p, dt, this.aiming, b.locked?.center() ?? null, this.save.settings.shake)
+    this.draw(dt)
+  }
+  draw(dt: number) {
+    const { battle:b, player:p, camera, hero, graphics:g, activities:a, effects }=this
+    const cam = camera.camera
+    const constrained = p.mode==='pole' || p.mode==='climb' || p.mode==='mantle' || p.mode==='wire'
+    const locked = !b.disabled && !constrained && (this.aiming || b.locked || b.action==='shoot')
+    const melee = b.action==='punch'||b.action==='kick'
+    if (this.lastMode !== p.mode) this.turn = .08
+    this.lastMode = p.mode
+    this.turn = Math.max(0,this.turn-dt)
+    dir.copy(melee ? b.attackDir : locked ? b.aimDirection : p.facing)
+    const yaw = Math.atan2(-dir.x,-dir.z)
+    this.spin += angleDelta(this.spin,yaw) * (1-Math.exp(-dt*(melee ? 44 : constrained || this.turn > 0 ? 28 : 19)))
+    this.lastLand = Math.max(0,this.lastLand-dt)
+    const landing = this.lastLand>0 && !b.action && p.mode==='ground' && p.vel.length()<6
+    hero.root.position.copy(p.pos)
+    hero.root.rotation.y = this.spin
+    hero.root.visible = camera.distance > .7
+    hero.update(dt,{
+      mode:this.down>0 ? 'down' : p.mode, velocity:p.vel,
+      aim: locked || b.action==='shoot' ? b.aimDirection : undefined,
+      action: this.down ? undefined : landing ? 'land' : b.action,
+      side:b.side, support:p.support, charge:b.energy/100,
+      progress:this.down ? Math.min(1,(2.25-this.down)/.85) : b.action ? b.progress : landing ? 1-this.lastLand/.224 : p.progress,
+    })
+    g.atmosphere.weather(this.save.settings.weather,dt,this.time)
+    this.city.setWeather(g.atmosphere.storm,g.atmosphere.night)
+    this.city.update(this.time,cam.position,g.quality)
+    this.life.update(dt,this.time,cam.position,p.pos,!!b.active,g.quality)
+    this.traffic.update(dt,this.time,cam.position,p,g.quality,g.atmosphere.storm,g.atmosphere.night)
+    this.opponents.update(dt,b)
+    effects.update(dt,this.time,g.height,cam.position,p,hero,b)
+    this.markers.update(a,effects,p.pos,this.time)
+    effects.finish(dt)
+    g.state.damage = Math.max(b.flash * 1.95,this.down ? .94 : b.health < 28 ? .19+.10*Math.sin(this.time*4) : 0)
+    g.state.time = this.time
+    g.state.speed = MathUtils.damp(g.state.speed,p.mode==='dash' ? 1 : p.mode==='slam' ? .55 : 0,15,dt)
+    g.render(cam,p.pos,this.world,dt)
+    this.audio.update(dt,this.currentTrack,p,camera.right)
+  }
+  dispose() {
+    this.effects.dispose()
+    this.markers.dispose()
+    this.opponents.dispose()
+    this.life.dispose()
+    this.traffic.dispose()
+    this.hero.dispose()
+    this.city.dispose()
+    this.graphics.scene.clear()
+  }
+}

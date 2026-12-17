@@ -1,0 +1,309 @@
+import {
+  Group, InstancedMesh, Matrix4, PlaneGeometry, PointLight, ShaderMaterial, Vector3,
+} from 'three'
+import type { Hero, MotionEvent, MotionState, Queries } from '../contracts.ts'
+import type { BattleEvent, Combat } from '../combat/index.ts'
+import { CYAN, GOLD, ICE, Particles, RED, Ribbons, type LightColor } from './particles.ts'
+
+interface Trace {
+  pos: Vector3
+  end: Vector3
+  color: LightColor
+  life: number
+  duration: number
+  width: number
+  seed: number
+  hand: -1 | 0 | 1
+  incoming: boolean
+}
+interface Ring { pos: Vector3; color: LightColor; life: number; radius: number; duration: number }
+const V = new Vector3(), B = new Vector3(), C = new Vector3()
+const rightHand = new Vector3(), leftHand = new Vector3()
+const MAX_SHADOWS = 22
+
+/** Soft local occlusion at ground contacts, including when the sun is blocked by tall buildings. */
+export class FootShadows {
+  private plane = new PlaneGeometry(1,1).rotateX(-Math.PI / 2)
+  private mat = new ShaderMaterial({
+    depthWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    vertexShader: `
+      varying vec2 st;
+      varying float alpha;
+      void main(){
+        st=uv-.5;
+        alpha=instanceMatrix[1][1];
+        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+      }
+    `,
+    fragmentShader: `
+      varying vec2 st;
+      varying float alpha;
+      void main(){
+        float footprint = max(0., 1. - 4.*dot(st,st));
+        gl_FragColor=vec4(.009,.007,.021, footprint*footprint*alpha);
+        #include <colorspace_fragment>
+      }
+    `,
+  })
+  private inst = new InstancedMesh(this.plane, this.mat, MAX_SHADOWS)
+  private transform = new Matrix4()
+  constructor(group: Group) {
+    this.inst.frustumCulled = false
+    this.inst.count = 0
+    this.inst.renderOrder = 3
+    group.add(this.inst)
+  }
+  begin() { this.inst.count = 0 }
+  stamp(at: Vector3, y: number, size: number, opacity: number, stretch = 1) {
+    if (this.inst.count >= MAX_SHADOWS || opacity <= .001) return
+    this.transform.makeScale(size,opacity,size*stretch).setPosition(at.x,y+.063,at.z)
+    this.inst.setMatrixAt(this.inst.count++,this.transform)
+  }
+  finish() { this.inst.instanceMatrix.needsUpdate = true }
+  dispose() { this.inst.dispose(); this.mat.dispose(); this.plane.dispose() }
+}
+
+export class Effects {
+  readonly root = new Group()
+  readonly lines = new Ribbons(this.root)
+  readonly motes = new Particles(this.root)
+  readonly shadows = new FootShadows(this.root)
+  private arcs: Trace[] = []
+  private rings: Ring[] = []
+  private light = new PointLight(0x37dbff,0,5.6,1.65)
+  private serial = 0
+  private wireWait = 0
+  private boostWait = 0
+  private previousHands = [new Vector3(),new Vector3()]
+  private first = true
+  constructor(readonly world: Queries) {
+    this.root.name = 'Condutores'
+    this.root.add(this.light)
+  }
+
+  clear() {
+    this.arcs.length = this.rings.length = 0
+    this.motes.clear()
+    this.light.intensity = 0
+    this.first = true
+  }
+  private arc(pos: Vector3, end: Vector3, color: LightColor, width = .105, duration = .17, hand: -1|0|1 = 0, incoming = false) {
+    if(this.arcs.length >= 56) return
+    this.arcs.push({ pos: pos.clone(), end: end.clone(), color, width, duration, life: duration, seed: ++this.serial * 93613, hand, incoming })
+  }
+  private flash(pos: Vector3, intensity: number, enemy = false) {
+    this.light.position.copy(pos)
+    this.light.intensity = intensity
+    this.light.color.setHex(enemy ? 0xff6624 : 0x3bdfff)
+  }
+  ripple(pos: Vector3, radius: number, color: LightColor = CYAN, duration = .41) {
+    this.rings.push({ pos: pos.clone(), color, life: duration, radius, duration })
+  }
+  award(pos: Vector3, big = false) {
+    this.motes.burst(pos,big ? 86 : 35,big ? 12 : 6,GOLD,.67,.14,7)
+    this.motes.burst(pos,big ? 46 : 23,4,ICE,.57,.13,2)
+    this.ripple(pos,big ? 6 : 2.2,GOLD,.53)
+    this.flash(pos,4.1)
+  }
+  motion(event: MotionEvent, body: MotionState) {
+    const p = body.pos
+    switch(event) {
+      case 'jump':
+        this.motes.burst(p,13,3,CYAN,.29,.075)
+        break
+      case 'dash':
+        this.motes.burst(V.copy(p).setY(p.y+.85),40,7,CYAN,.35,.12,1)
+        this.ripple(p,1.35)
+        this.flash(V,8)
+        break
+      case 'land':
+        this.motes.burst(p,8,3.3,GOLD,.22,.04)
+        break
+      case 'wire': case 'wireSwitch':
+        this.motes.burst(p,26,5.65,ICE,.29,.093,9)
+        this.flash(p,4)
+        break
+      case 'glide':
+        this.motes.burst(p,18,5,CYAN,.28,.1)
+        break
+    }
+  }
+  combat(event: BattleEvent) {
+    const { pos, to, type, value } = event
+    switch(type) {
+      case 'bolt':
+        this.arc(pos,to!,CYAN,.168,.186,1)
+        this.arc(pos,to!,ICE,.069,.126,1)
+        this.motes.burst(to!,21,6.7,ICE,.274,.114)
+        this.flash(to!,9)
+        break
+      case 'chain':
+        this.arc(pos,to!,CYAN)
+        break
+      case 'pulse': case 'slam': case 'enemyPulse': {
+        const enemy = type === 'enemyPulse'
+        const radius = value ?? 4.5
+        const color = enemy ? RED : CYAN
+        this.ripple(pos, radius, color, .44)
+        this.ripple(pos, radius * .83, enemy ? GOLD : ICE, .57)
+        this.motes.burst(pos,64,13,color,.5,.18)
+        for(let i=0;i<10;i++){
+          const a = i * 2.4
+          const r = (.5+Math.random()*.48)*radius
+          V.copy(pos).setY(pos.y+.4)
+          B.set(pos.x+Math.sin(a)*r,pos.y+.13+Math.random()*.36,pos.z+Math.cos(a)*r)
+          this.arc(V,B,color,.109,.15+Math.random()*.2)
+        }
+        this.flash(V, 25,enemy)
+        break
+      }
+      case 'kill':
+        this.motes.burst(pos,70,8.6,GOLD,.61,.165,14)
+        this.motes.burst(pos,36,6,CYAN,.49,.12,17)
+        this.flash(pos,12,true)
+        break
+      case 'hit':
+        this.motes.burst(pos,16,6.3,GOLD,.29,.098,14)
+        break
+      case 'drain':
+        this.arc(pos,to!,ICE,.072,.148,-1,true)
+        this.arc(pos,to!,CYAN,.078,.124,1,true)
+        this.motes.burst(pos,5,2.1,CYAN,.24,.094)
+        break
+      case 'block': case 'damage': case 'missile':
+        this.motes.burst(pos,10,4,RED,.26,.115)
+        if (type !== 'damage') this.flash(pos,3.2,true)
+        break
+      case 'clear':
+        this.award(pos,true)
+        break
+    }
+  }
+
+  private trails(dt: number, clock: number, body: MotionState, hero: Hero, combat: Combat) {
+    const { pos, vel, mode } = body
+    this.wireWait -= dt
+    this.boostWait -= dt
+    if (mode === 'wire' || mode === 'dash') {
+      const wire = mode === 'wire'
+      const speed = vel.length()
+      if (this.wireWait <= 0) {
+        this.wireWait = 1/44
+        V.copy(vel).multiplyScalar(-.42).setY(1.8)
+        this.motes.burst(pos,wire ? 4 : 7,3.2,CYAN,.34,.106,9,V)
+        if (wire && speed > 5) this.motes.burst(pos,2,5,GOLD,.235,.083,10,V)
+      }
+      this.motes.light(pos,wire ? .89 : 1.28,ICE,1.2)
+      if (wire && speed > .1) {
+        V.copy(pos).addScaledVector(body.support,-Math.min(2.4,speed*.21))
+        this.lines.bolt(pos,V,.098,1,CYAN,Math.floor(clock*32))
+      }
+    }
+    const thrust = mode === 'dash' || mode === 'glide' || mode === 'slam'
+    const emitting = combat.action === 'shoot' || combat.action === 'drain'
+    const melee = combat.action === 'punch' || combat.action === 'kick'
+    const burst = thrust && this.boostWait <= 0
+    for (let i = 0; i < 2; i++) {
+      const hand = i === 0 ? leftHand : rightHand
+      const power = (emitting || thrust || melee ? 1.3 : .22 + .11*Math.sin(clock*6+i)) * (.32 + combat.energy*.0068)
+      this.motes.light(hand, .23 + .26 * power, CYAN, power)
+      const prev = this.previousHands[i]
+      if (burst) {
+        V.copy(vel).multiplyScalar(-.15)
+        if (mode === 'glide') V.y -= 4
+        this.motes.burst(hand,3,1.85,ICE,.25,.097,3,V)
+        B.copy(hand).addScaledVector(V,.22)
+        this.arc(hand,B,CYAN,.092,.105)
+      }
+      if ((thrust || melee) && !this.first && hand.distanceToSquared(prev) < 4) {
+        this.lines.segment(hand,prev,.183,CYAN,.98,.71)
+      }
+      if (emitting) {
+        B.copy(hand).addScaledVector(body.facing,-.24).setY(hand.y+.12)
+        this.lines.bolt(hand,B,.052,.9,CYAN,Math.floor(clock*47)+i*273,false)
+      }
+      prev.copy(hand)
+    }
+    if (burst) this.boostWait = .024
+    this.first = false
+
+    const ground = this.world.groundAt(pos.x,pos.z,pos.y+.17)
+    if (ground) {
+      const d = Math.max(0,pos.y-ground.y)
+      this.shadows.stamp(pos,ground.y,1.02+d*.24,.49/(1+d*1.58),.8)
+      if (d < .47) {
+        for (const foot of [hero.sockets.leftFoot,hero.sockets.rightFoot]) {
+          foot.getWorldPosition(V)
+          const dist = Math.max(0,V.y - ground.y)
+          if (dist < .42) this.shadows.stamp(V,ground.y,.38,.56/(1+dist*10),1.22)
+        }
+      }
+    }
+  }
+  private weapons(clock: number, battle: Combat) {
+    if (battle.disabled) return
+    for (const arena of battle.arenas) {
+      if (arena.distance > 77 || arena.completed) continue
+      for (const u of arena.units) {
+        if (!u.hp && u.progress >= 1) continue
+        this.shadows.stamp(u.pos,arena.mark.pos.y,u.kind === 'warden' ? 2.86 : 1.94,u.kind === 'wasp' ? .25 : .52)
+        if (u.mode === 'windup') {
+          const p = u.progress
+          B.copy(u.target).addScaledVector(u.facing,.41)
+          this.motes.light(B, .72+p*1.92, RED, p*1.8)
+          this.lines.ring(u.pos,.85+p*.47,.078,.38+p,RED,clock*8)
+          if (u.kind !== 'hunter') {
+            C.copy(B).lerp(battle.chest, .95)
+            this.lines.segment(B,C,.024,RED,p*.38)
+          }
+        }
+        if (u.hit > 0) this.motes.light(u.target,1.6,ICE,u.hit*.68)
+      }
+    }
+    for (const p of battle.projectiles) {
+      this.motes.light(p.pos,p.heavy ? 1.88 : 1.1,RED,3.45)
+      this.motes.light(p.pos,p.heavy ? .64 : .36,GOLD,2.8)
+      B.copy(p.pos).addScaledVector(p.vel,-.068)
+      this.lines.segment(p.pos,B,p.heavy ? .37 : .21,RED,1.62,.05)
+    }
+  }
+  update(dt: number, clock: number, height: number, eye: Vector3, body: MotionState, hero: Hero, combat: Combat) {
+    hero.sockets.rightHand.getWorldPosition(rightHand)
+    hero.sockets.leftHand.getWorldPosition(leftHand)
+    this.lines.begin(eye)
+    this.motes.begin(height)
+    this.shadows.begin()
+    this.light.intensity *= Math.exp(-13 * dt)
+    if (!this.first && this.light.intensity < .1 && (body.mode === 'wire' || body.mode === 'glide')) this.flash(body.pos,.94)
+    this.trails(dt,clock,body,hero,combat)
+    this.weapons(clock,combat)
+    for (let i = this.arcs.length-1; i >= 0; i--) {
+      const a = this.arcs[i]
+      const t = a.life / a.duration
+      const hand = a.hand === 1 ? rightHand : leftHand
+      const from = a.hand && !a.incoming ? hand : a.pos
+      const to = a.hand && a.incoming ? hand : a.end
+      this.lines.bolt(from,to,a.width*(.56+t*.44),t*1.72,a.color,a.seed+Math.floor(clock*30)*857)
+      this.motes.light(to,.9,a.color,t*1.11)
+      if ((a.life -= dt) <= 0) this.arcs.splice(i,1)
+    }
+    for (let i = this.rings.length-1; i >= 0; i--) {
+      const r = this.rings[i]
+      const t = r.life/r.duration
+      this.lines.ring(r.pos,r.radius*(1-t*t),.068+t*.16,t*1.49,r.color,clock*42,.044)
+      if ((r.life -= dt) <= 0) this.rings.splice(i,1)
+    }
+  }
+  finish(dt: number) {
+    this.motes.finish(dt,this.lines)
+    this.lines.finish()
+    this.shadows.finish()
+  }
+  dispose() {
+    this.lines.dispose()
+    this.motes.dispose()
+    this.shadows.dispose()
+    this.light.dispose()
+    this.root.clear()
+  }
+}

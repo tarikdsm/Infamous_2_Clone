@@ -23,7 +23,7 @@ const buttons: readonly Action[] = [
 ]
 
 export function padType(pad: Pick<Gamepad, 'id'>): Device {
-  return /dualsense|dualshock|wireless controller|playstation|054c/i.test(pad.id) ? 'ps' : 'pad'
+  return /dualsense|dualshock|^wireless controller$|playstation|\b054c\b/i.test(pad.id) ? 'ps' : 'pad'
 }
 
 /** Return camera-relative keyboard/pad movement with the original analog magnitude. */
